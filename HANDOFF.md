@@ -1,18 +1,16 @@
 # WORKTRACK BACKEND — LIVING HANDOFF DOCUMENT
-> **Last updated:** 2026-11-22T23:25:30+05:30
-> **Current Phase:** Phase 8 — API Readiness & OpenAPI Specification (READY TO IMPLEMENT)
+> **Last updated:** 2026-12-11T23:08:00+05:30
+> **Current Phase:** All Phases (0-8) & Review Defect Fixes (P1-P6) Complete & Pushed to Remote
 > **Rule:** This file is updated BEFORE every code change. Steps marked 🟡 are in progress. Steps marked ✅ are physically written to disk. Steps marked ⬜ are not yet written.
 
 ---
 
 ## ⚡ HOW TO RESUME IN A NEW SESSION
 1. Read this entire file first — top to bottom.
-2. Find the first ⬜ or 🟡 step in the current phase plan.
-3. Update this file to mark the step 🟡 before writing code.
-4. Implement the file on disk, then mark it ✅.
-5. All code is on disk at: `c:\Users\Admin\IdeaProjects\Worktrack_backend_backup\`
-6. Requirements doc: `WorkTrack_Claude_Code_V1_Master_Prompt.md`
-7. Last confirmed build: **103 tests, 0 failures — BUILD SUCCESS** (end of Phase 7)
+2. All code is on disk at: `c:\Users\Admin\IdeaProjects\Worktrack_backend_backup\`
+3. Requirements doc: `WorkTrack_Claude_Code_V1_Master_Prompt.md`
+4. Latest confirmed build: **120 tests, 0 failures, 0 errors, 0 skipped — BUILD SUCCESS**
+5. Remote GitHub repository: `https://github.com/Animesh292/WorktrackDB.git` (branch: `main`)
 
 ---
 
@@ -28,11 +26,12 @@
 | Phase 5 — Sprints | ✅ DONE | 85/85 ✅ | Sprint entity, 1-active-sprint rule, complete/cancel rollover, Migration V5, 14 Unit Tests |
 | Phase 6 — Collaboration | ✅ DONE | 96/96 ✅ | Event-driven ActivityLog, WorkItemComment soft-delete, InAppNotification, Migration V6, 11 Unit Tests |
 | Phase 7 — Dashboards | ✅ DONE | 103/103 ✅ | Role-scoped aggregated metrics (SuperAdmin, Dept, Staff, Project metrics), DB projections, 7 Unit Tests |
-| Phase 8 — API Handoff/OpenAPI | ⬜ PLANNED | Pending | OpenAPI docs, final security review & integration validation |
+| Phase 8 — API Handoff/OpenAPI | ✅ DONE | 110/110 ✅ | OpenAPI docs, Swagger UI, final security review & integration validation |
+| Review Fixes (P1–P6) | ✅ DONE | 120/120 ✅ | Composite FKs (V7), Sprint concurrency (V8), Auth scope, Dashboard metrics, Security |
 
 ---
 
-## WHAT EXISTS ON DISK RIGHT NOW (post Phase 6)
+## WHAT EXISTS ON DISK RIGHT NOW (Phases 0–8 + Review Fixes P1–P6)
 
 ### All Java source files confirmed on disk:
 **auth/**:
@@ -41,23 +40,22 @@
 - `AuthorizableResource.java`
 - `AuthorizationService.java`
 - `CurrentEmployee.java`
-- `EmployeeLifecyclePolicies.java`
+- `EmployeeLifecyclePolicies.java` *(MODIFIED P3)*
 - `JWTAuthFilter.java`
 - `JWTService.java`
 - `RegistrationApprovalContext.java`
-
-**config/**:
-- Config classes (if any)
 
 **controller/**:
 - `ActivityLogController.java` *(NEW P6)*
 - `ApplicationStateController.java`
 - `CommentController.java` *(NEW P6)*
+- `DashboardController.java` *(NEW P7)*
 - `DepartmentAdminController.java` *(NEW P1)*
 - `DepartmentController.java`
 - `EmployeeLifecycleController.java` *(MODIFIED P1)*
 - `Login.java`
 - `NotificationController.java` *(NEW P6)*
+- `OpenApiController.java` *(NEW P8)*
 - `ProjectController.java` *(NEW P2)*
 - `ProjectMemberController.java` *(NEW P3)*
 - `RegistrationController.java`
@@ -83,18 +81,22 @@
 - `CreateProjectRequestDTO.java` *(NEW P2)*
 - `CreateSprintRequestDTO.java` *(NEW P5)*
 - `CreateWorkItemRequestDTO.java` *(NEW P4)*
+- `DepartmentDashboardDTO.java` *(NEW P7)*
 - `DepartmentResponseDTO.java` *(NEW P1)*
 - `EmployeeCreationDTO.java`
 - `InAppNotificationResponseDTO.java` *(NEW P6)*
 - `LoginRequestDTO.java`
 - `LoginResponseDTO.java`
 - `ProjectMemberResponseDTO.java` *(NEW P3)*
+- `ProjectMetricsDTO.java` *(NEW P7)*
 - `ProjectResponseDTO.java` *(NEW P2)*
 - `ProjectStatusUpdateDTO.java` *(NEW P2)*
 - `RegistrationDTO.java`
 - `RegistrationResponseDTO.java`
 - `RegistrationTrackingResponseDTO.java`
 - `SprintResponseDTO.java` *(NEW P5)*
+- `StaffDashboardDTO.java` *(NEW P7)*
+- `SuperAdminDashboardDTO.java` *(NEW P7)*
 - `UpdateCommentRequestDTO.java` *(NEW P6)*
 - `UpdateMemberRoleRequestDTO.java` *(NEW P3)*
 - `UpdateProjectRequestDTO.java` *(NEW P2)*
@@ -172,21 +174,25 @@
 - `LoginRepo.java`
 - `PermanentSuperAdminRepo.java`
 - `ProjectMemberRepo.java` *(NEW P3)*
-- `ProjectRepo.java` *(NEW P2)*
+- `ProjectRepo.java` *(NEW P2, MODIFIED Review P2)*
 - `RegistrationRepo.java`
 - `SprintRepo.java` *(NEW P5)*
 - `WorkItemCommentRepo.java` *(NEW P6)*
-- `WorkItemRepo.java` *(NEW P4)*
+- `WorkItemRepo.java` *(NEW P4, MODIFIED P7 & Review P4)*
 - `WorkspaceRepo.java`
+- `projection/AssigneeCountProjection.java` *(NEW P7)*
+- `projection/StatusCountProjection.java` *(NEW P7)*
+- `projection/TypeCountProjection.java` *(NEW P7)*
 
 **security/**:
-- `SpringSecurity.java` *(MODIFIED P1 — CORS added, bad import removed)*
+- `SpringSecurity.java` *(MODIFIED P1, P8, Review P5)*
 - `TemporaryPasswordGenerator.java`
 
 **service/**:
 - `ActivityLogService.java` *(NEW P6)*
 - `ApplicationStateService.java`
 - `CommentService.java` *(NEW P6)*
+- `DashboardService.java` *(NEW P7, MODIFIED Review P4)*
 - `DepartmentAdminService.java` *(NEW P1)*
 - `DepartmentService.java`
 - `EmployeeLifecycleService.java` *(MODIFIED P1 — changeRole + save fix)*
@@ -196,30 +202,38 @@
 - `ProjectPermissionService.java` *(NEW P3)*
 - `ProjectService.java` *(NEW P2, MODIFIED P3)*
 - `RegistrationService.java`
-- `SprintService.java` *(NEW P5)*
+- `SprintService.java` *(NEW P5, MODIFIED Review P2)*
 - `WorkItemService.java` *(NEW P4)*
 - `WorkspaceService.java`
 
 **resources/**:
-- `application.properties` *(MODIFIED P1 — CORS + Flyway)*
+- `application.properties` *(uses `WORKTRACK_DB_URL`, `WORKTRACK_DB_USERNAME`, `WORKTRACK_DB_PASSWORD`, `WORKTRACK_JWT_SECRET`, `WORKTRACK_CORS_ORIGINS`; Flyway enabled)*
+- `static/openapi.json` *(NEW P8)*
 - `db/migration/V1__initial_schema.sql` *(NEW P1)*
 - `db/migration/V2__add_project_table.sql` *(NEW P2)*
 - `db/migration/V3__add_project_member_table.sql` *(NEW P3)*
 - `db/migration/V4__add_work_item_table.sql` *(NEW P4)*
 - `db/migration/V5__add_sprint_table.sql` *(NEW P5)*
 - `db/migration/V6__add_collaboration_tables.sql` *(NEW P6)*
+- `db/migration/V7__add_composite_foreign_keys.sql` *(NEW Review P1)*
+- `db/migration/V8__add_active_sprint_constraint.sql` *(NEW Review P2)*
 
-**test/**:
+**test/** (14 test classes):
+- `authorization/EmployeeLifeCyclePoliciesTest.java` *(MODIFIED P1, Review P3 — 19 unit tests)*
 - `collaboration/CollaborationServiceTest.java` *(NEW P6 — 11 unit tests)*
-- `EmployeeLifeCyclePoliciesTest.java` *(MODIFIED P1 — 4 tests fixed)*
-- `WorktrackBackendApplicationTests.java`
-- `IsPrimeNumberTest.java`
+- `dashboard/DashboardServiceTest.java` *(NEW P7, MODIFIED Review P4 — 7 unit tests)*
+- `dashboard/StaffDashboardMetricsIntegrationTest.java` *(NEW Review P4)*
+- `integrity/DatabaseIntegrityConstraintTest.java` *(NEW Review P1)*
+- `isprimenumbertest/IsPrimeNumberTest.java`
 - `project/ProjectMemberServiceTest.java` *(NEW P3 — 13 unit tests)*
 - `project/ProjectPermissionServiceTest.java` *(NEW P3 — 6 unit tests)*
 - `project/ProjectServiceTest.java` *(NEW P2 — 15 unit tests)*
+- `security/SecurityIntegrationTest.java` *(NEW P8, MODIFIED Review P5 — 8 integration tests)*
+- `sprint/SprintConcurrencyIntegrationTest.java` *(NEW Review P2)*
 - `sprint/SprintServiceTest.java` *(NEW P5 — 14 unit tests)*
 - `workitem/WorkItemServiceTest.java` *(NEW P4 — 16 unit tests)*
-- `test/resources/application.properties` *(MODIFIED P1 — Flyway disabled in test)*
+- `WorktrackBackendApplicationTests.java`
+- `test/resources/application.properties` *(H2 `MODE=MySQL`, `spring.flyway.enabled=false`)*
 
 ---
 
@@ -556,8 +570,8 @@
 - **Phase 7 — Dashboards & Scoped Analytics**: ✅ Complete (Database-level SQL aggregations, interface projections)
 - **Phase 8 — API Readiness & Verification**: ✅ Complete (OpenAPI 3.0 spec, Swagger UI, Security test suite)
 
-**Final Test Suite Stats: 110 Tests Run, 0 Failures, 0 Errors, 0 Skipped.**
-**Latest Git Commit on main:** `1a6ea8c32e52ddb62fa30eec24b762dba1d733a0`
+**Final Test Suite Stats: 120 Tests Run, 0 Failures, 0 Errors, 0 Skipped.**
+**Latest Git Commit on main:** `78e8e49a2533ae3019c7c9302a47b6d587aa3123`
 
 ---
 
@@ -604,10 +618,11 @@
      - Baseline after Phase 7: **103 tests** across 10 classes.
      - Baseline after Phase 8: **110 tests** across 11 classes (+7 tests in `SecurityIntegrationTest`).
      - Post-Review Corrections: **120 tests** across 14 classes (+4 in `EmployeeLifeCyclePoliciesTest`, +1 in `SecurityIntegrationTest`, +1 in `SprintConcurrencyIntegrationTest`, +3 in `DatabaseIntegrityConstraintTest`, +1 in `StaffDashboardMetricsIntegrationTest`).
-   - **Latest Git Commit on Remote (`origin/main`):** `1a6ea8c32e52ddb62fa30eec24b762dba1d733a0`
+   - **Latest Code Commit on Remote (`origin/main`):** `78e8e49a2533ae3019c7c9302a47b6d587aa3123`
+   - **Remote Repository:** `https://github.com/Animesh292/WorktrackDB.git` (branch `main`).
    - **Verification Command:** `.\mvnw.cmd test` (with unsandboxed execution `BypassSandbox: true` on Windows).
    - **Execution Result:** `Tests run: 120, Failures: 0, Errors: 0, Skipped: 0` — BUILD SUCCESS in 27.4s.
-   - **Unresolved Risks:** None. Database migrations (`V1`–`V8`) are backward-compatible and additive. Code changes are not committed/pushed without user approval.
+   - **Database & Verification Note:** Automated tests run against H2 in MySQL compatibility mode with Flyway disabled (`src/test/resources/application.properties`). Production/runtime database configuration uses environment variables (`WORKTRACK_DB_URL`, `WORKTRACK_DB_USERNAME`, `WORKTRACK_DB_PASSWORD`), so running the application once against the target local or cloud MySQL instance validates Flyway `V1`–`V8` execution end-to-end.
 
 ---
 
