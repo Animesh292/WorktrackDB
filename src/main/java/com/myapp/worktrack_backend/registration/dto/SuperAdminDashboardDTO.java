@@ -12,5 +12,6 @@ public record SuperAdminDashboardDTO(
         long activeSprintsCount,
         long plannedSprintsCount,
         long blockedWorkItemsCount,
-        long overdueWorkItemsCount
+        long overdueWorkItemsCount,
+        long pendingReviewsCount
 ) {}

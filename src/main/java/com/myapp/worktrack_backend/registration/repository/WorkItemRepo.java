@@ -1,5 +1,7 @@
 package com.myapp.worktrack_backend.registration.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.domain.Specification;
 import com.myapp.worktrack_backend.registration.entity.WorkItem;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -14,6 +16,18 @@ import java.util.Optional;
 
 @Repository
 public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecificationExecutor<WorkItem> {
+
+    /** Nothing can be done about items in closed projects, so they are neither blocked nor overdue nor waiting. */
+    String OPEN_PROJECT = " AND w.project.status NOT IN ('COMPLETED', 'CANCELLED')";
+
+    /** The same rule as ProjectPermissionService, for the employee :empId. */
+    String VISIBLE = " AND (EXISTS (SELECT 1 FROM ProjectMember m WHERE m.project = w.project AND m.employee.empId = :empId AND m.status = 'ACTIVE')"
+            + " OR EXISTS (SELECT 1 FROM Employee e WHERE e.empId = :empId AND (e.role = 'Super-Admin' OR (e.role = 'Admin' AND EXISTS ("
+            + "SELECT 1 FROM EmpWorkspace a WHERE a.empWorkspaceId.empId = :empId AND a.empWorkspaceId.workSpaceId = w.project.workspace.wId AND a.deptId = w.project.deptId)))))";
+
+    @Override
+    @EntityGraph(attributePaths = {"project", "assignee", "parent"})
+    Page<WorkItem> findAll(Specification<WorkItem> specification, Pageable pageable);
 
     Optional<WorkItem> findByIdAndProjectProjectId(Long id, Long projectId);
 
@@ -46,10 +60,11 @@ public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecific
     @Query("SELECT w.assignee.empId as assigneeEmpId, COUNT(w) as count FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.assignee IS NOT NULL GROUP BY w.assignee.empId")
     List<com.myapp.worktrack_backend.registration.repository.projection.AssigneeCountProjection> countWorkloadByDepartment(@Param("wId") int wId, @Param("deptId") String deptId);
 
-    @Query("SELECT w.status as status, COUNT(w) as count FROM WorkItem w WHERE w.assignee.empId = :empId GROUP BY w.status")
+    @Query("SELECT w.status as status, COUNT(w) as count FROM WorkItem w WHERE w.assignee.empId = :empId" + VISIBLE + " GROUP BY w.status")
     List<com.myapp.worktrack_backend.registration.repository.projection.StatusCountProjection> countByAssigneeGroupedByStatus(@Param("empId") String empId);
 
-    long countByReporterEmpId(String reporterEmpId);
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.reporterEmpId = :empId" + VISIBLE)
+    long countByReporterEmpId(@Param("empId") String reporterEmpId);
 
     @Query("SELECT coalesce(SUM(w.estimationPoints), 0) FROM WorkItem w WHERE w.project.projectId = :projectId")
     Long sumEstimationPointsByProjectId(@Param("projectId") Long projectId);
@@ -57,19 +72,23 @@ public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecific
     @Query("SELECT coalesce(SUM(w.estimationPoints), 0) FROM WorkItem w WHERE w.project.projectId = :projectId AND w.status = 'COMPLETED'")
     Long sumCompletedEstimationPointsByProjectId(@Param("projectId") Long projectId);
 
-    long countByDueDateBeforeAndStatusNotIn(java.time.LocalDate date, List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.dueDate < :date AND w.status NOT IN :finishedStatuses" + OPEN_PROJECT)
+    long countByDueDateBeforeAndStatusNotIn(@Param("date") java.time.LocalDate date, @Param("finishedStatuses") List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
 
-    long countByStatus(com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.status = :status" + OPEN_PROJECT)
+    long countByStatus(@Param("status") com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
 
-    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.status = :status")
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.status = :status" + OPEN_PROJECT)
     long countByProjectWorkspaceWIdAndProjectDeptIdAndStatus(@Param("wId") int wId, @Param("deptId") String deptId, @Param("status") com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
 
-    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.dueDate < :date AND w.status NOT IN :finishedStatuses")
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.dueDate < :date AND w.status NOT IN :finishedStatuses" + OPEN_PROJECT)
     long countByProjectWorkspaceWIdAndProjectDeptIdAndDueDateBeforeAndStatusNotIn(@Param("wId") int wId, @Param("deptId") String deptId, @Param("date") java.time.LocalDate date, @Param("finishedStatuses") List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
 
-    long countByAssigneeEmpIdAndDueDateBeforeAndStatusNotIn(String empId, java.time.LocalDate date, List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.assignee.empId = :empId AND w.dueDate < :date AND w.status NOT IN :finishedStatuses" + OPEN_PROJECT + VISIBLE)
+    long countByAssigneeEmpIdAndDueDateBeforeAndStatusNotIn(@Param("empId") String empId, @Param("date") java.time.LocalDate date, @Param("finishedStatuses") List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
 
-    long countByAssigneeEmpIdAndStatus(String empId, com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.assignee.empId = :empId AND w.status = :status" + OPEN_PROJECT + VISIBLE)
+    long countByAssigneeEmpIdAndStatus(@Param("empId") String empId, @Param("status") com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
 
     @Query("SELECT COUNT(w) FROM WorkItem w, Sprint s WHERE w.sprintId = s.id AND s.state = com.myapp.worktrack_backend.registration.entity.SprintState.ACTIVE AND w.assignee.empId = :empId AND w.project.projectId IN (SELECT pm.project.projectId FROM ProjectMember pm WHERE pm.employee.employeeId = :employeeId AND pm.status = 'ACTIVE')")
     long countActiveSprintItemsForStaff(@Param("empId") String empId, @Param("employeeId") Long employeeId);

@@ -38,6 +38,8 @@ class DashboardServiceTest {
     @Mock private DepartmentRepo departmentRepo;
     @Mock private EmployeeWorkspaceRepo employeeWorkspaceRepo;
     @Mock private ProjectMemberRepo projectMemberRepo;
+    @Mock private DashboardRepo dashboardRepo;
+    @Mock private ActivityLogRepo activityLogRepo;
     @Mock private ProjectPermissionService projectPermissionService;
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
 

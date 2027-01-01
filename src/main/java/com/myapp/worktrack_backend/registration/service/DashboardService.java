@@ -1,5 +1,12 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import com.myapp.worktrack_backend.registration.repository.ActivityLogRepo;
+import com.myapp.worktrack_backend.registration.repository.DashboardRepo;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.entity.*;
@@ -40,6 +47,8 @@ public class DashboardService {
     private final DepartmentRepo departmentRepo;
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final ProjectMemberRepo projectMemberRepo;
+    private final DashboardRepo dashboardRepo;
+    private final ActivityLogRepo activityLogRepo;
     private final ProjectPermissionService projectPermissionService;
     private final AuthenticatedEmployeeDetails authEmpDetails;
 
@@ -51,6 +60,8 @@ public class DashboardService {
                             DepartmentRepo departmentRepo,
                             EmployeeWorkspaceRepo employeeWorkspaceRepo,
                             ProjectMemberRepo projectMemberRepo,
+                            DashboardRepo dashboardRepo,
+                            ActivityLogRepo activityLogRepo,
                             ProjectPermissionService projectPermissionService,
                             AuthenticatedEmployeeDetails authEmpDetails) {
         this.projectRepo = projectRepo;
@@ -61,15 +72,15 @@ public class DashboardService {
         this.departmentRepo = departmentRepo;
         this.employeeWorkspaceRepo = employeeWorkspaceRepo;
         this.projectMemberRepo = projectMemberRepo;
+        this.dashboardRepo = dashboardRepo;
+        this.activityLogRepo = activityLogRepo;
         this.projectPermissionService = projectPermissionService;
         this.authEmpDetails = authEmpDetails;
     }
 
     public SuperAdminDashboardDTO getSuperAdminDashboard() {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
-        if (!"Super-Admin".equalsIgnoreCase(actor.getRole())) {
-            throw new AccessDeniedException("Only Super-Admin can access the global executive dashboard");
-        }
+        assertSuperAdmin(actor);
 
         long totalWorkspaces = workspaceRepo.count();
         long totalDepartments = departmentRepo.count();
@@ -94,29 +105,15 @@ public class DashboardService {
                 activeSprints,
                 plannedSprints,
                 blockedItems,
-                overdueItems
+                overdueItems,
+                workItemRepo.countByStatus(WorkItemStatus.IN_REVIEW)
         );
     }
 
     public DepartmentDashboardDTO getDepartmentDashboard(int workspaceId, String deptId) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
 
-        if ("Super-Admin".equalsIgnoreCase(actor.getRole())) {
-            // Super-Admin has global bypass
-        } else if ("Admin".equalsIgnoreCase(actor.getRole())) {
-            boolean inScope = employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(actor.getEmpId(), workspaceId, deptId) > 0;
-            if (!inScope) {
-                throw new AccessDeniedException("Admin is not assigned to workspace " + workspaceId + " and department " + deptId);
-            }
-        } else {
-            throw new AccessDeniedException("Staff members cannot access departmental executive dashboards");
-        }
-
-        DepartmentWorkspace dw = new DepartmentWorkspace();
-        dw.setWId(workspaceId);
-        dw.setDeptId(deptId);
-        Department dept = departmentRepo.findById(dw)
-                .orElseThrow(() -> new DepartmentNotFoundException("Department not found: " + deptId + " in workspace " + workspaceId));
+        Department dept = assertDepartmentAccess(actor, workspaceId, deptId);
 
         String hodEmpId = dept.getDepartmentHead() != null ? dept.getDepartmentHead().getEmpId() : null;
         long totalEmployeesInDept = employeeWorkspaceRepo.countWorkDeptEmployees(deptId, workspaceId);
@@ -149,7 +146,8 @@ public class DashboardService {
                 workload,
                 activeSprints,
                 blockedItems,
-                overdueItems
+                overdueItems,
+                workItemRepo.countByProjectWorkspaceWIdAndProjectDeptIdAndStatus(workspaceId, deptId, WorkItemStatus.IN_REVIEW)
         );
     }
 
@@ -176,7 +174,9 @@ public class DashboardService {
                 myReportedItems,
                 myActiveSprintItems,
                 myBlockedItems,
-                myOverdueItems
+                myOverdueItems,
+                workItemRepo.count((w, query, cb) -> cb.and(cb.equal(w.get("status"), WorkItemStatus.IN_REVIEW),
+                        ProjectScope.reviewableBy(actor).openOnly().contains(w.get("project").get("projectId"), query, cb)))
         );
     }
 
@@ -213,6 +213,90 @@ public class DashboardService {
                 activeSprintId,
                 activeSprintName
         );
+    }
+
+    // ── Lists behind the figures, filtered and paged by the database ──────────
+
+    public Page<WorkItemResponseDTO> getMyWorkItems(WorkItemScope scope, boolean includeClosedProjects, WorkItemFilter filter, Pageable pageable) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        Specification<WorkItem> mine = switch (scope) {
+            case ASSIGNED -> (w, query, cb) -> cb.equal(w.get("assignee").get("employeeId"), actor.getEmployeeId());
+            case REPORTED -> (w, query, cb) -> cb.equal(w.get("reporterEmpId"), actor.getEmpId());
+            case REVIEW -> (w, query, cb) -> cb.equal(w.get("status"), WorkItemStatus.IN_REVIEW);
+        };
+        ProjectScope projects = scope == WorkItemScope.REVIEW ? ProjectScope.reviewableBy(actor) : ProjectScope.visibleTo(actor);
+        return workItems(projects, includeClosedProjects, mine.and(filter.toSpecification()), pageable);
+    }
+
+    public Page<ActivityLogResponseDTO> getMyActivity(Pageable pageable) {
+        return activity(ProjectScope.visibleTo(authEmpDetails.getAuthEmployeeDetails()), pageable);
+    }
+
+    public Page<WorkItemResponseDTO> getDepartmentWorkItems(int workspaceId, String deptId, boolean includeClosedProjects, WorkItemFilter filter, Pageable pageable) {
+        assertDepartmentAccess(authEmpDetails.getAuthEmployeeDetails(), workspaceId, deptId);
+        return workItems(ProjectScope.department(workspaceId, deptId), includeClosedProjects, filter.toSpecification(), pageable);
+    }
+
+    public Page<ActivityLogResponseDTO> getDepartmentActivity(int workspaceId, String deptId, Pageable pageable) {
+        assertDepartmentAccess(authEmpDetails.getAuthEmployeeDetails(), workspaceId, deptId);
+        return activity(ProjectScope.department(workspaceId, deptId), pageable);
+    }
+
+    public Page<EmployeeProgressDTO> getDepartmentEmployees(int workspaceId, String deptId, Pageable pageable) {
+        assertDepartmentAccess(authEmpDetails.getAuthEmployeeDetails(), workspaceId, deptId);
+        return dashboardRepo.employeeProgress(workspaceId, deptId, LocalDate.now(), unsorted(pageable));
+    }
+
+    public Page<ActiveSprintProgressDTO> getDepartmentSprints(int workspaceId, String deptId, Pageable pageable) {
+        assertDepartmentAccess(authEmpDetails.getAuthEmployeeDetails(), workspaceId, deptId);
+        return dashboardRepo.activeSprints(workspaceId, deptId, unsorted(pageable));
+    }
+
+    public Page<DepartmentOverviewDTO> getDepartmentOverview(Pageable pageable) {
+        assertSuperAdmin(authEmpDetails.getAuthEmployeeDetails());
+        return dashboardRepo.departments(LocalDate.now(), unsorted(pageable));
+    }
+
+    private Page<WorkItemResponseDTO> workItems(ProjectScope projects, boolean includeClosedProjects, Specification<WorkItem> which, Pageable pageable) {
+        ProjectScope scope = includeClosedProjects ? projects : projects.openOnly();
+        Specification<WorkItem> inScope = (w, query, cb) -> scope.contains(w.get("project").get("projectId"), query, cb);
+        return workItemRepo.findAll(inScope.and(which), pageable).map(WorkItemResponseDTO::fromEntity);
+    }
+
+    private Page<ActivityLogResponseDTO> activity(ProjectScope projects, Pageable pageable) {
+        Specification<ActivityLog> inScope = (log, query, cb) -> projects.contains(log.get("projectId"), query, cb);
+        return activityLogRepo.findAll(inScope, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by("id").descending()))
+                .map(ActivityLogResponseDTO::fromEntity);
+    }
+
+    /** These overviews have a fixed order. */
+    private static Pageable unsorted(Pageable pageable) {
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+    }
+
+    private static void assertSuperAdmin(Employee actor) {
+        if (!"Super-Admin".equalsIgnoreCase(actor.getRole())) {
+            throw new AccessDeniedException("Only Super-Admin can access the global executive dashboard");
+        }
+    }
+
+    private Department assertDepartmentAccess(Employee actor, int workspaceId, String deptId) {
+        if ("Super-Admin".equalsIgnoreCase(actor.getRole())) {
+            // Super-Admin has global bypass
+        } else if ("Admin".equalsIgnoreCase(actor.getRole())) {
+            boolean inScope = employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(actor.getEmpId(), workspaceId, deptId) > 0;
+            if (!inScope) {
+                throw new AccessDeniedException("Admin is not assigned to workspace " + workspaceId + " and department " + deptId);
+            }
+        } else {
+            throw new AccessDeniedException("Staff members cannot access departmental executive dashboards");
+        }
+
+        DepartmentWorkspace dw = new DepartmentWorkspace();
+        dw.setWId(workspaceId);
+        dw.setDeptId(deptId);
+        return departmentRepo.findById(dw)
+                .orElseThrow(() -> new DepartmentNotFoundException("Department not found: " + deptId + " in workspace " + workspaceId));
     }
 
     private Map<String, Long> toMap(List<StatusCountProjection> projections) {

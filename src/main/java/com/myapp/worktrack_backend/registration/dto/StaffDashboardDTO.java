@@ -10,5 +10,6 @@ public record StaffDashboardDTO(
         long myReportedItemsCount,
         long myActiveSprintItemsCount,
         long myBlockedItemsCount,
-        long myOverdueItemsCount
+        long myOverdueItemsCount,
+        long myPendingReviewsCount
 ) {}

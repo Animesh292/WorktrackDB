@@ -14,5 +14,6 @@ public record DepartmentDashboardDTO(
         Map<String, Long> workloadByAssignee,
         long activeSprintsCount,
         long blockedItemsCount,
-        long overdueItemsCount
+        long overdueItemsCount,
+        long pendingReviewsCount
 ) {}

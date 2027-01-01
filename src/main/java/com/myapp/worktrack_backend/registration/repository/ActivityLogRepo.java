@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.repository;
 
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import java.util.Collection;
 import java.util.Optional;
 import com.myapp.worktrack_backend.registration.entity.ActivityLog;
@@ -9,7 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface ActivityLogRepo extends JpaRepository<ActivityLog, Long> {
+public interface ActivityLogRepo extends JpaRepository<ActivityLog, Long>, JpaSpecificationExecutor<ActivityLog> {
 
     Optional<ActivityLog> findFirstByEntityTypeAndEntityIdAndActionInOrderByIdDesc(String entityType, Long entityId, Collection<String> actions);
 

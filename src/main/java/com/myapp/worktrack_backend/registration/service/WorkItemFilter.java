@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import org.springframework.web.bind.annotation.BindParam;
 import com.myapp.worktrack_backend.registration.entity.WorkItem;
 import com.myapp.worktrack_backend.registration.entity.WorkItemPriority;
 import com.myapp.worktrack_backend.registration.entity.WorkItemStatus;
@@ -14,7 +15,7 @@ import java.util.Locale;
 
 /** Optional criteria for work item lists. Null or blank means "any". */
 public record WorkItemFilter(
-        String text,
+        @BindParam("q") String text,
         String type,
         String status,
         String priority,

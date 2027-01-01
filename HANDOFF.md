@@ -22,7 +22,7 @@
 | 4 — WorkItems | In review | None known |
 | 5 — Sprints | In review | None known |
 | 6 — Collaboration | In review | Attachments are not built. The specification asks for approval first |
-| 7 — Dashboards | Partial | Pending reviews, item lists, team activity |
+| 7 — Dashboards | In review | Employees appear by employee id only, as everywhere in the API |
 | 8 — API handoff | Partial | `openapi.json` describes 19 of 58 business operations |
 
 ---
@@ -41,6 +41,7 @@ None is merged. Do not merge them or run any migration before the review is appr
 | `review/phase4-work-items` | Phase 4, on top of Phase 3 |
 | `review/phase5-sprints` | Phase 5, on top of Phase 4, with the migration corrections |
 | `review/phase6-collaboration` | Phase 6, on top of Phase 5 |
+| `review/phase7-dashboards` | Phase 7, on top of Phase 6 |
 
 `review/phase1-code` alone cannot build a MySQL database, so its MySQL tests fail there. They pass on `review/phase1-migrations-frozen`.
 
@@ -405,6 +406,7 @@ The figures above are from `review/phase1-migrations-frozen`. Later phases, alwa
 | `review/phase4-work-items` | 317 | 317 | 0 | 0 |
 | `review/phase5-sprints` | 366 | 366 | 0 | 0 |
 | `review/phase6-collaboration` | 382 | 382 | 0 | 0 |
+| `review/phase7-dashboards` | 400 | 400 | 0 | 0 |
 
 
 | MySQL test class | Cases | Covers |
@@ -538,6 +540,25 @@ Only where a confirmed rule changed the behavior. New constructor parameters als
 - Comments and notifications have a stable order, also within the same second.
 - The activity history contains `COMMENT_ADDED`, `COMMENT_EDITED` and `COMMENT_DELETED`, without the text of the comment.
 
+## API CHANGES IN PHASE 7 (for the frontend)
+
+All lists are paged by the database. Existing dashboard fields keep their names.
+
+| Endpoint | For | Content |
+|----------|-----|---------|
+| `GET /dashboards/staff/work-items?scope=ASSIGNED` (or `REPORTED`, `REVIEW`) | Everyone | Own items over all accessible projects. `REVIEW` are items waiting for a review this person may do |
+| `GET /dashboards/staff/activity` | Everyone | History of all projects the person can open |
+| `GET /dashboards/department/{workspaceId}/{deptId}/work-items` | Admin of the department, Super-Admin | For example `status=BLOCKED`, `overdue=true`, `status=IN_REVIEW` |
+| `GET /dashboards/department/{workspaceId}/{deptId}/employees` | Same | Open, in review, blocked, overdue and completed items per employee |
+| `GET /dashboards/department/{workspaceId}/{deptId}/sprints` | Same | Progress of the active sprints, next end date first |
+| `GET /dashboards/department/{workspaceId}/{deptId}/activity` | Same | History of the department's projects |
+| `GET /dashboards/super-admin/departments` | Super-Admin | One line per department with its head, open projects, active sprints, blocked, overdue and waiting items |
+
+- The work item lists accept the filters of `GET /projects/{id}/work-items`. They leave out completed and cancelled projects unless `includeClosedProjects=true`.
+- New fields: `pendingReviewsCount` on the department and Super-Admin dashboards, `myPendingReviewsCount` on the staff dashboard.
+- Blocked and overdue counts no longer include items in completed or cancelled projects.
+- Personal counts no longer include items of projects the person cannot open any more.
+
 ---
 
 ## DECISIONS TO CONFIRM
@@ -566,6 +587,8 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P6-2 | A review request goes to OWNER and MANAGER members, not to every Admin and Super-Admin | They would be flooded. They find pending reviews on their dashboards | Add them in `ProjectNotifier.statusChanged` |
 | P6-3 | Someone removed from a project gets no notification about it | They can no longer open the project | Send it in `ProjectMemberService.removeMember` without the access check |
 | P6-4 | A MANAGER or OWNER may delete comments of others but not edit them | Already so before | In `CommentService` |
+| P7-1 | Items in completed or cancelled projects are neither blocked nor overdue nor waiting for review | Nobody can change them any more | Remove `OPEN_PROJECT` from the queries in `WorkItemRepo` and `openOnly()` in `DashboardService` |
+| P7-2 | `workloadByAssignee` still counts finished items, as before. The new employee list separates open and completed work | The field keeps its meaning for existing users | Change `countWorkloadByDepartment` |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 
