@@ -42,6 +42,7 @@ They create one database named `worktrack_e2e_<random>`, use only that one, and 
 | `react-router` | One address per page, so that reload, back and notification links work |
 | `@tanstack/react-query` | Loading, caching and refreshing what the backend returns |
 | `@fontsource-variable/archivo` | The typeface (open licence), served with the site, so nothing is loaded from a third party |
+| `recharts` (MIT) and `react-is`, which it requires | The charts of the start page: animation, tooltips and axes that fit every width. Only `src/components/charts.tsx` uses it, and it is loaded after the page, so the other pages do not get larger (122 kB compressed). Every chart also has a table or labels with the same numbers |
 | `openapi-fetch`, `openapi-typescript` | Requests checked against the API description. A wrong path or field name does not compile |
 | `vite`, `vitest`, `@playwright/test`, `@axe-core/playwright` (accessibility rules), `mysql2` and types | Building and testing only. Not part of the site |
 

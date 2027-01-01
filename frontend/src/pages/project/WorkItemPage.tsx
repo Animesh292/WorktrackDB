@@ -11,7 +11,7 @@ import { Dialog, ErrorNote, SelectField } from '../../components/ui'
 import { longDate } from '../../work/dates'
 import { PARENT_TYPES, PRIORITY_LABEL, stepLabel, TYPE_LABEL, useAssignees, type Item } from '../../work/item'
 import { useNames } from '../../work/names'
-import { useChange, useProject } from '../../work/project'
+import { readOnlyReason, useChange, useProject } from '../../work/project'
 import { LINE, STATUS_LABEL, type WorkStatus } from '../../work/status'
 import { canEdit, nextSteps } from '../../work/steps'
 import { Comments } from './Comments'
@@ -71,7 +71,7 @@ function ItemPage({ itemId }: { itemId: number }) {
           </div>
         )}
         {dialog !== 'cancel' && <ErrorNote error={move.error} />}
-        {permissions.readOnly && <p className="hero-status">This project is closed and can only be read.</p>}
+        {permissions.readOnly && <p className="hero-status">{readOnlyReason(project, permissions)}</p>}
       </Hero>
 
       <div className="wide page overview">

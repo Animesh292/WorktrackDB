@@ -4,7 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, Link, RouterProvider } from 'react-router'
 import { ApiError } from './api/errors'
 import { PublicLayout, SignedInLayout } from './components/layouts'
+import { AuditLog } from './pages/AuditLog'
 import { ChangePassword } from './pages/ChangePassword'
+import { Departments } from './pages/Departments'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { ProjectGate, ProjectLayout } from './pages/project/ProjectLayout'
@@ -21,6 +23,7 @@ import { WorkItems } from './pages/project/WorkItems'
 import { Projects } from './pages/Projects'
 import { Notifications } from './pages/Notifications'
 import { Register } from './pages/Register'
+import { Work } from './pages/Work'
 import { TrackRegistration } from './pages/TrackRegistration'
 import '@fontsource-variable/archivo/standard.css'
 import './styles.css'
@@ -57,6 +60,9 @@ const router = createBrowserRouter([
           { path: 'employees', element: <Employees /> },
         ],
       },
+      { path: '/audit-log', element: <AuditLog /> },
+      { path: '/work', element: <Work /> },
+      { path: '/departments', element: <Departments /> },
       { path: '/projects', element: <Projects /> },
       {
         path: '/projects/:projectId',

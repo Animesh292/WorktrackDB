@@ -1,94 +1,104 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router'
 import { api, data } from '../api/client'
-import { useMe, type Me } from '../auth/useMe'
-import { Dialog, ErrorNote, Loading, Pager, SelectField, usePage } from '../components/ui'
-import { longDate } from '../work/dates'
-import { PROJECT_STATUS, ROLE_LABEL, type Project, type ProjectRole, type ProjectStatus } from '../work/project'
+import { useMe } from '../auth/useMe'
+import { ProjectRows } from '../components/ProjectRows'
+import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../components/ui'
+import { HEALTH, HEALTHS, NEEDS_ATTENTION, type Health } from '../work/health'
+import { PROJECT_STATUS, type ProjectStatus } from '../work/project'
+import { useDepartments } from './people/useDepartments'
 import { ProjectForm } from './project/ProjectForm'
 
-type Row = { project: Project; role?: string }
-type RowPage = { rows: Row[]; number?: number; totalPages?: number; totalElements?: number }
+const ORDERS = { ATTENTION: 'Needs attention first', DEADLINE: 'Next target date', NAME: 'Name' } as const
+type Order = keyof typeof ORDERS
 
-/** "mine", "department:1:D1" or "workspace:1". What can be chosen depends on the role, and the backend checks it. */
-async function load(view: string, status: ProjectStatus | undefined, page: number): Promise<RowPage> {
-  const query = { page, size: 20, sort: 'name,asc' }
-  const [kind, workspace, deptId] = view.split(':')
-  if (kind === 'department' && deptId) {
-    const result = await data(api.GET('/workspaces/{workspaceId}/departments/{deptId}/projects', { params: { path: { workspaceId: Number(workspace), deptId }, query } }))
-    return { ...result, rows: result.content?.map((project) => ({ project })) ?? [] }
-  }
-  if (kind === 'workspace') {
-    const result = await data(api.GET('/workspaces/{workspaceId}/projects', { params: { path: { workspaceId: Number(workspace) }, query } }))
-    return { ...result, rows: result.content?.map((project) => ({ project })) ?? [] }
-  }
-  const result = await data(api.GET('/projects/mine', { params: { query: { ...query, sort: undefined, status } } }))
-  return { ...result, rows: result.content?.map((row) => ({ project: row.project ?? {}, role: row.myRole })) ?? [] }
-}
-
-function useViews(me: Me | undefined): [string, string][] {
-  const workspaces = useQuery({ queryKey: ['active-workspaces'], queryFn: () => data(api.GET('/workspaces/active')), enabled: me?.role === 'Super-Admin' })
-  const mine: [string, string] = ['mine', 'Projects I am a member of']
-  if (me?.role === 'Admin') return [...(me.departments ?? []).map((d): [string, string] => [`department:${d.workspaceId}:${d.deptId}`, `All of ${d.deptName}, ${d.workspaceName}`]), mine]
-  if (me?.role === 'Super-Admin') return [mine, ...(workspaces.data ?? []).map((w): [string, string] => [`workspace:${w.workspaceId}`, `All of ${w.workspaceName}`])]
-  return [mine]
-}
-
+/** Every project the person can open. All filters are in the address, so the dashboard can link to any of them. */
 export function Projects() {
   const me = useMe().data
-  const views = useViews(me)
+  const { places } = useDepartments()
   const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(false)
+  const [text, setText] = useState(params.get('q') ?? '')
   const page = usePage()
-  const view = params.get('view') ?? views[0]?.[0] ?? 'mine'
+  const leads = me?.role !== 'Staff'
+
   const requested = params.get('status') ?? ''
   const status = requested in PROJECT_STATUS ? (requested as ProjectStatus) : undefined
-  const projects = useQuery({ queryKey: ['projects', view, status, page], queryFn: () => load(view, status, page) })
-  const choose = (name: string, value: string) => {
-    const next = new URLSearchParams(params)
-    if (value) next.set(name, value)
-    else next.delete(name)
-    next.delete('page')
-    if (name === 'view') next.delete('status')
-    setParams(next)
+  const health = params.getAll('health').filter((h): h is Health => h in HEALTH)
+  const order = ((params.get('order') ?? '') in ORDERS ? params.get('order') : 'ATTENTION') as Order
+  const [workspace, deptId] = (params.get('department') ?? '').split(':')
+  const due = Number(params.get('due')) || undefined
+  const query = {
+    q: params.get('q') || undefined, status, health: health.length ? health : undefined, order, mine: params.get('mine') === 'true' || undefined,
+    inUse: params.get('inUse') === 'true' || Boolean(due) || undefined, dueWithinDays: due && due > 0 && due <= 3650 ? Math.floor(due) : undefined,
+    workspaceId: Number(workspace) || undefined, deptId: deptId || undefined, page, size: 20,
   }
+  const projects = useQuery({ queryKey: ['projects', query], queryFn: () => data(api.GET('/portfolio/projects', { params: { query } })), placeholderData: keepPreviousData })
+  const choose = (changes: Record<string, string | string[]>) => setParams((old) => {
+    const next = new URLSearchParams(old)
+    for (const [name, value] of Object.entries(changes)) {
+      next.delete(name)
+      for (const v of [value].flat()) if (v) next.append(name, v)
+    }
+    next.delete('page')
+    return next
+  })
+  useEffect(() => {
+    if (text.trim() === (params.get('q') ?? '')) return
+    const timer = setTimeout(() => choose({ q: text.trim() }), 300)
+    return () => clearTimeout(timer)
+  })
+  // One list for status and health, because a project that is not running has no health
+  const state = health.length === NEEDS_ATTENTION.length ? 'attention' : health[0] ?? (due ? 'due' : status ?? (query.inUse ? 'inUse' : ''))
+  const filtered = [...params.keys()].some((name) => name !== 'page' && name !== 'order')
+  const total = projects.data?.totalElements ?? 0
 
   return (
     <div className="wide page">
       <title>Projects, WorkTrack</title>
       <div className="title-row">
         <h1>Projects</h1>
-        {me?.role !== 'Staff' && <button type="button" onClick={() => setCreating(true)}>New project</button>}
+        {leads && <button type="button" onClick={() => setCreating(true)}>New project</button>}
       </div>
-      <div className="filters">
-        {views.length > 1 && (
-          <SelectField label="Show" value={view} onChange={(e) => choose('view', e.target.value)}>
-            {views.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </SelectField>
-        )}
-        {view === 'mine' && (
-          <SelectField label="Status" value={status ?? ''} onChange={(e) => choose('status', e.target.value)}>
+      <form className="filters" onSubmit={(e) => e.preventDefault()}>
+        <Field label="Search" type="search" placeholder="Name or key" value={text} onChange={(e) => setText(e.target.value)} />
+        <SelectField label="State" value={state} onChange={(e) => {
+          const value = e.target.value
+          choose({ status: value in PROJECT_STATUS ? value : '', health: value === 'attention' ? NEEDS_ATTENTION : value in HEALTH ? value : '', inUse: value === 'inUse' ? 'true' : '', due: value === 'due' ? '30' : '' })
+        }}>
+          <option value="">All</option>
+          <option value="inUse">All in use</option>
+          <option value="attention">Need attention</option>
+          <option value="due">Due soon</option>
+          <optgroup label="Health">{HEALTHS.map((h) => <option key={h} value={h}>{HEALTH[h].label}</option>)}</optgroup>
+          <optgroup label="Status">{Object.entries(PROJECT_STATUS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+        </SelectField>
+        {leads && places.length > 1 && (
+          <SelectField label="Department" value={params.get('department') ?? ''} onChange={(e) => choose({ department: e.target.value })}>
             <option value="">All</option>
-            {Object.entries(PROJECT_STATUS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+            {places.map((p) => <option key={`${p.workspaceId}:${p.deptId}`} value={`${p.workspaceId}:${p.deptId}`}>{p.deptName}, {p.workspaceName}</option>)}
           </SelectField>
         )}
-      </div>
+        {leads && (
+          <SelectField label="Membership" value={query.mine ? 'true' : ''} onChange={(e) => choose({ mine: e.target.value })}>
+            <option value="">All projects</option>
+            <option value="true">I am a member</option>
+          </SelectField>
+        )}
+        <SelectField label="Order" value={order} onChange={(e) => choose({ order: e.target.value === 'ATTENTION' ? '' : e.target.value })}>
+          {Object.entries(ORDERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </SelectField>
+      </form>
       <ErrorNote error={projects.error} onRetry={() => void projects.refetch()} />
       {projects.isPending && <Loading />}
-      {projects.data?.rows.length === 0 && <p>{status ? 'No project has this status.' : view === 'mine' ? 'You are not a member of a project yet. A project owner or your administrator can add you.' : 'There is no project here yet.'}</p>}
-      <ul className="project-list">
-        {projects.data?.rows.map(({ project, role }) => (
-          <li key={project.projectId}>
-            <Status status={project.status} />
-            <div>
-              <Link to={`/projects/${project.projectId}`}>{project.name}</Link>
-              <span>{[project.projectKey, project.workspaceName, role && ROLE_LABEL[role as ProjectRole]].filter(Boolean).join(', ')}</span>
-            </div>
-            <span className="when">{project.status === 'COMPLETED' && project.actualCompletionDate ? `Completed ${longDate(project.actualCompletionDate)}` : project.targetEndDate ? `Target ${longDate(project.targetEndDate)}` : 'No target date'}</span>
-          </li>
-        ))}
-      </ul>
+      {projects.data && total > 0 && <p className="hint" role="status">{total === 1 ? '1 project' : `${total} projects`}</p>}
+      {projects.data && projects.data.content?.length === 0 && (
+        <p className="empty-state">{filtered
+          ? <><strong>No project matches</strong>Change or clear a filter.</>
+          : <><strong>No project yet</strong>{leads ? 'Create the first one.' : 'You are not a member of a project yet. A project owner or your administrator can add you.'}</>}</p>
+      )}
+      <ProjectRows projects={projects.data?.content ?? []} label="Projects" withRole />
       {projects.data && <Pager data={projects.data} />}
       {creating && <Dialog title="New project" onClose={() => setCreating(false)}><ProjectForm onClose={() => setCreating(false)} /></Dialog>}
     </div>

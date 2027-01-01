@@ -11,27 +11,63 @@ test('Staff see where their own work stands', async ({ page }) => {
   await signIn(page, 'leo@worktrack.test')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('1 item blocked, 1 overdue')
   await expect(stations(page, 'Your work items by status')).toHaveText(LINE)
-  await expect(page.getByRole('region', { name: 'Blocked' }).getByRole('listitem')).toContainText(['Connect the payment provider'])
-  await expect(page.getByRole('region', { name: 'Overdue' }).getByRole('listitem')).toContainText(['Speed up the first page'])
-  await expect(page.getByRole('region', { name: 'Moving now' }).getByRole('listitem')).toHaveCount(2)
+  const work = page.getByRole('region', { name: 'Your work' })
+  await expect(work.getByRole('listitem')).toContainText(['Connect the payment provider'])
+  await work.getByRole('button', { name: 'Overdue' }).click()
+  await expect(work.getByRole('listitem')).toContainText(['Speed up the first page'])
+  await work.getByRole('button', { name: 'In progress' }).click()
+  await expect(work.getByRole('listitem')).toHaveCount(2)
   // Leo cannot approve work, so none waits for Leo
-  await expect(page.getByText('Nothing waits for a review.')).toBeVisible()
+  await work.getByRole('button', { name: 'To review' }).click()
+  await expect(work.getByText('Nothing waits for a review.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Audit log' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'New project' })).toBeHidden()
 })
+
+const kpi = (page: Page, name: string) => page.locator('.kpi').filter({ hasText: name })
 
 test('an Admin sees the department', async ({ page }) => {
   await signIn(page, 'mira@worktrack.test')
   await expect(page.getByText('Design, Bengaluru')).toBeVisible()
-  await expect(stations(page, 'Work items of Design by status')).toHaveText(LINE)
-  await page.getByRole('region', { name: 'Waiting for review' }).getByRole('link', { name: 'New empty state for search' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('1 project needs attention')
+  await expect(kpi(page, 'Blocked or overdue')).toContainText('1 blocked, 1 overdue')
+  await expect(kpi(page, 'Work finished')).toContainText('2 of 9 items')
+  const projects = page.getByRole('region', { name: 'Projects', exact: true }).getByRole('listitem')
+  await expect(projects).toHaveCount(1)
+  await expect(projects).toContainText(['Mira Bose'])
+  await expect(projects).toContainText(['2 of 9 done'])
+  await expect(projects).toContainText(['Stuck work'])
+  await expect(page.getByRole('region', { name: 'Open work by person' })).toContainText('Leo Paul')
+  await expect(page.getByRole('region', { name: 'Audit log' }).getByRole('listitem')).toHaveCount(4)
+  const work = page.getByRole('region', { name: 'Work that needs a push' })
+  await work.getByRole('button', { name: 'To review' }).click()
+  await work.getByRole('link', { name: 'New empty state for search' }).click()
   await expect(page.getByRole('button', { name: 'Approve and complete' })).toBeVisible()
 })
 
-test('a Super-Admin sees the projects and every department', async ({ page, request }) => {
-  const { projectsByStatus } = await (await apiAs(request, 'asha@worktrack.test'))('GET', '/dashboards/super-admin')
+test('a Super-Admin sees everything and can look at one department', async ({ page, request }) => {
+  const { projectsByStatus } = await (await apiAs(request, 'asha@worktrack.test'))('GET', '/portfolio/summary')
   await signIn(page, 'asha@worktrack.test')
-  await expect(stations(page, 'Projects by status')).toHaveText([`${projectsByStatus.DRAFT ?? 0}Draft`, `${projectsByStatus.ACTIVE}Active`, `${projectsByStatus.COMPLETED ?? 0}Completed`])
+  await expect(kpi(page, 'Running projects')).toContainText(String(projectsByStatus.ACTIVE))
+  await page.getByRole('link', { name: /^View all \d departments$/ }).click()
   await expect(page.getByRole('row')).toHaveCount(5)
-  await expect(page.getByRole('row', { name: /Design/ })).toHaveText('DesignBengaluru21111')
+  await expect(page.getByRole('row', { name: /Design/ })).toHaveText('DesignBengaluruNone21111')
+  await page.getByRole('link', { name: 'Design' }).click()
+  await expect(page).toHaveURL('/?department=1:D3')
+  await expect(kpi(page, 'Running projects').locator('.sr-only')).toHaveText('1')
+  // Every "View all" keeps the department
+  await page.getByRole('link', { name: 'View 1 project' }).click()
+  await expect(page.getByLabel('State')).toHaveValue('attention')
+  await expect(page.getByLabel('Department')).toHaveValue('1:D3')
+  await expect(page.getByRole('link', { name: 'Customer app' })).toBeVisible()
+})
+
+test('the charts can be read as a table', async ({ page }) => {
+  await signIn(page, 'mira@worktrack.test')
+  const flow = page.getByRole('region', { name: 'Work added and finished' })
+  await expect(flow.locator('svg').first()).toBeVisible()
+  await flow.getByText('Show the 12 weeks as a table').click()
+  await expect(flow.getByRole('row').last()).toContainText('92') // 9 added, 2 finished
 })
 
 test('every page fits a phone', async ({ page }) => {
@@ -44,7 +80,7 @@ test('every page fits a phone', async ({ page }) => {
   for (const email of ['leo@worktrack.test', 'asha@worktrack.test']) {
     await page.goto('/login')
     await signIn(page, email)
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('blocked')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/blocked|attention/)
     await fits()
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page).toHaveURL('/login')

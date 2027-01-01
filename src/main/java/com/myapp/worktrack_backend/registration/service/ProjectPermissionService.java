@@ -135,11 +135,23 @@ public class ProjectPermissionService {
         Set<ProjectPermission> granted = oversight ? EnumSet.allOf(ProjectPermission.class) : ROLE_PERMISSIONS.getOrDefault(role, Set.of());
         return new MyProjectPermissionsDTO(project.getProjectId(), role == null ? null : role.name(),
                 granted.stream().sorted().map(Enum::name).toList(),
-                oversight || role == ProjectMemberRole.OWNER, oversight, isClosed(project));
+                oversight || role == ProjectMemberRole.OWNER, oversight, isClosed(project) || departmentInactive(project), departmentInactive(project));
     }
 
     private static boolean isClosed(Project project) {
-        return "COMPLETED".equals(project.getStatus()) || "CANCELLED".equals(project.getStatus());
+        return Set.of("COMPLETED", "CANCELLED", "RETIRED").contains(project.getStatus());
+    }
+
+    /** A project rests while its department is inactive and continues as it was when the department is active again. */
+    public boolean departmentInactive(Project project) {
+        if (project.getWorkspace() == null) {
+            return false;
+        }
+        DepartmentWorkspace id = new DepartmentWorkspace();
+        id.setWId(project.getWorkspace().getWId());
+        id.setDeptId(project.getDeptId());
+        Department department = entityManager.find(Department.class, id);
+        return department != null && !"Active".equalsIgnoreCase(department.getStatus());
     }
 
     /** Replaces what was read before the project lock was granted. */
@@ -156,7 +168,7 @@ public class ProjectPermissionService {
     /**
      * Call before changing anything inside a project, after checking the actor's permission. Locks the project row
      * until the transaction ends, so changes to one project happen one after the other, and refuses the change when
-     * the project is COMPLETED or CANCELLED.
+     * the project is closed or retired, or its department is inactive.
      *
      * Read everything the change depends on after this call, in a READ_COMMITTED transaction: under MySQL's default
      * REPEATABLE_READ it would come from a snapshot taken before the lock was granted.
@@ -165,6 +177,9 @@ public class ProjectPermissionService {
         lockProject(project);
         if (isClosed(project)) {
             throw new ProjectClosedException("This project is " + project.getStatus() + " and can no longer be changed");
+        }
+        if (departmentInactive(project)) {
+            throw new ProjectClosedException("The department of this project is inactive, so the project cannot be changed");
         }
     }
 

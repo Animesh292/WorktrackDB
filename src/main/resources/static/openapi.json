@@ -1082,7 +1082,7 @@
           "Projects"
         ],
         "operationId": "updateProjectStatus",
-        "summary": "Move to the next status. COMPLETED and CANCELLED are final and make the project read-only",
+        "summary": "Move to the next status. COMPLETED and CANCELLED are final. RETIRED makes the project read-only until it is ACTIVE again",
         "parameters": [
           {
             "name": "projectId",
@@ -3799,11 +3799,12 @@
               "enum": [
                 "ASSIGNED",
                 "REPORTED",
-                "REVIEW"
+                "REVIEW",
+                "ALL"
               ],
               "default": "ASSIGNED"
             },
-            "description": "REVIEW: items waiting for a review the caller may do"
+            "description": "REVIEW: items waiting for a review the caller may do. ALL: every item in projects the caller can open"
           },
           {
             "name": "includeClosedProjects",
@@ -4601,6 +4602,304 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/portfolio/summary": {
+      "get": {
+        "tags": [
+          "Dashboards"
+        ],
+        "operationId": "getPortfolioSummary",
+        "summary": "Figures over all projects the caller can open, with the work of the last 12 weeks",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioSummaryDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/portfolio/projects": {
+      "get": {
+        "tags": [
+          "Dashboards"
+        ],
+        "operationId": "getPortfolioProjects",
+        "summary": "Projects the caller can open, with lead, team, progress and health",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Searches name and key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectStatus"
+            }
+          },
+          {
+            "name": "health",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProjectHealth"
+              }
+            }
+          },
+          {
+            "name": "inUse",
+            "in": "query",
+            "required": false,
+            "description": "true leaves out closed and retired projects and those of inactive departments",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "description": "true leaves out projects the caller is not a member of",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "dueWithinDays",
+            "in": "query",
+            "required": false,
+            "description": "Target end date from today until this many days ahead",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3650
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "description": "ATTENTION: worst health first",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ATTENTION",
+                "DEADLINE",
+                "NAME"
+              ],
+              "default": "ATTENTION"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Starts at 0",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageProjectHealthDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/audit-log": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "operationId": "getAuditLog",
+        "summary": "History of all projects the caller can open, newest first, with the names of the people in it",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Searches the name and key of the project",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EntityType"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "From this time of the server",
+            "schema": {
+              "type": "string",
+              "example": "2027-01-01T18:30:00"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Before this time of the server",
+            "schema": {
+              "type": "string",
+              "example": "2027-01-01T18:30:00"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Starts at 0",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAuditEntryDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -5550,6 +5849,10 @@
             "type": "boolean"
           },
           "readOnly": {
+            "type": "boolean",
+            "description": "The project is closed or retired, or its department is inactive"
+          },
+          "departmentInactive": {
             "type": "boolean"
           }
         }
@@ -6349,7 +6652,8 @@
           "DRAFT",
           "ACTIVE",
           "COMPLETED",
-          "CANCELLED"
+          "CANCELLED",
+          "RETIRED"
         ]
       },
       "ProjectStatusUpdateDTO": {
@@ -6950,6 +7254,262 @@
           "ENHANCEMENT",
           "CHECKPOINT"
         ]
+      },
+      "ProjectHealth": {
+        "type": "string",
+        "enum": [
+          "LATE",
+          "BEHIND",
+          "AT_RISK",
+          "ON_TRACK"
+        ],
+        "description": "LATE: the target end date has passed. BEHIND: the share of finished items is at least 20 percentage points below the share of the time that has passed. AT_RISK: items are blocked or overdue"
+      },
+      "ProjectHealthDTO": {
+        "type": "object",
+        "description": "Cancelled items are in no figure. health is null unless the project is ACTIVE in an active department. The lead is the first active OWNER",
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projectKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProjectStatus"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ProjectHealth"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "deptId": {
+            "type": "string"
+          },
+          "deptName": {
+            "type": "string"
+          },
+          "leadEmpId": {
+            "type": "string"
+          },
+          "leadFirstName": {
+            "type": "string"
+          },
+          "leadLastName": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completedItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "blockedItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdueItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "targetEndDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "myRole": {
+            "$ref": "#/components/schemas/ProjectRole"
+          }
+        }
+      },
+      "WeekFiguresDTO": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date",
+            "description": "A Monday"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PortfolioSummaryDTO": {
+        "type": "object",
+        "description": "Except for projectsByStatus and weeks, the figures count only projects in use: not closed, not retired, and in an active department",
+        "properties": {
+          "projectsByStatus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "projectsByHealth": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "workItemsByStatus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "overdueItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "teamMembers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeekFiguresDTO"
+            }
+          }
+        }
+      },
+      "AuditEntryDTO": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/ActivityLogResponseDTO"
+          },
+          "projectKey": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectPersonDTO"
+            }
+          }
+        }
+      },
+      "PageProjectHealthDTO": {
+        "type": "object",
+        "properties": {
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectHealthDTO"
+            }
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/SortObject"
+          },
+          "pageable": {
+            "$ref": "#/components/schemas/PageableObject"
+          },
+          "numberOfElements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "first": {
+            "type": "boolean"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PageAuditEntryDTO": {
+        "type": "object",
+        "properties": {
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryDTO"
+            }
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/SortObject"
+          },
+          "pageable": {
+            "$ref": "#/components/schemas/PageableObject"
+          },
+          "numberOfElements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "first": {
+            "type": "boolean"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

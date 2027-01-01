@@ -43,9 +43,10 @@ Each stage has its own branch, which starts from the one before. The first start
 | 7. Approvals and employee management | In review | `review/frontend-7-people` |
 | 8. Names of colleagues, and defects found in the end-to-end check | In review | `review/frontend-8-names`, with a small addition to the API |
 | 9. Password reset by an administrator | In review | `review/frontend-9-password-reset`, contains stages 1 to 9 |
-| 10. Files to run everything on a Windows PC | In review | `review/local-setup`, contains everything |
+| 10. Files to run everything on a Windows PC | In review | `review/local-setup`, contains stages 1 to 10 |
+| 11. Dashboard, audit log, retiring of projects | In review | `review/frontend-10-dashboard`, contains everything. Changes the API, see "API changes with the dashboard" |
 
-All 74 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), `GET /dashboards/staff/activity` and `GET /dashboards/department/.../activity` and `.../sprints` (the same facts are on the project pages), and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
+All 77 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), the older lists and figures that `/portfolio/...` and `/audit-log` replaced (`GET /projects/mine`, `/workspaces/.../projects`, `/projects/{id}/activity`, `/dashboards/super-admin`, `/dashboards/department/{workspaceId}/{deptId}` with its `/activity` and `/sprints`, `/dashboards/staff/activity`), `/projects/{id}/members/me` and `/sprints/active`, and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
 
 Limits that come from the API, not from the frontend:
 
@@ -450,6 +451,8 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
+**`review/frontend-10-dashboard`, which adds 9 more:** the first command gives 463 run, 463 passed, 0 skipped, 0 failed, 0 errors on JDK 21. The frontend gives 57 unit tests and 61 browser tests, all passed.
+
 **`review/frontend-9-password-reset`, which adds 20 more:** the first command gives 454 run, 454 passed, 0 skipped, 0 failed, 0 errors on JDK 21.
 
 **`review/frontend-8-names`, which adds one test:** the first command gives 434 run, 434 passed, 0 skipped, 0 failed, 0 errors on Java 17.0.21. The other two were not repeated.
@@ -514,7 +517,7 @@ Earlier branches, with MySQL set. None had a failed or skipped test:
 
 Phase 2 shows fewer tests than `review/phase1-migrations-frozen`, because that branch received more preflight and adoption tests later.
 
-`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 74 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
+`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 77 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
 
 Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
@@ -692,6 +695,19 @@ Chosen by the owner on 2027-01-01 ("option A").
 
 ---
 
+## API CHANGES WITH THE DASHBOARD
+
+Asked for by the owner on 2027-01-01. There is no migration: `RETIRED` is a new value in the existing text column `project.status`.
+
+- New: `GET /portfolio/summary` (figures, health of the running projects, work added and finished per week), `GET /portfolio/projects` (projects with lead, team, work done and left, and health, with filters and order) and `GET /audit-log` (every recorded change, with filters). All three show a caller exactly the projects that the caller could already open: everything for a Super-Admin, the own departments for an Admin, the own projects for Staff.
+- Health of a running project, the first that fits: `LATE` (target end date passed), `BEHIND` (the finished share of the work is at least 20 points below the share of time that has passed), `AT_RISK` (blocked or overdue items), `ON_TRACK`.
+- New project status `RETIRED`, the owner's choice instead of deleting: `ACTIVE` to `RETIRED`, and back to `ACTIVE` or to `CANCELLED`. An Admin in scope or a Super-Admin does it. A retired project can only be read, and its items are not counted as open. Projects are never deleted.
+- While a department is not `Active`, its projects rest: every change gives 409, and their items are not counted as open. They can be retired or cancelled, and continue when the department is active again. `GET /projects/{id}/members/me/permissions` names the reason in `departmentInactive`. There is no route or page yet that changes the state of a department.
+- `myItemsByStatus` and `myAssignedItems` of `GET /dashboards/staff` no longer count unfinished items of projects that are not in use. Before, they were higher than the lists next to them.
+- Budgets are not shown. Only `department.budget` exists. Warning about a project that runs out of budget needs a budget per project and recorded spending, so a migration.
+
+---
+
 ## DECISIONS TO CONFIRM
 
 Made while the owner was away, always the more restrictive option that is easy to undo. None needs a database change to reverse.
@@ -727,6 +743,9 @@ Made while the owner was away, always the more restrictive option that is easy t
 | F-4 | After an approval the temporary password is shown once, in a dialog that closes only with a button | The API returns it a single time, and a lost one cannot be recovered | `Approve` in `frontend/src/pages/people/Applications.tsx` |
 | F-5 | Colleagues appear by name. The id is added where people are chosen or managed, and when two people in a project have the same name | Names are limited to people whose id the viewer already sees, so no access is widened | Remove `/members/people` and the name fields of the two dashboard lists, or only change `frontend/src/work/names.ts` to return the id |
 | F-6 | A suspended account can also get a new password, and a reset clears the used up sign-in attempts | It ends old tokens of a compromised account, and someone who forgot a password is often blocked already | In `EmployeeLifecyclePolicies.resetPassword` allow only `Active`, and remove `attemptLimiter.reset` in `EmployeeLifecycleService.resetPassword` |
+| F-7 | A project counts as behind when its finished share is 20 points below the elapsed share of time | Smaller gaps are normal, because items finish in groups | `ProjectHealth.of` and the text in `frontend/src/work/health.ts` |
+| F-8 | A project with an active sprint cannot be retired | The same rule as for completing and cancelling | `ProjectService.updateProjectStatus` |
+| F-9 | Staff can read the audit log of their own projects, but have no entry for it in the navigation | They could already read the history of each of these projects | Refuse Staff in `PortfolioController` |
 | F-2 | The registration offers Female, Male and Other as gender | The backend stores only the first letter, so free text would be lost | Change the list in `frontend/src/pages/Register.tsx` |
 | P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
 

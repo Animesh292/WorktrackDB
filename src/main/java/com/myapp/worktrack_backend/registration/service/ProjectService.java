@@ -32,7 +32,8 @@ import java.util.Set;
  *
  * Valid status transitions:
  *   DRAFT    → ACTIVE, CANCELLED
- *   ACTIVE   → COMPLETED, CANCELLED
+ *   ACTIVE   → COMPLETED, CANCELLED, RETIRED
+ *   RETIRED  → ACTIVE (restored), CANCELLED
  *   COMPLETED / CANCELLED → (terminal — no further transitions)
  */
 @Service
@@ -41,7 +42,8 @@ public class ProjectService {
     // Valid status transitions: key = current status, value = allowed next statuses
     private static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
             "DRAFT",     Set.of("ACTIVE", "CANCELLED"),
-            "ACTIVE",    Set.of("COMPLETED", "CANCELLED"),
+            "ACTIVE",    Set.of("COMPLETED", "CANCELLED", "RETIRED"),
+            "RETIRED",   Set.of("ACTIVE", "CANCELLED"),
             "COMPLETED", Set.of(),
             "CANCELLED", Set.of()
     );
@@ -252,9 +254,12 @@ public class ProjectService {
             throw new InvalidProjectStatusTransitionException(
                     "Cannot transition project from '" + oldStatus + "' to '" + newStatus + "'");
         }
-        boolean closing = ALLOWED_TRANSITIONS.get(newStatus).isEmpty();
-        if (closing && sprintRepo.existsByProjectProjectIdAndState(projectId, SprintState.ACTIVE)) {
-            throw new ActiveSprintBlocksClosingException("Complete or cancel the active sprint before closing the project");
+        if ("ACTIVE".equals(newStatus) && projectPermissionService.departmentInactive(project)) {
+            throw new DepartmentIsInactiveException("The department of this project is inactive");
+        }
+        boolean stopping = !"ACTIVE".equals(newStatus);
+        if (stopping && sprintRepo.existsByProjectProjectIdAndState(projectId, SprintState.ACTIVE)) {
+            throw new ActiveSprintBlocksClosingException("Complete or cancel the active sprint before closing or retiring the project");
         }
         if ("COMPLETED".equals(newStatus)) {
             // A date entered before completion is kept

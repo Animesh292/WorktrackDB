@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { open } from './fixtures'
-import { apiAs } from './work'
+import { apiAs, project } from './work'
 
 const row = (page: Page, empId: string) => page.getByRole('region', { name: 'Members' }).getByRole('listitem').filter({ hasText: empId })
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -124,9 +124,9 @@ test('a project of others is not shown', async ({ page, request }) => {
 
 test('a Super-Admin opens the projects of a workspace', async ({ page }) => {
   await open(page, 'asha@worktrack.test', '/projects')
-  await page.getByLabel('Show').selectOption('All of Pune')
+  await page.getByLabel('Department').selectOption('Support, Pune')
   await expect(page.getByRole('link', { name: 'Secret of Pune' })).toBeVisible()
-  await expect(page).toHaveURL(/view=workspace/)
+  await expect(page).toHaveURL(/department=2/)
   await page.reload()
   await expect(page.getByRole('link', { name: 'Secret of Pune' })).toBeVisible()
   await button(page, 'New project').click()
@@ -136,4 +136,38 @@ test('a Super-Admin opens the projects of a workspace', async ({ page }) => {
   await dialog(page).getByLabel('Key').fill('MOVE')
   await button(page, 'Create project').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Office move')
+})
+
+test('a retired project can be restored, and the audit log tells who did it', async ({ page, request }) => {
+  const { path } = await project(request, 'REST', 'Resting project')
+  await open(page, 'kiran@worktrack.test', path)
+  await button(page, 'Retire project').click()
+  await dialog(page).getByRole('button', { name: 'Retire project' }).click()
+  await expect(page.getByText('This project is retired and can only be read until it is restored.')).toBeVisible()
+  await expect(button(page, 'Edit details')).toBeHidden()
+
+  await page.goto('/projects?inUse=true&q=REST')
+  await expect(page.getByText('No project matches')).toBeVisible()
+  await page.getByLabel('State').selectOption('Retired')
+  await page.getByRole('link', { name: 'Resting project' }).click()
+  await button(page, 'Restore project').click()
+  await dialog(page).getByRole('button', { name: 'Restore project' }).click()
+  await expect(button(page, 'Complete project')).toBeVisible()
+
+  await page.goto('/audit-log')
+  await page.getByLabel('Project').fill('resting')
+  await page.getByLabel('What changed').selectOption('Project')
+  const entries = page.getByRole('list', { name: 'History' }).getByRole('listitem')
+  await expect(entries).toHaveCount(4)
+  await expect(entries.nth(0)).toContainText('Kiran Shah')
+  await expect(entries.nth(0)).toContainText('Status: Retired to Active')
+  await expect(entries.nth(1)).toContainText('Status: Active to Retired')
+  await page.getByLabel('From').fill('2020-01-01')
+  await page.getByLabel('To', { exact: true }).fill('2020-01-02')
+  await expect(page.getByText('No entry matches these filters')).toBeVisible()
+  await page.getByLabel('From').fill('')
+  await page.getByLabel('To', { exact: true }).fill('')
+  await entries.nth(0).getByRole('link', { name: 'Resting project' }).click()
+  await expect(page).toHaveURL(`${path}/history`)
+  await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible()
 })

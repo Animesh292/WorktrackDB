@@ -80,7 +80,7 @@ for (const [i, role] of ROLES.entries()) {
       for (const [name, within = main] of buttons) shown[`${name}${within === main ? '' : ` ${within(page)}`.replace(/.*(EM\d+).*/, ' $1')}`] = (await within(page).getByRole('button', { name, exact: true }).count()) > 0
     }
     await open(page, email, path)
-    await look('', 'About this project', [['Edit details'], ['Complete project']])
+    await look('', 'About this project', [['Edit details'], ['Complete project'], ['Retire project']])
     await look('/work-items', 'Of Noor', [['New item']])
     await look(`/work-items/${itemId}`, 'By Kiran', [['Edit'], ['Change assignee'], ['Add a part'], ['Comment'], ['Edit comment'], ['Delete comment']])
     await look('/sprints', 'Next', [['New sprint']])
@@ -121,6 +121,8 @@ for (const [i, role] of ROLES.entries()) {
     accepted['Change role EM000002'] = await allowed(call('PUT', `${path}/members/${owner}/role`, { role: 'VIEWER' }).catch(lastOwner))
     await admin('PUT', `${path}/members/${owner}/role`, { role: 'OWNER' })
     accepted['Remove EM000002'] = await allowed(call('DELETE', `${path}/members/${owner}`).catch(lastOwner))
+    accepted['Retire project'] = await allowed(call('PATCH', `${path}/status`, { newStatus: 'RETIRED' }))
+    if (accepted['Retire project']) await call('PATCH', `${path}/status`, { newStatus: 'ACTIVE' })
     accepted['Complete project'] = await allowed(call('PATCH', `${path}/status`, { newStatus: 'COMPLETED' }))
     expect(shown).toEqual(accepted)
   })

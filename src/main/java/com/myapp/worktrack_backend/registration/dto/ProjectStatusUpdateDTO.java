@@ -10,8 +10,8 @@ public record ProjectStatusUpdateDTO(
 
         @NotBlank(message = "New status must not be blank")
         @Pattern(
-            regexp = "DRAFT|ACTIVE|COMPLETED|CANCELLED",
-            message = "Status must be one of: DRAFT, ACTIVE, COMPLETED, CANCELLED"
+            regexp = "DRAFT|ACTIVE|COMPLETED|CANCELLED|RETIRED",
+            message = "Status must be one of: DRAFT, ACTIVE, COMPLETED, CANCELLED, RETIRED"
         )
         String newStatus
 ) {}

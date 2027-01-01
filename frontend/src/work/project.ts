@@ -14,6 +14,15 @@ export const PROJECT_STATUS: Record<ProjectStatus, { label: string; tone: string
   ACTIVE: { label: 'Active', tone: 'in_progress' },
   COMPLETED: { label: 'Completed', tone: 'completed' },
   CANCELLED: { label: 'Cancelled', tone: 'cancelled' },
+  RETIRED: { label: 'Retired', tone: 'retired' },
+}
+
+/** Why nothing in the project can be changed. Empty while it can. */
+export function readOnlyReason(project: Project, permissions: Permissions): string {
+  if (!permissions.readOnly) return ''
+  if (project.status === 'RETIRED') return 'This project is retired and can only be read until it is restored.'
+  if (project.status === 'COMPLETED' || project.status === 'CANCELLED') return 'This project is closed and can only be read.'
+  return 'The department is inactive, so this project rests and can only be read.'
 }
 
 export const ROLE_LABEL: Record<ProjectRole, string> = { OWNER: 'Owner', MANAGER: 'Manager', CONTRIBUTOR: 'Contributor', VIEWER: 'Viewer' }
@@ -39,7 +48,7 @@ export function useChange<T, R>(change: (input: T) => Promise<R>, done?: (result
     mutationFn: change,
     onSuccess: done,
     onSettled: () => {
-      for (const key of ['project', 'projects', 'dashboard', 'work', 'registrations']) void queries.invalidateQueries({ queryKey: [key] })
+      for (const key of ['project', 'projects', 'dashboard', 'work', 'audit', 'registrations']) void queries.invalidateQueries({ queryKey: [key] })
     },
   })
 }

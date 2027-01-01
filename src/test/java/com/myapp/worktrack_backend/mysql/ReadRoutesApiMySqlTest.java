@@ -40,7 +40,7 @@ class ReadRoutesApiMySqlTest extends MySqlApiTestBase {
 
     @Test
     void everyoneSeesOnlyTheirOwnProfile() {
-        jdbc.update("insert into registration(reg_id, first_name, last_name, work_email, department_id, workspace_id, application_status) values (?,'Asha','Rao','asha@example.com','D1',1,'Approved')", 900000 + ADMIN_D1);
+        named(ADMIN_D1, "Asha", "Rao");
         var admin = as(ADMIN_D1, "GET", "/me", null).json();
         assertEquals(emp(ADMIN_D1), admin.get("empId").asString());
         assertEquals("Admin", admin.get("role").asString());

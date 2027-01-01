@@ -31,6 +31,7 @@ function MainMenu({ people }: { people: boolean }) {
       <NavLink to="/" end>Home</NavLink>
       <NavLink to="/projects">Projects</NavLink>
       {people && <NavLink to="/people">People</NavLink>}
+      {people && <NavLink to="/audit-log">Audit log</NavLink>}
       <NavLink to="/notifications">Notifications{unread > 0 && <span className="badge"><span className="sr-only"> </span>{unread > 99 ? '99+' : unread}<span className="sr-only"> unread</span></span>}</NavLink>
       <NavLink to="/change-password">Password</NavLink>
     </nav>

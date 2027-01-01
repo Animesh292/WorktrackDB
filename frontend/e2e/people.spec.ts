@@ -30,7 +30,7 @@ test('an Admin approves an application and the password is shown once', async ({
   await apply(request, 'Tara')
   await apply(request, 'Omar', 'D2')
   await open(page, KIRAN, '/')
-  await page.getByRole('link', { name: 'People' }).click()
+  await page.getByRole('link', { name: 'People', exact: true }).click()
   await expect(person(page, 'Tara Test')).toContainText('Engineering, Bengaluru')
   await expect(person(page, 'Omar Test')).toHaveCount(0)
   await person(page, 'Tara Test').getByRole('button', { name: 'Approve' }).click()

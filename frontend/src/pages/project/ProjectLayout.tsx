@@ -3,7 +3,7 @@ import { Hero } from '../../components/Hero'
 import { Track } from '../../components/Track'
 import { ErrorNote } from '../../components/ui'
 import { useNames } from '../../work/names'
-import { useProject, useProjectQueries, type ProjectContext } from '../../work/project'
+import { readOnlyReason, useProject, useProjectQueries, type ProjectContext } from '../../work/project'
 import { workLine } from '../../work/status'
 import { Status } from '../Projects'
 
@@ -36,7 +36,7 @@ export function ProjectLayout() {
   return (
     <>
       <Hero place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
-        <p className="hero-status"><Status status={project.status} />{permissions.readOnly && ' This project is closed and can only be read.'}</p>
+        <p className="hero-status"><Status status={project.status} /> {readOnlyReason(project, permissions)}</p>
         {metrics.data && <Track label="Work items of this project by status" {...workLine(metrics.data.itemsByStatus)} />}
       </Hero>
       <nav className="tabs" aria-label="Project">
@@ -45,7 +45,7 @@ export function ProjectLayout() {
           <NavLink to="work-items">Work</NavLink>
           <NavLink to="sprints">Sprints</NavLink>
           <NavLink to="members">Members</NavLink>
-          <NavLink to="history">History</NavLink>
+          <NavLink to="history">Audit log</NavLink>
         </div>
       </nav>
       <div className="wide page"><Outlet context={context} /></div>

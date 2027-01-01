@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import com.myapp.worktrack_backend.registration.entity.Department;
 import com.myapp.worktrack_backend.registration.entity.EmpWorkspace;
 import com.myapp.worktrack_backend.registration.entity.Employee;
 import com.myapp.worktrack_backend.registration.entity.Project;
@@ -22,11 +23,16 @@ import java.util.Set;
 @FunctionalInterface
 interface ProjectScope {
 
-    Predicate matches(Root<Project> project, Subquery<Long> query, CriteriaBuilder cb);
+    Predicate matches(Root<Project> project, AbstractQuery<?> query, CriteriaBuilder cb);
 
     /** Projects the employee can open. */
     static ProjectScope visibleTo(Employee actor) {
         return oversightOrRole(actor, EnumSet.allOf(ProjectMemberRole.class));
+    }
+
+    /** Projects the employee is an active member of, whatever their system role. */
+    static ProjectScope memberOf(Employee actor) {
+        return (project, query, cb) -> cb.exists(membership(actor, EnumSet.allOf(ProjectMemberRole.class), project, query, cb));
     }
 
     /** Projects in which the employee may review work. */
@@ -39,9 +45,16 @@ interface ProjectScope {
                 cb.equal(project.get("workspace").get("wId"), workspaceId), cb.equal(project.get("deptId"), deptId));
     }
 
-    /** Leaves out COMPLETED and CANCELLED projects, in which nothing can be changed any more. */
+    /** Leaves out the projects in which nothing can be changed: closed, retired, or in an inactive department. */
     default ProjectScope openOnly() {
-        return (project, query, cb) -> cb.and(matches(project, query, cb), cb.not(project.get("status").in("COMPLETED", "CANCELLED")));
+        return (project, query, cb) -> {
+            Subquery<Integer> inactive = query.subquery(Integer.class);
+            Root<Department> d = inactive.from(Department.class);
+            inactive.select(cb.literal(1)).where(cb.equal(d.get("departmentwkspc").get("wId"), project.get("workspace").get("wId")),
+                    cb.equal(d.get("departmentwkspc").get("deptId"), project.get("deptId")),
+                    cb.or(cb.isNull(d.get("status")), cb.notEqual(cb.lower(d.get("status")), "active")));
+            return cb.and(matches(project, query, cb), cb.not(project.get("status").in("COMPLETED", "CANCELLED", "RETIRED")), cb.not(cb.exists(inactive)));
+        };
     }
 
     default Predicate contains(Expression<Long> projectId, AbstractQuery<?> outer, CriteriaBuilder cb) {
@@ -56,10 +69,7 @@ interface ProjectScope {
         }
         boolean admin = "Admin".equalsIgnoreCase(actor.getRole());
         return (project, query, cb) -> {
-            Subquery<Long> membership = query.subquery(Long.class);
-            Root<ProjectMember> m = membership.from(ProjectMember.class);
-            membership.select(m.get("id")).where(cb.equal(m.get("project"), project), cb.equal(m.get("status"), "ACTIVE"),
-                    cb.equal(m.get("employee").get("employeeId"), actor.getEmployeeId()), m.get("role").in(roles));
+            Subquery<Long> membership = membership(actor, roles, project, query, cb);
             if (!admin) {
                 return cb.exists(membership);
             }
@@ -69,5 +79,12 @@ interface ProjectScope {
                     cb.equal(a.get("empWorkspaceId").get("workSpaceId"), project.get("workspace").get("wId")), cb.equal(a.get("deptId"), project.get("deptId")));
             return cb.or(cb.exists(membership), cb.exists(assignment));
         };
+    }
+
+    private static Subquery<Long> membership(Employee actor, Set<ProjectMemberRole> roles, Root<Project> project, AbstractQuery<?> query, CriteriaBuilder cb) {
+        Subquery<Long> membership = query.subquery(Long.class);
+        Root<ProjectMember> m = membership.from(ProjectMember.class);
+        return membership.select(m.get("id")).where(cb.equal(m.get("project"), project), cb.equal(m.get("status"), "ACTIVE"),
+                cb.equal(m.get("employee").get("employeeId"), actor.getEmployeeId()), m.get("role").in(roles));
     }
 }

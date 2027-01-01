@@ -345,7 +345,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Move to the next status. COMPLETED and CANCELLED are final and make the project read-only */
+        /** Move to the next status. COMPLETED and CANCELLED are final. RETIRED makes the project read-only until it is ACTIVE again */
         patch: operations["updateProjectStatus"];
         trace?: never;
     };
@@ -1108,6 +1108,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Figures over all projects the caller can open, with the work of the last 12 weeks */
+        get: operations["getPortfolioSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portfolio/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projects the caller can open, with lead, team, progress and health */
+        get: operations["getPortfolioProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History of all projects the caller can open, newest first, with the names of the people in it */
+        get: operations["getAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1443,7 +1494,9 @@ export interface components {
             permissions?: components["schemas"]["ProjectPermission"][];
             canManageOwners?: boolean;
             canChangeProjectStatus?: boolean;
+            /** @description The project is closed or retired, or its department is inactive */
             readOnly?: boolean;
+            departmentInactive?: boolean;
         };
         MyProjectResponseDTO: {
             project?: components["schemas"]["ProjectResponseDTO"];
@@ -1764,7 +1817,7 @@ export interface components {
         /** @enum {string} */
         ProjectRole: "OWNER" | "MANAGER" | "CONTRIBUTOR" | "VIEWER";
         /** @enum {string} */
-        ProjectStatus: "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED";
+        ProjectStatus: "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "RETIRED";
         ProjectStatusUpdateDTO: {
             newStatus: components["schemas"]["ProjectStatus"];
         };
@@ -1997,6 +2050,113 @@ export interface components {
         WorkItemStatus: "BACKLOG" | "READY" | "IN_PROGRESS" | "IN_REVIEW" | "BLOCKED" | "COMPLETED" | "CANCELLED";
         /** @enum {string} */
         WorkItemType: "MISSION" | "CAPABILITY" | "USER_OUTCOME" | "WORK_ITEM" | "ACTION_STEP" | "DEFECT" | "DISCOVERY" | "ENHANCEMENT" | "CHECKPOINT";
+        /**
+         * @description LATE: the target end date has passed. BEHIND: the share of finished items is at least 20 percentage points below the share of the time that has passed. AT_RISK: items are blocked or overdue
+         * @enum {string}
+         */
+        ProjectHealth: "LATE" | "BEHIND" | "AT_RISK" | "ON_TRACK";
+        /** @description Cancelled items are in no figure. health is null unless the project is ACTIVE in an active department. The lead is the first active OWNER */
+        ProjectHealthDTO: {
+            /** Format: int64 */
+            projectId?: number;
+            projectKey?: string;
+            name?: string;
+            status?: components["schemas"]["ProjectStatus"];
+            health?: components["schemas"]["ProjectHealth"];
+            /** Format: int32 */
+            workspaceId?: number;
+            workspaceName?: string;
+            deptId?: string;
+            deptName?: string;
+            leadEmpId?: string;
+            leadFirstName?: string;
+            leadLastName?: string;
+            /** Format: int64 */
+            members?: number;
+            /** Format: int64 */
+            totalItems?: number;
+            /** Format: int64 */
+            completedItems?: number;
+            /** Format: int64 */
+            blockedItems?: number;
+            /** Format: int64 */
+            overdueItems?: number;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            targetEndDate?: string;
+            myRole?: components["schemas"]["ProjectRole"];
+        };
+        WeekFiguresDTO: {
+            /**
+             * Format: date
+             * @description A Monday
+             */
+            weekStart?: string;
+            /** Format: int64 */
+            created?: number;
+            /** Format: int64 */
+            completed?: number;
+        };
+        /** @description Except for projectsByStatus and weeks, the figures count only projects in use: not closed, not retired, and in an active department */
+        PortfolioSummaryDTO: {
+            projectsByStatus?: {
+                [key: string]: number;
+            };
+            projectsByHealth?: {
+                [key: string]: number;
+            };
+            workItemsByStatus?: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            overdueItems?: number;
+            /** Format: int64 */
+            teamMembers?: number;
+            weeks?: components["schemas"]["WeekFiguresDTO"][];
+        };
+        AuditEntryDTO: {
+            entry?: components["schemas"]["ActivityLogResponseDTO"];
+            projectKey?: string;
+            projectName?: string;
+            people?: components["schemas"]["ProjectPersonDTO"][];
+        };
+        PageProjectHealthDTO: {
+            /** Format: int32 */
+            totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            size?: number;
+            content?: components["schemas"]["ProjectHealthDTO"][];
+            /** Format: int32 */
+            number?: number;
+            sort?: components["schemas"]["SortObject"];
+            pageable?: components["schemas"]["PageableObject"];
+            /** Format: int32 */
+            numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
+            empty?: boolean;
+        };
+        PageAuditEntryDTO: {
+            /** Format: int32 */
+            totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            size?: number;
+            content?: components["schemas"]["AuditEntryDTO"][];
+            /** Format: int32 */
+            number?: number;
+            sort?: components["schemas"]["SortObject"];
+            pageable?: components["schemas"]["PageableObject"];
+            /** Format: int32 */
+            numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
+            empty?: boolean;
+        };
     };
     responses: {
         /** @description Invalid input. `VALIDATION_FAILED` lists the fields in fieldErrors */
@@ -3953,8 +4113,8 @@ export interface operations {
     getMyWorkItems: {
         parameters: {
             query?: {
-                /** @description REVIEW: items waiting for a review the caller may do */
-                scope?: "ASSIGNED" | "REPORTED" | "REVIEW";
+                /** @description REVIEW: items waiting for a review the caller may do. ALL: every item in projects the caller can open */
+                scope?: "ASSIGNED" | "REPORTED" | "REVIEW" | "ALL";
                 includeClosedProjects?: boolean;
                 /** @description Searches title, key and description */
                 q?: string;
@@ -4268,6 +4428,107 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getPortfolioSummary: {
+        parameters: {
+            query?: {
+                workspaceId?: number;
+                deptId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioSummaryDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getPortfolioProjects: {
+        parameters: {
+            query?: {
+                /** @description Searches name and key */
+                q?: string;
+                workspaceId?: number;
+                deptId?: string;
+                status?: components["schemas"]["ProjectStatus"];
+                health?: components["schemas"]["ProjectHealth"][];
+                /** @description true leaves out closed and retired projects and those of inactive departments */
+                inUse?: boolean;
+                /** @description true leaves out projects the caller is not a member of */
+                mine?: boolean;
+                /** @description Target end date from today until this many days ahead */
+                dueWithinDays?: number;
+                /** @description ATTENTION: worst health first */
+                order?: "ATTENTION" | "DEADLINE" | "NAME";
+                /** @description Starts at 0 */
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageProjectHealthDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getAuditLog: {
+        parameters: {
+            query?: {
+                /** @description Searches the name and key of the project */
+                q?: string;
+                projectId?: number;
+                workspaceId?: number;
+                deptId?: string;
+                entityType?: components["schemas"]["EntityType"];
+                /** @description From this time of the server */
+                from?: string;
+                /** @description Before this time of the server */
+                before?: string;
+                /** @description Starts at 0 */
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageAuditEntryDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
 }

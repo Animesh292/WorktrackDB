@@ -16,7 +16,7 @@ import java.time.LocalDate;
 public interface DashboardRepo extends Repository<Project, Long> {
     String EMPLOYEE_ITEMS = "(SELECT COUNT(w) FROM WorkItem w WHERE w.assignee = e AND w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND ";
     String DEPARTMENT_ITEMS = "(SELECT COUNT(w) FROM WorkItem w WHERE w.project.workspace.wId = d.departmentwkspc.wId AND w.project.deptId = d.departmentwkspc.deptId AND ";
-    String UNFINISHED = "w.status NOT IN ('COMPLETED', 'CANCELLED') AND w.project.status NOT IN ('COMPLETED', 'CANCELLED')";
+    String UNFINISHED = "w.status NOT IN ('COMPLETED', 'CANCELLED')" + WorkItemRepo.OPEN_PROJECT;
     String EMPLOYEE_NAMES = " FROM Employee e LEFT JOIN Registration r ON r.regId = e.regId";
     String EMPLOYEES = " WHERE e.employeeStatus IN ('Active', 'Suspended') AND EXISTS (SELECT 1 FROM EmpWorkspace a"
             + " WHERE a.empWorkspaceId.empId = e.empId AND a.empWorkspaceId.workSpaceId = :wId AND a.deptId = :deptId)";
@@ -46,7 +46,7 @@ public interface DashboardRepo extends Repository<Project, Long> {
             + "d.departmentwkspc.wId, d.workspace.workspaceName, d.departmentwkspc.deptId, d.deptName, h.empId, r.firstName, r.lastName, "
             + "(SELECT COUNT(e) FROM Employee e, EmpWorkspace a WHERE a.empWorkspaceId.empId = e.empId AND e.employeeStatus IN ('Active', 'Suspended')"
             + " AND a.empWorkspaceId.workSpaceId = d.departmentwkspc.wId AND a.deptId = d.departmentwkspc.deptId), "
-            + "(SELECT COUNT(p) FROM Project p WHERE p.workspace.wId = d.departmentwkspc.wId AND p.deptId = d.departmentwkspc.deptId AND p.status NOT IN ('COMPLETED', 'CANCELLED')), "
+            + "(SELECT COUNT(p) FROM Project p WHERE p.workspace.wId = d.departmentwkspc.wId AND p.deptId = d.departmentwkspc.deptId AND p.status NOT IN ('COMPLETED', 'CANCELLED', 'RETIRED') AND LOWER(d.status) = 'active'), "
             + "(SELECT COUNT(s) FROM Sprint s WHERE s.project.workspace.wId = d.departmentwkspc.wId AND s.project.deptId = d.departmentwkspc.deptId AND s.state = 'ACTIVE'), "
             + DEPARTMENT_ITEMS + UNFINISHED + " AND w.status = 'BLOCKED'), "
             + DEPARTMENT_ITEMS + UNFINISHED + " AND w.dueDate < :today), "

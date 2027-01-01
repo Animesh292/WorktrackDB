@@ -1,11 +1,21 @@
 import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { changesIn, summary, type Entry } from '../work/activity'
-import { useNames } from '../work/names'
+import { useNames, type Names } from '../work/names'
 import { parseTime, timeAgo } from '../work/time'
 import { ErrorNote, Loading } from './ui'
 
 type EntryPage = { content?: Entry[]; number?: number; last?: boolean }
+
+/** What happened, in words, and the values that changed. */
+export function EntryText({ entry, names }: { entry: Entry; names: Names }) {
+  return (
+    <>
+      <p>{names.inText(summary(entry))}{entry.action === 'ITEM_SPRINT_CHANGED' && entry.newValue && <> to <Link to={`/projects/${entry.projectId}/sprints/${entry.newValue}`}>a sprint</Link></>}</p>
+      {changesIn(entry).map((c) => <p key={c.field} className="change">{c.field}: <del>{c.from}</del> to <ins>{c.to}</ins></p>)}
+    </>
+  )
+}
 
 export function ActivityList({ projectId, queryKey, load }: { projectId: number; queryKey: QueryKey; load: (page: number) => Promise<EntryPage> }) {
   const names = useNames(projectId)
@@ -25,8 +35,7 @@ export function ActivityList({ projectId, queryKey, load }: { projectId: number;
       <ol className="history" aria-label="History">
         {entries.map((entry) => (
           <li key={entry.id}>
-            <p>{names.inText(summary(entry))}{entry.action === 'ITEM_SPRINT_CHANGED' && entry.newValue && <> to <Link to={`/projects/${projectId}/sprints/${entry.newValue}`}>a sprint</Link></>}</p>
-            {changesIn(entry).map((c) => <p key={c.field} className="change">{c.field}: <del>{c.from}</del> to <ins>{c.to}</ins></p>)}
+            <EntryText entry={entry} names={names} />
             {entry.timestamp && <time dateTime={parseTime(entry.timestamp).toISOString()}>{timeAgo(entry.timestamp)}</time>}
           </li>
         ))}

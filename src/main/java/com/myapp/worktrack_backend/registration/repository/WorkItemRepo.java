@@ -17,8 +17,12 @@ import java.util.Optional;
 @Repository
 public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecificationExecutor<WorkItem> {
 
-    /** Nothing can be done about items in closed projects, so they are neither blocked nor overdue nor waiting. */
-    String OPEN_PROJECT = " AND w.project.status NOT IN ('COMPLETED', 'CANCELLED')";
+    /** A project in use: not closed, not retired, and its department is active. The same rule as ProjectScope.openOnly(). */
+    String IN_USE = ".status NOT IN ('COMPLETED', 'CANCELLED', 'RETIRED') AND NOT EXISTS (SELECT 1 FROM Department off"
+            + " WHERE off.departmentwkspc.wId = ";
+
+    /** Nothing can be done about items in other projects, so they are neither blocked nor overdue nor waiting. */
+    String OPEN_PROJECT = " AND w.project" + IN_USE + "w.project.workspace.wId AND off.departmentwkspc.deptId = w.project.deptId AND (off.status IS NULL OR LOWER(off.status) <> 'active'))";
 
     /** The same rule as ProjectPermissionService, for the employee :empId. */
     String VISIBLE = " AND (EXISTS (SELECT 1 FROM ProjectMember m WHERE m.project = w.project AND m.employee.empId = :empId AND m.status = 'ACTIVE')"
@@ -60,7 +64,8 @@ public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecific
     @Query("SELECT w.assignee.empId as assigneeEmpId, COUNT(w) as count FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.assignee IS NOT NULL GROUP BY w.assignee.empId")
     List<com.myapp.worktrack_backend.registration.repository.projection.AssigneeCountProjection> countWorkloadByDepartment(@Param("wId") int wId, @Param("deptId") String deptId);
 
-    @Query("SELECT w.status as status, COUNT(w) as count FROM WorkItem w WHERE w.assignee.empId = :empId" + VISIBLE + " GROUP BY w.status")
+    /** Finished items count wherever they are, unfinished ones only where somebody can work on them, as in the lists. */
+    @Query("SELECT w.status as status, COUNT(w) as count FROM WorkItem w WHERE w.assignee.empId = :empId AND (w.status IN ('COMPLETED', 'CANCELLED') OR (w.status IS NOT NULL" + OPEN_PROJECT + "))" + VISIBLE + " GROUP BY w.status")
     List<com.myapp.worktrack_backend.registration.repository.projection.StatusCountProjection> countByAssigneeGroupedByStatus(@Param("empId") String empId);
 
     @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.reporterEmpId = :empId" + VISIBLE)

@@ -12,9 +12,9 @@ test('a visitor is sent to sign in and then to the page they asked for', async (
 })
 
 for (const [email, name, role, text] of [
-  ['asha@worktrack.test', 'Asha Rao', 'Super-Admin', 'Asha Rao, whole organisation'],
+  ['asha@worktrack.test', 'Asha Rao', 'Super-Admin', /Asha. Whole organisation$/],
   ['kiran@worktrack.test', 'Kiran Shah', 'Admin', 'Engineering, Bengaluru'],
-  ['ravi@worktrack.test', 'Ravi Iyer', 'Staff', 'Ravi Iyer, Engineering'],
+  ['ravi@worktrack.test', 'Ravi Iyer', 'Staff', /\. Engineering$/],
 ] as const) {
   test(`${role} sees their start page, also after a reload`, async ({ page }) => {
     await signIn(page, email)

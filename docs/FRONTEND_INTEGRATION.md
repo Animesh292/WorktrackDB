@@ -52,9 +52,8 @@ Every error has the same body. Decide by `code`, show `message`.
 
 | Role | Start page |
 |------|------------|
-| `Super-Admin` | `GET /dashboards/super-admin`, `/dashboards/super-admin/departments` |
-| `Admin` | `GET /dashboards/department/{workspaceId}/{deptId}` and its lists |
-| `Staff` | `GET /dashboards/staff` and its lists |
+| `Super-Admin`, `Admin` | `GET /portfolio/summary` and `/portfolio/projects`, for everything they see or for one department, `GET /audit-log`, and the lists of `/dashboards/...` |
+| `Staff` | `GET /dashboards/staff` and its lists, and the three routes above for the own projects |
 
 The `workspaceId` and `deptId` of an Admin come from `departments` in `GET /me`. Somebody else's department gives 403.
 
@@ -88,7 +87,9 @@ Work items:
 | `COMPLETED` | `IN_PROGRESS`, `CANCELLED` |
 | `CANCELLED` | `BACKLOG` |
 
-Projects: `DRAFT` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED` or `CANCELLED`. An active sprint must be closed first.
+Projects: `DRAFT` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED`, `RETIRED` or `CANCELLED`, `RETIRED` to `ACTIVE` or `CANCELLED`. An active sprint must be closed first. Only `RETIRED` can be taken back. Projects are never deleted.
+
+A project also rests while its department is not `Active`: `GET /projects/{id}/members/me/permissions` then has `readOnly` and `departmentInactive`, and every change gives 409, except retiring and cancelling.
 
 Sprints: `PLANNED` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED` or `CANCELLED`. One active sprint per project.
 

@@ -16,6 +16,11 @@ const STEPS: Partial<Record<ProjectStatus, Step[]>> = {
   ACTIVE: [
     { to: 'COMPLETED', action: 'Complete project', explanation: 'The project is closed for good and can only be read afterwards. An active sprint must be closed first.' },
     { to: 'CANCELLED', action: 'Cancel project', explanation: 'The project is closed for good and can only be read afterwards. An active sprint must be closed first.' },
+    { to: 'RETIRED', action: 'Retire project', explanation: 'The project leaves the dashboards and can only be read. Nothing is deleted, and you can restore it later. An active sprint must be closed first.' },
+  ],
+  RETIRED: [
+    { to: 'ACTIVE', action: 'Restore project', explanation: 'The project becomes active again, with all its work.' },
+    { to: 'CANCELLED', action: 'Cancel project', explanation: 'The project is closed for good and cannot be restored afterwards.' },
   ],
 }
 
@@ -29,7 +34,7 @@ export function ProjectOverview() {
     (to: ProjectStatus) => data(api.PATCH('/projects/{projectId}/status', { params: { path: { projectId } }, body: { newStatus: to } })),
     () => setStep(null),
   )
-  const steps = permissions.canChangeProjectStatus ? STEPS[project.status ?? 'CANCELLED'] ?? [] : []
+  const steps = permissions.canChangeProjectStatus ? (STEPS[project.status ?? 'CANCELLED'] ?? []).filter((s) => s.to !== 'ACTIVE' || !permissions.departmentInactive) : []
   const open = (next: Step | null) => { change.reset(); setStep(next) }
   const m = metrics.data
 
@@ -41,7 +46,7 @@ export function ProjectOverview() {
           <p className="prose">{project.description || 'No description yet.'}</p>
           <div className="actions">
             {can('UPDATE_PROJECT_METADATA') && <button type="button" className="button-quiet" onClick={() => setEditing(true)}>Edit details</button>}
-            {steps.map((s) => <button key={s.to} type="button" className={s.to === 'CANCELLED' ? 'button-quiet' : ''} onClick={() => open(s)}>{s.action}</button>)}
+            {steps.map((s) => <button key={s.to} type="button" className={s.to === 'CANCELLED' || s.to === 'RETIRED' ? 'button-quiet' : ''} onClick={() => open(s)}>{s.action}</button>)}
           </div>
         </section>
         <section aria-labelledby="facts">

@@ -4,7 +4,8 @@ import java.util.List;
 
 /**
  * What the caller may do in a project, so that a client can hide what the server would refuse.
- * role is null for an Admin or Super-Admin who is not a member. readOnly means the project is closed.
+ * role is null for an Admin or Super-Admin who is not a member. readOnly means that nothing in the project can be
+ * changed: it is closed or retired, or its department is inactive (departmentInactive).
  */
 public record MyProjectPermissionsDTO(
         Long projectId,
@@ -12,5 +13,6 @@ public record MyProjectPermissionsDTO(
         List<String> permissions,
         boolean canManageOwners,
         boolean canChangeProjectStatus,
-        boolean readOnly
+        boolean readOnly,
+        boolean departmentInactive
 ) {}

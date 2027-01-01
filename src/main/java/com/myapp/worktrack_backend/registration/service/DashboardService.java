@@ -222,6 +222,7 @@ public class DashboardService {
         Specification<WorkItem> mine = switch (scope) {
             case ASSIGNED -> (w, query, cb) -> cb.equal(w.get("assignee").get("employeeId"), actor.getEmployeeId());
             case REPORTED -> (w, query, cb) -> cb.equal(w.get("reporterEmpId"), actor.getEmpId());
+            case ALL -> (w, query, cb) -> cb.conjunction();
             case REVIEW -> (w, query, cb) -> cb.equal(w.get("status"), WorkItemStatus.IN_REVIEW);
         };
         ProjectScope projects = scope == WorkItemScope.REVIEW ? ProjectScope.reviewableBy(actor) : ProjectScope.visibleTo(actor);

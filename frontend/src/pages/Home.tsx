@@ -1,154 +1,337 @@
-import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router'
 import { api, data } from '../api/client'
 import type { components } from '../api/schema'
 import { displayName, useMe, type Me } from '../auth/useMe'
+import { AuditRow, NoEntries } from '../components/AuditEntries'
+import { CountUp } from '../components/CountUp'
 import { Hero } from '../components/Hero'
+import { ProjectRows } from '../components/ProjectRows'
 import { Track } from '../components/Track'
-import { ErrorNote, Loading } from '../components/ui'
-import { shortDate } from '../work/dates'
-import { headline, movement, projectLine, STATUS_LABEL, workLine } from '../work/status'
+import { Dialog, ErrorNote, Loading } from '../components/ui'
+import { longDate } from '../work/dates'
+import { HEALTH, HEALTHS, NEEDS_ATTENTION, percent } from '../work/health'
+import { personName } from '../work/names'
+import { headline, movement, workLine } from '../work/status'
+import { useDepartments, type Place } from './people/useDepartments'
+import { ProjectForm } from './project/ProjectForm'
+import { QUEUE, QueueList, queueQuery, QUEUES, type Queue, type Scope, type Whose } from './Work'
 
-type Item = components['schemas']['WorkItemResponseDTO']
-type Department = components['schemas']['MyDepartmentDTO']
+const FlowChart = lazy(() => import('../components/charts').then((m) => ({ default: m.FlowChart })))
+const HealthRing = lazy(() => import('../components/charts').then((m) => ({ default: m.HealthRing })))
+
+type Summary = components['schemas']['PortfolioSummaryDTO']
+
+/** Every "View all" keeps the chosen department. */
+const query = (scope: Scope, more: Record<string, string | string[]> = {}) => {
+  const params = new URLSearchParams(scope.deptId ? { department: `${scope.workspaceId}:${scope.deptId}` } : {})
+  for (const [name, value] of Object.entries(more)) for (const v of [value].flat()) params.append(name, v)
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+function useSummary(scope: Scope) {
+  return useQuery({ queryKey: ['dashboard', 'summary', scope], queryFn: () => data(api.GET('/portfolio/summary', { params: { query: scope } })), placeholderData: keepPreviousData })
+}
 
 export function Home() {
   const me = useMe().data
   if (!me) return null
-  if (me.role === 'Super-Admin') return <OrganisationHome me={me} />
-  if (me.role === 'Admin') {
-    const departments = me.departments ?? []
-    return departments.length ? departments.map((d) => <DepartmentHome key={`${d.workspaceId}-${d.deptId}`} department={d} />) : <NoDepartment me={me} />
-  }
-  return <StaffHome me={me} />
+  if (me.role === 'Admin' && !me.departments?.length) return <Hero place={displayName(me)} title="You are not in a department yet"><p>Ask your administrator to add you to one.</p></Hero>
+  return me.role === 'Staff' ? <StaffHome me={me} /> : <LeaderHome me={me} />
 }
 
-function NoDepartment({ me }: { me: Me }) {
-  return <Hero place={displayName(me)} title="You are not in a department yet"><p>Ask your administrator to add you to one.</p></Hero>
+function greeting(me: Me) {
+  const hour = new Date().getHours()
+  return `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${me.firstName?.trim() || displayName(me)}`
 }
 
-function StaffHome({ me }: { me: Me }) {
-  const board = useQuery({ queryKey: ['dashboard', 'staff'], queryFn: () => data(api.GET('/dashboards/staff')) })
-  const list = (query: ListQuery) =>
-    data(api.GET('/dashboards/staff/work-items', { params: { query: { ...query, size: 6 } } }))
-  const place = [displayName(me), me.departments?.map((d) => d.deptName).join(', ')].filter(Boolean).join(', ')
-  if (!board.data) return <Waiting place={place} query={board} />
-  const b = board.data
+// ── Admin and Super-Admin ─────────────────────────────────────────────────────
+
+function LeaderHome({ me }: { me: Me }) {
+  const { places, everywhere } = useDepartments()
+  const [params, setParams] = useSearchParams()
+  const [creating, setCreating] = useState(false)
+  const chosen = places.find((p) => `${p.workspaceId}:${p.deptId}` === params.get('department')) ?? (places.length === 1 && !everywhere ? places[0] : undefined)
+  const scope: Scope = chosen ? { workspaceId: chosen.workspaceId, deptId: chosen.deptId } : {}
+  const summary = useSummary(scope)
+  const s = summary.data
+  const attention = NEEDS_ATTENTION.reduce((n, h) => n + (s?.projectsByHealth?.[h] ?? 0), 0)
+  const active = s?.projectsByStatus?.ACTIVE ?? 0
+  const title = !s ? (summary.error ? 'The figures could not be loaded' : 'Loading your dashboard…')
+    : attention ? `${attention} ${attention === 1 ? 'project needs' : 'projects need'} attention`
+      : active ? 'Every running project is on track' : 'No project is running yet'
+  const items = s?.workItemsByStatus ?? {}
+  const total = Object.entries(items).reduce((n, [status, count]) => n + (status === 'CANCELLED' ? 0 : count), 0)
+  const weeks = s?.weeks ?? []
+  const thisWeek = weeks.at(-1)?.completed ?? 0
+  const lastWeek = weeks.at(-2)?.completed ?? 0
+
   return (
-    <>
-      <Hero place={place} title={headline(b.myBlockedItemsCount ?? 0, b.myOverdueItemsCount ?? 0, movement(b.myItemsByStatus?.IN_PROGRESS ?? 0))}>
-        <Track label="Your work items by status" {...workLine(b.myItemsByStatus)} />
+    <div className="dashboard">
+      <Hero place={`${greeting(me)}. ${chosen ? `${chosen.deptName}, ${chosen.workspaceName}` : everywhere ? 'Whole organisation' : 'All your departments'}`} title={title}>
+        <ErrorNote error={summary.error} onRetry={() => void summary.refetch()} />
+        <div className="hero-tools">
+          {places.length > 1 && (
+            <label>
+              <span className="sr-only">Department</span>
+              <select value={chosen ? `${chosen.workspaceId}:${chosen.deptId}` : ''} onChange={(e) => setParams(e.target.value ? { department: e.target.value } : {})}>
+                <option value="">{everywhere ? 'Whole organisation' : 'All your departments'}</option>
+                {places.map((p) => <option key={`${p.workspaceId}:${p.deptId}`} value={`${p.workspaceId}:${p.deptId}`}>{p.deptName}, {p.workspaceName}</option>)}
+              </select>
+            </label>
+          )}
+          <button type="button" className="button-light" onClick={() => setCreating(true)}>New project</button>
+        </div>
       </Hero>
-      <Facts facts={[['To review', b.myPendingReviewsCount], ['In the current sprint', b.myActiveSprintItemsCount], ['Your projects', b.myAccessibleProjectsCount], ['Reported by you', b.myReportedItemsCount]]} />
-      <WorkLists scope={['staff']} list={list} review={() => data(api.GET('/dashboards/staff/work-items', { params: { query: { scope: 'REVIEW', size: 6 } } }))} />
-    </>
-  )
-}
-
-function DepartmentHome({ department }: { department: Department }) {
-  const path = { workspaceId: department.workspaceId ?? 0, deptId: department.deptId ?? '' }
-  const key = ['department', path.workspaceId, path.deptId]
-  const board = useQuery({ queryKey: ['dashboard', ...key], queryFn: () => data(api.GET('/dashboards/department/{workspaceId}/{deptId}', { params: { path } })) })
-  const list = (query: ListQuery) =>
-    data(api.GET('/dashboards/department/{workspaceId}/{deptId}/work-items', { params: { path, query: { ...query, size: 6 } } }))
-  const place = `${department.deptName}, ${department.workspaceName}`
-  if (!board.data) return <Waiting place={place} query={board} />
-  const b = board.data
-  return (
-    <>
-      <Hero place={place} title={headline(b.blockedItemsCount ?? 0, b.overdueItemsCount ?? 0, movement(b.workItemsByStatus?.IN_PROGRESS ?? 0))}>
-        <Track label={`Work items of ${department.deptName} by status`} {...workLine(b.workItemsByStatus)} />
-      </Hero>
-      <Facts facts={[['Waiting for review', b.pendingReviewsCount], ['Active sprints', b.activeSprintsCount], ['Projects', b.totalProjects], ['People', b.totalEmployeesInDept]]} />
-      <WorkLists scope={key} list={list} review={() => list({ status: 'IN_REVIEW' })} />
-    </>
-  )
-}
-
-function OrganisationHome({ me }: { me: Me }) {
-  const board = useQuery({ queryKey: ['dashboard', 'organisation'], queryFn: () => data(api.GET('/dashboards/super-admin')) })
-  const departments = useQuery({ queryKey: ['dashboard', 'organisation', 'departments'], queryFn: () => data(api.GET('/dashboards/super-admin/departments', { params: { query: { size: 50 } } })) })
-  const place = `${displayName(me)}, whole organisation`
-  if (!board.data) return <Waiting place={place} query={board} />
-  const b = board.data
-  return (
-    <>
-      <Hero place={place} title={headline(b.blockedWorkItemsCount ?? 0, b.overdueWorkItemsCount ?? 0, 'Nothing is blocked or overdue')}>
-        <Track label="Projects by status" stations={projectLine(b.projectsByStatus)} />
-      </Hero>
-      <Facts facts={[['Waiting for review', b.pendingReviewsCount], ['Active sprints', b.activeSprintsCount], ['Departments', b.totalDepartments], ['People', b.totalEmployees]]} />
-      <section className="wide" aria-labelledby="departments">
-        <h2 id="departments">Departments</h2>
-        <ErrorNote error={departments.error} onRetry={() => void departments.refetch()} />
-        {departments.isPending && <Loading />}
-        {departments.data && (
-          <div className="scroll">
-            <table>
-              <thead><tr><th>Department</th><th>Workspace</th><th className="num">People</th><th className="num">Open projects</th><th className="num">In review</th><th className="num">Blocked</th><th className="num">Overdue</th></tr></thead>
-              <tbody>
-                {departments.data.content?.map((d) => (
-                  <tr key={`${d.workspaceId}-${d.deptId}`}>
-                    <th scope="row">{d.deptName}</th><td>{d.workspaceName}</td><td className="num">{d.employees}</td><td className="num">{d.openProjects}</td><td className="num">{d.pendingReviews}</td>
-                    <td className={`num ${d.blockedItems ? 'alarm' : ''}`}>{d.blockedItems}</td><td className={`num ${d.overdueItems ? 'alarm' : ''}`}>{d.overdueItems}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {departments.data && !departments.data.last && <p className="hint">The first 50 of {departments.data.totalElements} departments.</p>}
-      </section>
-    </>
-  )
-}
-
-function Waiting({ place, query }: { place: string; query: { error: unknown; refetch: () => unknown } }) {
-  return <Hero place={place} title={query.error ? 'Your work could not be loaded' : 'Loading your work…'}><ErrorNote error={query.error} onRetry={() => void query.refetch()} /></Hero>
-}
-
-function Facts({ facts }: { facts: [string, number | undefined][] }) {
-  return <dl className="facts wide">{facts.map(([name, value]) => <div key={name}><dd>{value ?? 0}</dd><dt>{name}</dt></div>)}</dl>
-}
-
-type ListQuery = { status?: 'BLOCKED' | 'IN_PROGRESS' | 'IN_REVIEW'; overdue?: boolean }
-type ItemPage = { content?: Item[]; totalElements?: number }
-
-function WorkLists({ scope, list, review }: { scope: unknown[]; list: (query: ListQuery) => Promise<ItemPage>; review: () => Promise<ItemPage> }) {
-  const blocked = useQuery({ queryKey: ['work', ...scope, 'blocked'], queryFn: () => list({ status: 'BLOCKED' }) })
-  const overdue = useQuery({ queryKey: ['work', ...scope, 'overdue'], queryFn: () => list({ overdue: true }) })
-  const waiting = useQuery({ queryKey: ['work', ...scope, 'review'], queryFn: review })
-  const moving = useQuery({ queryKey: ['work', ...scope, 'moving'], queryFn: () => list({ status: 'IN_PROGRESS' }) })
-  return (
-    <div className="wide lists">
-      <ItemList title="Blocked" query={blocked} none="Nothing is blocked." />
-      <ItemList title="Overdue" query={overdue} none="Nothing is overdue." />
-      <ItemList title="Waiting for review" query={waiting} none="Nothing waits for a review." />
-      <ItemList title="Moving now" query={moving} none="Nothing is in progress." />
+      <div className="wide board">
+        <div className="kpis">
+          <Kpi name="Running projects" value={active} note={s && `${s.projectsByStatus?.DRAFT ?? 0} in draft, ${s.projectsByStatus?.COMPLETED ?? 0} completed`} to={`/projects${query(scope, { status: 'ACTIVE' })}`} />
+          <Kpi name="Need attention" value={attention} alarm={attention > 0} note={s && `${s.projectsByHealth?.LATE ?? 0} late, ${s.projectsByHealth?.BEHIND ?? 0} behind plan`} to={`/projects${query(scope, { health: NEEDS_ATTENTION })}`} />
+          <Kpi name="Work finished" value={percent(items.COMPLETED, total)} suffix="%" note={s && `${items.COMPLETED ?? 0} of ${total} items`} bar={percent(items.COMPLETED, total)} />
+          <Kpi name="Blocked or overdue" value={(items.BLOCKED ?? 0) + (s?.overdueItems ?? 0)} alarm={Boolean(items.BLOCKED || s?.overdueItems)} note={s && `${items.BLOCKED ?? 0} blocked, ${s.overdueItems ?? 0} overdue`} to="#work" />
+          <Kpi name="Finished this week" value={thisWeek} note={s && `${lastWeek} last week`} />
+        </div>
+        <ProjectsPanel scope={scope} attention={attention} ready={Boolean(s)} />
+        <HealthPanel summary={s} scope={scope} />
+        <FlowPanel summary={s} />
+        {chosen || !everywhere ? <PeoplePanel places={chosen ? [chosen] : places} /> : <DepartmentsPanel />}
+        <WorkPanel scope={scope} work="ALL" />
+        <AuditPanel scope={scope} title="Audit log" more={`/audit-log${query(scope)}`} />
+      </div>
+      {creating && <Dialog title="New project" onClose={() => setCreating(false)}><ProjectForm onClose={() => setCreating(false)} /></Dialog>}
     </div>
   )
 }
 
-function ItemList({ title, query, none }: { title: string; query: { data?: ItemPage; error: unknown; isPending: boolean; refetch: () => unknown }; none: string }) {
-  const items = query.data?.content ?? []
-  const more = (query.data?.totalElements ?? 0) - items.length
+// ── Staff ─────────────────────────────────────────────────────────────────────
+
+function StaffHome({ me }: { me: Me }) {
+  const board = useQuery({ queryKey: ['dashboard', 'staff'], queryFn: () => data(api.GET('/dashboards/staff')) })
+  const summary = useSummary({})
+  const b = board.data
+  const s = summary.data
+  const mine = b?.myItemsByStatus ?? {}
+  const open = ['BACKLOG', 'READY', 'IN_PROGRESS', 'IN_REVIEW', 'BLOCKED'].reduce((n, status) => n + (mine[status] ?? 0), 0)
+  const attention = NEEDS_ATTENTION.reduce((n, h) => n + (s?.projectsByHealth?.[h] ?? 0), 0)
+  const total = open + (mine.COMPLETED ?? 0)
+  const title = b ? headline(b.myBlockedItemsCount ?? 0, b.myOverdueItemsCount ?? 0, movement(mine.IN_PROGRESS ?? 0)) : board.error ? 'Your work could not be loaded' : 'Loading your work…'
   return (
-    <section aria-label={title}>
-      <h2>{title}</h2>
-      {query.isPending && <Loading />}
-      <ErrorNote error={query.error} onRetry={() => void query.refetch()} />
-      {query.data && items.length === 0 && <p className="hint">{none}</p>}
-      <ul className="items">
-        {items.map((item) => (
-          <li key={item.id}>
-            <span className={`dot tone-${item.status?.toLowerCase()}`} aria-hidden="true" />
-            <div>
-              <strong><Link to={`/projects/${item.projectId}/work-items/${item.id}`}>{item.title}</Link></strong>
-              <span>{[item.itemKey, item.status && STATUS_LABEL[item.status], item.dueDate && `due ${shortDate(item.dueDate)}`].filter(Boolean).join(', ')}</span>
-            </div>
-          </li>
+    <div className="dashboard">
+      <Hero place={`${greeting(me)}. ${me.departments?.map((d) => d.deptName).join(', ') ?? ''}`} title={title}>
+        <ErrorNote error={board.error ?? summary.error} onRetry={() => void Promise.all([board.refetch(), summary.refetch()])} />
+        {b && <Track label="Your work items by status" {...workLine(mine)} />}
+      </Hero>
+      <div className="wide board">
+        <div className="kpis">
+          <Kpi name="Your open work" value={open} note={b && `${mine.IN_PROGRESS ?? 0} in progress`} to="#work" />
+          <Kpi name="Blocked or overdue" value={(b?.myBlockedItemsCount ?? 0) + (b?.myOverdueItemsCount ?? 0)} alarm={Boolean(b?.myBlockedItemsCount || b?.myOverdueItemsCount)} note={b && `${b.myBlockedItemsCount ?? 0} blocked, ${b.myOverdueItemsCount ?? 0} overdue`} to="#work" />
+          <Kpi name="In the current sprint" value={b?.myActiveSprintItemsCount ?? 0} note={b && 'Assigned to you'} />
+          <Kpi name="Waiting for your review" value={b?.myPendingReviewsCount ?? 0} note={b && `${b.myReportedItemsCount ?? 0} reported by you`} />
+          <Kpi name="You finished" value={percent(mine.COMPLETED, total)} suffix="%" note={b && `${mine.COMPLETED ?? 0} of ${total} items`} bar={percent(mine.COMPLETED, total)} />
+        </div>
+        <WorkPanel scope={{}} work="ASSIGNED" />
+        <AuditPanel scope={{}} title="Latest in your projects" more={null} />
+        <ProjectsPanel scope={{}} attention={attention} ready={Boolean(s)} />
+        <HealthPanel summary={s} scope={{}} />
+        <FlowPanel summary={s} full />
+      </div>
+    </div>
+  )
+}
+
+// ── Parts ─────────────────────────────────────────────────────────────────────
+
+function Kpi({ name, value, suffix, note, to, alarm, bar }: { name: string; value: number; suffix?: string; note?: string; to?: string; alarm?: boolean; bar?: number }) {
+  const body = (
+    <>
+      <span className="kpi-name">{name}</span>
+      <span className="kpi-value"><CountUp value={value} suffix={suffix} /></span>
+      {bar !== undefined && <span className="bar" aria-hidden="true"><i style={{ width: `${bar}%` }} /></span>}
+      <span className="kpi-note">{note ?? '\u00a0'}</span>
+    </>
+  )
+  const className = `kpi${alarm ? ' kpi-alarm' : ''}`
+  if (!to) return <div className={className}>{body}</div>
+  return to.startsWith('#') ? <a className={className} href={to}>{body}</a> : <Link className={className} to={to}>{body}</Link>
+}
+
+function Panel({ title, size, tools, id, children }: { title: string; size: 'main' | 'side' | 'half' | 'full'; tools?: ReactNode; id?: string; children: ReactNode }) {
+  return (
+    <section className={`panel panel-${size}`} aria-label={title} id={id}>
+      <header><h2>{title}</h2>{tools}</header>
+      {children}
+    </section>
+  )
+}
+
+/** Buttons that choose what one panel shows. */
+function Tabs<T extends string>({ label, options, value, onChange }: { label: string; options: [T, string, number?][]; value: T; onChange: (value: T) => void }) {
+  return (
+    <div className="chips" role="group" aria-label={label}>
+      {options.map(([key, text, count]) => (
+        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}>{text}{count !== undefined && <span>{count}</span>}</button>
+      ))}
+    </div>
+  )
+}
+
+const ROWS = 5
+type View = 'attention' | 'due' | 'all'
+const VIEWS = {
+  attention: { health: NEEDS_ATTENTION, inUse: true, order: 'ATTENTION' },
+  due: { inUse: true, dueWithinDays: 30, order: 'DEADLINE' },
+  all: { inUse: true, order: 'ATTENTION' },
+} as const
+const NONE: Record<View, string> = {
+  attention: 'No running project is late, behind plan or holds stuck work.',
+  due: 'No project is due in the next 30 days.',
+  all: 'There is no project here yet.',
+}
+
+function ProjectsPanel({ scope, attention, ready }: { scope: Scope; attention: number; ready: boolean }) {
+  const [picked, setPicked] = useState<View | null>(null)
+  const view = picked ?? (ready && attention === 0 ? 'all' : 'attention')
+  const load = (v: View) => ({ queryKey: ['dashboard', 'projects', scope, v], queryFn: () => data(api.GET('/portfolio/projects', { params: { query: { ...scope, ...VIEWS[v], health: v === 'attention' ? NEEDS_ATTENTION : undefined, size: ROWS } } })) })
+  const pages = { attention: useQuery(load('attention')), due: useQuery(load('due')), all: useQuery(load('all')) }
+  const page = pages[view]
+  const more: Record<string, string | string[]> = view === 'attention' ? { health: NEEDS_ATTENTION } : view === 'due' ? { due: '30' } : { inUse: 'true' }
+  const rows = page.data?.content ?? []
+  const count = (v: View) => pages[v].data?.totalElements
+  return (
+    <Panel title="Projects" size="main" tools={<Tabs label="Which projects" value={view} onChange={setPicked} options={[['attention', 'Need attention', count('attention')], ['due', 'Due soon', count('due')], ['all', 'All in use', count('all')]]} />}>
+      <div className="panel-body">
+        <ErrorNote error={page.error} onRetry={() => void page.refetch()} />
+        {page.isPending && <Loading />}
+        {page.data && rows.length === 0 && <p className="empty-state"><strong>{view === 'attention' ? 'All clear' : 'Nothing here'}</strong>{NONE[view]}</p>}
+        <ProjectRows projects={rows} label="Projects" />
+      </div>
+      <Link className="view-all" to={`/projects${query(scope, more)}`}>{page.data?.totalElements === 1 ? 'View 1 project' : `View all ${page.data?.totalElements ?? ''} projects`}</Link>
+    </Panel>
+  )
+}
+
+function HealthPanel({ summary, scope }: { summary?: Summary; scope: Scope }) {
+  const counts = summary?.projectsByHealth ?? {}
+  const total = HEALTHS.reduce((n, h) => n + (counts[h] ?? 0), 0)
+  return (
+    <Panel title="Project health" size="side">
+      <div className="ring">
+        {total > 0 && <Suspense fallback={null}><HealthRing counts={counts} /></Suspense>}
+        <p><strong><CountUp value={total} /></strong>running</p>
+      </div>
+      <ul className="legend">
+        {HEALTHS.map((h) => (
+          <li key={h}><Link to={`/projects${query(scope, { health: h })}`} title={HEALTH[h].meaning}><i className="health-dot" style={{ background: HEALTH[h].color }} />{HEALTH[h].label}<strong>{counts[h] ?? 0}</strong></Link></li>
         ))}
       </ul>
-      {more > 0 && <p className="hint">And {more} more.</p>}
-    </section>
+      <details className="chart-table">
+        <summary>What do these mean?</summary>
+        <dl className="meanings">{HEALTHS.map((h) => <div key={h}><dt>{HEALTH[h].label}</dt><dd>{HEALTH[h].meaning}</dd></div>)}</dl>
+      </details>
+    </Panel>
+  )
+}
+
+function FlowPanel({ summary, full }: { summary?: Summary; full?: boolean }) {
+  const weeks = summary?.weeks ?? []
+  const any = weeks.some((w) => w.created || w.completed)
+  return (
+    <Panel title="Work added and finished" size={full ? 'full' : 'main'} tools={<p className="series"><span><i className="series-finished" />Finished</span><span><i className="series-added" />Added</span></p>}>
+      <div className="panel-body flow">
+        {summary && !any && <p className="empty-state"><strong>No work in the last 12 weeks</strong>The chart fills as work items are added and finished.</p>}
+        {any && <Suspense fallback={<Loading />}><div aria-hidden="true"><FlowChart weeks={weeks} /></div></Suspense>}
+        {any && (
+          <details className="chart-table">
+            <summary>Show the 12 weeks as a table</summary>
+            <table><thead><tr><th>Week of</th><th className="num">Added</th><th className="num">Finished</th></tr></thead>
+              <tbody>{weeks.map((w) => <tr key={w.weekStart}><th scope="row">{longDate(w.weekStart!)}</th><td className="num">{w.created}</td><td className="num">{w.completed}</td></tr>)}</tbody></table>
+          </details>
+        )}
+      </div>
+    </Panel>
+  )
+}
+
+function Bars({ rows, unit }: { rows: { key: string; name: string; value: number; stuck: number; to?: string }[]; unit: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.value))
+  return (
+    <ul className="bars">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <p>{r.to ? <Link to={r.to}>{r.name}</Link> : <span>{r.name}</span>}<strong>{r.value} {unit}</strong></p>
+          <span className="bar" aria-hidden="true"><i style={{ width: `${(r.value / max) * 100}%` }} /></span>
+          <small className={r.stuck ? 'alarm' : ''}>{r.stuck ? `${r.stuck} blocked or overdue` : 'Nothing stuck'}</small>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const BARS = 4
+
+function DepartmentsPanel() {
+  const departments = useQuery({ queryKey: ['dashboard', 'organisation', 'departments'], queryFn: () => data(api.GET('/dashboards/super-admin/departments', { params: { query: { size: 100 } } })) })
+  const rows = (departments.data?.content ?? []).map((d) => ({
+    key: `${d.workspaceId}:${d.deptId}`, name: `${d.deptName}, ${d.workspaceName}`, value: d.openProjects ?? 0, stuck: (d.blockedItems ?? 0) + (d.overdueItems ?? 0), to: `/?department=${d.workspaceId}:${d.deptId}`,
+  })).sort((a, b) => b.value - a.value || b.stuck - a.stuck).slice(0, BARS)
+  return (
+    <Panel title="Busiest departments" size="side">
+      <div className="panel-body">
+        <ErrorNote error={departments.error} onRetry={() => void departments.refetch()} />
+        {departments.isPending && <Loading />}
+        <Bars rows={rows} unit="projects" />
+      </div>
+      <Link className="view-all" to="/departments">View all {departments.data?.totalElements ?? ''} departments</Link>
+    </Panel>
+  )
+}
+
+function PeoplePanel({ places }: { places: Place[] }) {
+  const people = useQuery({
+    queryKey: ['dashboard', 'people', places.map((p) => `${p.workspaceId}:${p.deptId}`)],
+    queryFn: async () => (await Promise.all(places.map((p) => data(api.GET('/dashboards/department/{workspaceId}/{deptId}/employees', { params: { path: { workspaceId: p.workspaceId, deptId: p.deptId }, query: { size: 100 } } }))))).flatMap((page) => page.content ?? []),
+  })
+  const busiest = [...(people.data ?? [])].sort((a, b) => (b.openItems ?? 0) - (a.openItems ?? 0)).slice(0, BARS)
+  return (
+    <Panel title="Open work by person" size="side">
+      <div className="panel-body">
+        <ErrorNote error={people.error} onRetry={() => void people.refetch()} />
+        {people.isPending && <Loading />}
+        <Bars unit="open" rows={busiest.map((e) => ({ key: e.empId ?? '', name: personName(e), value: e.openItems ?? 0, stuck: (e.blockedItems ?? 0) + (e.overdueItems ?? 0) }))} />
+      </div>
+      <Link className="view-all" to="/people/employees">View all people</Link>
+    </Panel>
+  )
+}
+
+function WorkPanel({ scope, work }: { scope: Scope; work: Whose }) {
+  const [picked, setPicked] = useState<Queue | null>(null)
+  const pages = { BLOCKED: useQuery(queueQuery('BLOCKED', scope, work, 0, ROWS)), OVERDUE: useQuery(queueQuery('OVERDUE', scope, work, 0, ROWS)), REVIEW: useQuery(queueQuery('REVIEW', scope, work, 0, ROWS)), MOVING: useQuery(queueQuery('MOVING', scope, work, 0, ROWS)) }
+  // Without a choice, the first list that has something in it
+  const queue = picked ?? QUEUES.find((q) => pages[q].data?.totalElements) ?? 'BLOCKED'
+  const page = pages[queue]
+  return (
+    <Panel title={work === 'ASSIGNED' ? 'Your work' : 'Work that needs a push'} size="half" id="work" tools={<Tabs label="Which work" value={queue} onChange={setPicked} options={QUEUES.map((q) => [q, QUEUE[q].label, pages[q].data?.totalElements])} />}>
+      <div className="panel-body"><QueueList queue={queue} page={page} /></div>
+      {Boolean(page.data?.totalElements) && <Link className="view-all" to={`/work${query(scope, { queue })}`}>{page.data?.totalElements === 1 ? 'View 1 item' : `View all ${page.data?.totalElements} items`}</Link>}
+    </Panel>
+  )
+}
+
+function AuditPanel({ scope, title, more }: { scope: Scope; title: string; more: string | null }) {
+  const log = useQuery({ queryKey: ['audit', 'summary', scope], queryFn: () => data(api.GET('/audit-log', { params: { query: { ...scope, size: 4 } } })) })
+  const entries = log.data?.content ?? []
+  return (
+    <Panel title={title} size="half">
+      <div className="panel-body">
+        <ErrorNote error={log.error} onRetry={() => void log.refetch()} />
+        {log.isPending && <Loading />}
+        {log.data && entries.length === 0 && <NoEntries />}
+        <ol className="audit" aria-label={title}>{entries.map((e) => <AuditRow key={e.entry?.id} audit={e} withProject />)}</ol>
+      </div>
+      {more && <Link className="view-all" to={more}>View the full audit log</Link>}
+    </Panel>
   )
 }

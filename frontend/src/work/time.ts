@@ -10,3 +10,10 @@ export function timeAgo(value: string, now = new Date()): string {
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`
   return parseTime(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
+
+/** The start of a day in the person's time zone, as the API expects it: in UTC and without a zone. */
+export function startOfDay(date: string, daysLater = 0): string {
+  const day = new Date(`${date}T00:00:00`)
+  day.setDate(day.getDate() + daysLater)
+  return day.toISOString().slice(0, 19)
+}
