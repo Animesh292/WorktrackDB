@@ -8,7 +8,7 @@
 1. Read this section, then `WorkTrack_Claude_Code_V1_Master_Prompt.md` for the requirements.
 2. The step trackers further down are history, their test counts too, and their endpoint lists are older than `openapi.json`. Their "Done" marks mean the code was written, not that it was verified on MySQL.
 3. On 2027-01-01 the owner approved building Phases 2 to 8 in order and pushing each tested phase to its own review branch. Merging, deploying and touching existing databases are not approved.
-4. Next step: the frontend. On 2027-01-01 the owner decided that it is written from scratch and that Lovable is not used. No earlier frontend code exists in this repository. `docs/FRONTEND_INTEGRATION.md` and `openapi.json` are its reference. The backend stays as it is.
+4. Now: the frontend, in the folder `frontend/`. On 2027-01-01 the owner decided that it is written from scratch, in its own folder, and that Lovable is not used. `docs/FRONTEND_INTEGRATION.md` and `openapi.json` are its reference, `frontend/README.md` tells how to run and test it. The backend stays as it is. Progress is in "FRONTEND PROGRESS".
 5. Choices made without the owner are listed under "Decisions to confirm", with how to reverse each one.
 
 ---
@@ -25,6 +25,21 @@
 | 6 — Collaboration | In review | Attachments are not built. The specification asks for approval first |
 | 7 — Dashboards | In review | Employees appear by employee id only, as everywhere in the API |
 | 8 — API handoff | In review | The login limits are per instance, see "Production readiness" |
+
+---
+
+## FRONTEND PROGRESS
+
+Each stage has its own branch, which starts from the one before. The first starts from `review/phase8-handoff`.
+
+| Stage | Status | Branch |
+|-------|--------|--------|
+| 1. Sign-in, password change, registration, navigation | In review | `review/frontend-1-foundation` |
+| 2. Projects and members | Next | |
+| 3. Work items and backlog | Open | |
+| 4. Sprints | Open | |
+| 5. Comments, notifications and history | Open | |
+| 6. Dashboards, approvals and employee management | Open | |
 
 ---
 
@@ -652,6 +667,8 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P7-2 | `workloadByAssignee` still counts finished items, as before. The new employee list separates open and completed work | The field keeps its meaning for existing users | Change `countWorkloadByDepartment` |
 | P8-1 | 100 logins per 15 minutes and 20 registrations per hour from one address | High enough for an office behind one address, low enough to stop trying one password on many accounts | The four `WORKTRACK_CLIENT_...` variables |
 | P8-2 | `X-Forwarded-For` is ignored unless `WORKTRACK_FORWARD_HEADERS_STRATEGY=native` is set | Anyone could send that header and avoid the limit | Set the variable once a trusted proxy overwrites the header |
+| F-1 | The sign-in lasts until the browser tab is closed, at most 2 hours | Safer on shared computers | Use `localStorage` in `frontend/src/auth/session.ts` |
+| F-2 | The registration offers Female, Male and Other as gender | The backend stores only the first letter, so free text would be lost | Change the list in `frontend/src/pages/Register.tsx` |
 | P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
