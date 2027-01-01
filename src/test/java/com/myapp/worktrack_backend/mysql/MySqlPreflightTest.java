@@ -20,6 +20,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -326,6 +327,133 @@ class MySqlPreflightTest {
         List<String> differences = differences(preflight());
         assertTrue(differences.contains("UNEXPECTED TABLE In_App_Notifications "), differences.toString());
         assertTrue(differences.contains("MISSING TABLE in_app_notifications "), differences.toString());
+    }
+
+    private JdbcTemplate on(String database) {
+        return new JdbcTemplate(new DriverManagerDataSource(db.urlOf(database), ScratchMySqlDatabase.username(), ScratchMySqlDatabase.password()));
+    }
+
+    private void createCompleteSchema(String database, String... changes) throws Exception {
+        jdbc.execute("CREATE DATABASE IF NOT EXISTS `" + database + "`");
+        for (String statement : MigrationFiles.completeSchema()) {
+            on(database).execute(statement);
+        }
+        for (String statement : MigrationFiles.corrected(LATEST)) {
+            on(database).execute(statement);
+        }
+        for (String change : changes) {
+            on(database).execute(change);
+        }
+    }
+
+    /** Everything that the script says about the selected database itself. Section 5 lists the whole server. */
+    private Map<Character, List<Map<String, Object>>> ownSections(String database) throws Exception {
+        var report = preflight(on(database).getDataSource());
+        report.remove('5');
+        return report;
+    }
+
+    private static Set<String> found(Map<Character, List<Map<String, Object>>> report) {
+        return report.getOrDefault('3', List.of()).stream()
+                .map(r -> r.get("problem") + " " + r.get("object_name") + ": " + r.get("found")).collect(Collectors.toSet());
+    }
+
+    /** Same tables, foreign keys and checks in two databases whose names differ only in letter case, with other definitions. */
+    @ParameterizedTest
+    @CsvSource({"WorkTrackIt, worktrackit", "worktrackit, WorkTrackIt", "worktrackit, WORKTRACKIT"})
+    void aDatabaseWithTheSameNameInOtherLetterCaseChangesNothing(String onePrefix, String otherPrefix) throws Exception {
+        assumeCaseSensitiveNames();
+        try (Grants g = new Grants()) {
+            String one = g.database(onePrefix + g.id), other = g.database(otherPrefix + g.id);
+            String[] oneChanges = {"ALTER TABLE project ADD CONSTRAINT chk_case CHECK (workspace_id > 1)"};
+            String[] otherChanges = {"ALTER TABLE project ADD CONSTRAINT chk_case CHECK (workspace_id > 2)",
+                    "ALTER TABLE login DROP FOREIGN KEY fk_login_employee",
+                    "ALTER TABLE login ADD CONSTRAINT fk_login_employee FOREIGN KEY (employee_id) REFERENCES employee (employee_id) ON DELETE CASCADE",
+                    "ALTER TABLE work_items DROP FOREIGN KEY fk_work_item_parent",
+                    "ALTER TABLE work_items ADD CONSTRAINT fk_work_item_parent FOREIGN KEY (assignee_id) REFERENCES employee (employee_id)",
+                    "ALTER TABLE sprints DROP FOREIGN KEY fk_sprint_project"};
+
+            // each database while the other one does not exist
+            jdbc.execute("DROP DATABASE `" + one + "`");
+            createCompleteSchema(other, otherChanges);
+            var otherAlone = ownSections(other);
+            jdbc.execute("DROP DATABASE `" + other + "`");
+            createCompleteSchema(one, oneChanges);
+            var oneAlone = ownSections(one);
+
+            assertEquals(Set.of("UNEXPECTED chk_case: (`workspace_id` > 1)"), found(oneAlone));
+            assertEquals(Collections.nCopies(LATEST, "COMPLETE"), states(oneAlone));
+            assertEquals(Set.of("UNEXPECTED chk_case: (`workspace_id` > 2)", "MISSING fk_sprint_project: null",
+                    "DIFFERENT fk_login_employee: (employee_id) -> employee (employee_id) ON DELETE CASCADE ON UPDATE NO ACTION",
+                    "DIFFERENT fk_work_item_parent: (assignee_id) -> employee (employee_id) ON DELETE NO ACTION ON UPDATE NO ACTION"), found(otherAlone));
+
+            // both together
+            createCompleteSchema(other, otherChanges);
+            assertEquals(oneAlone, ownSections(one));
+            assertEquals(otherAlone, ownSections(other));
+            var servers = preflight(on(one).getDataSource()).get('5').stream().map(r -> r.get("database_name").toString()).toList();
+            assertTrue(servers.containsAll(List.of(one, other)), servers.toString());
+
+            // whatever happens to the other one: a history, no foreign keys and checks, no tables, no database
+            on(other).execute("CREATE TABLE flyway_schema_history (installed_rank INT, version INT, script INT, checksum INT, installed_on INT, success INT)");
+            startsWith("BLOCKED: Flyway history", verdict(ownSections(other)));
+            assertEquals(oneAlone, ownSections(one));
+            on(other).execute("ALTER TABLE project DROP CHECK chk_case");
+            on(other).execute("ALTER TABLE login DROP FOREIGN KEY fk_login_employee");
+            assertEquals(oneAlone, ownSections(one));
+            jdbc.execute("DROP DATABASE `" + other + "`");
+            jdbc.execute("CREATE DATABASE `" + other + "`");
+            assertEquals(oneAlone, ownSections(one));
+            startsWith("EMPTY", verdict(ownSections(other)));
+            jdbc.execute("DROP DATABASE `" + other + "`");
+            assertEquals(oneAlone, ownSections(one));
+        }
+    }
+
+    /** The definition matches in every other respect, so only the name of the referenced database gives it away. */
+    @Test
+    void aForeignKeyIntoADatabaseWithTheSameNameInOtherLetterCaseIsReported() throws Exception {
+        assumeCaseSensitiveNames();
+        try (Grants g = new Grants()) {
+            String other = "worktrackit" + g.id, selected = "WorkTrackIt" + g.id;
+            g.database(selected); // removed first, because its foreign key needs the other one
+            g.database(other);
+            createCompleteSchema(other);
+            createCompleteSchema(selected, "ALTER TABLE login DROP FOREIGN KEY fk_login_employee",
+                    "ALTER TABLE login ADD CONSTRAINT fk_login_employee FOREIGN KEY (employee_id) REFERENCES `" + other + "`.employee (employee_id)");
+            assertEquals(Set.of("DIFFERENT fk_login_employee: (employee_id) -> " + other + ".employee (employee_id) ON DELETE NO ACTION ON UPDATE NO ACTION"),
+                    found(ownSections(selected)));
+            assertEquals(Set.of(), found(ownSections(other)));
+        }
+    }
+
+    @Test
+    void tablesInOneDatabaseThatDifferOnlyInLetterCaseAreKeptApart() throws Exception {
+        assumeCaseSensitiveNames();
+        for (String statement : MigrationFiles.completeSchema()) {
+            jdbc.execute(statement);
+        }
+        jdbc.execute("CREATE TABLE Login (employee_id BIGINT, UNIQUE KEY work_email (employee_id), "
+                + "CONSTRAINT fk_upper FOREIGN KEY (employee_id) REFERENCES employee (employee_id), CONSTRAINT chk_upper CHECK (employee_id > 0))");
+        assertEquals(List.of("UNEXPECTED TABLE Login "), differences(preflight()));
+    }
+
+    @Test
+    void aTableNamedLikeTheHistoryInOtherLetterCaseIsReported() throws Exception {
+        assumeCaseSensitiveNames();
+        migrateTo(LATEST);
+        jdbc.execute("CREATE TABLE Flyway_Schema_History (id INT)");
+        assertEquals(List.of("UNEXPECTED TABLE Flyway_Schema_History "), differences(preflight()));
+    }
+
+    /** KEY_COLUMN_USAGE also lists unique indexes, and an index may have the name of a foreign key. */
+    @Test
+    void aUniqueIndexNamedLikeAForeignKeyDoesNotChangeTheForeignKey() throws Exception {
+        for (String statement : MigrationFiles.completeSchema()) {
+            jdbc.execute(statement);
+        }
+        jdbc.execute("ALTER TABLE login ADD UNIQUE INDEX fk_login_employee (work_email)");
+        assertEquals(List.of("UNEXPECTED INDEX login fk_login_employee"), differences(preflight()));
     }
 
     @Test

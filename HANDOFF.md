@@ -212,6 +212,8 @@ On Windows use Command Prompt, because PowerShell does not support `<`: `mysql -
 
 **How names are compared.** `TABLES.TABLE_SCHEMA` and the other object views use a case-sensitive collation (`utf8mb3_bin`), but `DATABASE()` and the privilege views use `utf8mb3_general_ci`, which ignores case. Every comparison converts to `utf8mb4` and uses `utf8mb4_bin`. The selected name must also appear in `SCHEMATA` with exactly the same letters, otherwise the verdict is `CANNOT CONFIRM`.
 
+The joins for foreign keys and checks bind both sides to the selected schema and compare schema, table and constraint names in `utf8mb4_bin`. Their result for one database does not depend on a second one whose name differs only in letter case. Before, they relied on the collation that MySQL 8.0.46 happens to give those columns. A foreign key into another database is shown as `database.table` and therefore as `DIFFERENT`, also when that database has the same name in other letter case.
+
 ---
 
 ## ENVIRONMENT SETUP
@@ -384,16 +386,16 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 
 | Command | Surefire "Tests run" | Executed | Skipped | Failed | Errors |
 |---------|----|----|----|----|----|
-| `mvn -o package`, MySQL set | 276 | 276 | 0 | 0 | 0 |
-| `mvn -o test`, MySQL not set | 209 | 143 | 66 | 0 | 0 |
-| `mvn -o test -Dtest=MySql*Test`, MySQL with `lower_case_table_names=1` as on Windows | 133 | 129 | 4 | 0 | 0 |
+| `mvn -o package`, MySQL set | 283 | 283 | 0 | 0 | 0 |
+| `mvn -o test`, MySQL not set | 214 | 143 | 71 | 0 | 0 |
+| `mvn -o test -Dtest=MySql*Test`, MySQL with `lower_case_table_names=1` as on Windows | 140 | 130 | 10 | 0 | 0 |
 
-`-o` only means that Maven used already downloaded dependencies. Surefire's "Tests run" includes the skipped ones. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. The four letter case tests cannot run with `lower_case_table_names=1`, because such a server has no two names that differ only in case.
+`-o` only means that Maven used already downloaded dependencies. Surefire's "Tests run" includes the skipped ones. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. The ten letter case cases cannot run with `lower_case_table_names=1`, because such a server has no two names that differ only in case.
 
 | MySQL test class | Cases | Covers |
 |------------------|-------|--------|
 | `MySqlApiIntegrationTest` | 84 | Real HTTP, tokens, authorization matrices, state disclosure, recovery procedure, concurrency, login limit |
-| `MySqlPreflightTest` | 27 | Preflight on empty, migrated, half-migrated and altered databases, letter case, and every kind of sufficient or insufficient grant |
+| `MySqlPreflightTest` | 34 | Preflight on empty, migrated, half-migrated and altered databases, two databases and two tables that differ only in letter case, and every kind of sufficient or insufficient grant |
 | `MySqlAdoptionTest` | 19 | The six cases of "Migration strategy" with real application starts, each followed by two more starts that must change nothing |
 | `MySqlMigrationTest` | 3 | The two uniqueness rules and the migrations on MySQL |
 
