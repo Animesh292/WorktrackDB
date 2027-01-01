@@ -84,7 +84,7 @@ export function Employees() {
 
 const TEXT: Record<Action, string> = {
   role: 'The new role applies from their next request.',
-  password: 'Make sure that it is really they who ask: in person, or by calling a number you already have. The old password stops working and they are signed out everywhere.',
+  password: 'Make sure the request really comes from them: in person, or by calling a number you already have. The old password stops working and they are signed out everywhere.',
   suspend: 'They cannot sign in or use WorkTrack until they are activated again. Their work stays assigned.',
   activate: 'They can sign in again. Someone who was still signed in before the suspension can continue without signing in again.',
   terminate: 'This is final: the account can never be activated again. They disappear from this list, and their history stays.',
