@@ -8,6 +8,9 @@ import { ChangePassword } from './pages/ChangePassword'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { ProjectGate, ProjectLayout } from './pages/project/ProjectLayout'
+import { Applications } from './pages/people/Applications'
+import { Employees } from './pages/people/Employees'
+import { PeopleLayout } from './pages/people/PeopleLayout'
 import { ProjectHistory } from './pages/project/ProjectHistory'
 import { ProjectMembers } from './pages/project/ProjectMembers'
 import { ProjectOverview } from './pages/project/ProjectOverview'
@@ -46,6 +49,14 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <Home /> },
       { path: '/notifications', element: <Notifications /> },
+      {
+        path: '/people',
+        element: <PeopleLayout />,
+        children: [
+          { index: true, element: <Applications /> },
+          { path: 'employees', element: <Employees /> },
+        ],
+      },
       { path: '/projects', element: <Projects /> },
       {
         path: '/projects/:projectId',

@@ -32,14 +32,14 @@ export function useProjectQueries(projectId: number) {
   }
 }
 
-/** A change inside a project. It loads again everything that the change can touch, also when it was refused because the state is no longer the one on the screen. */
+/** A change. It loads again everything that the change can touch, also when it was refused because the state is no longer the one on the screen. */
 export function useChange<T, R>(change: (input: T) => Promise<R>, done?: (result: R) => void) {
   const queries = useQueryClient()
   return useMutation({
     mutationFn: change,
     onSuccess: done,
     onSettled: () => {
-      for (const key of ['project', 'projects', 'dashboard', 'work']) void queries.invalidateQueries({ queryKey: [key] })
+      for (const key of ['project', 'projects', 'dashboard', 'work', 'registrations']) void queries.invalidateQueries({ queryKey: [key] })
     },
   })
 }

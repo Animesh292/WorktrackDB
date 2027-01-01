@@ -58,8 +58,8 @@ export function TextField({ label, error, hint, ...area }: Shared & TextareaHTML
   )
 }
 
-/** The browser's own dialog: it keeps the focus inside and closes with Escape. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** The browser's own dialog: it keeps the focus inside and closes with Escape. Without `onClose` only a button inside can close it. */
+export function Dialog({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -67,8 +67,15 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     dialog?.showModal()
     return () => dialog?.close()
   }, [])
+  // Chrome closes a dialog on the second Escape, whatever the page says
+  function closedByBrowser() {
+    const dialog = ref.current
+    if (!dialog || dialog.open) return
+    if (onClose) onClose()
+    else dialog.showModal()
+  }
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }}>
+    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose?.() }} onClose={closedByBrowser}>
       <h2 id={id}>{title}</h2>
       {children}
     </dialog>

@@ -14,12 +14,12 @@ export async function apiAs(request: APIRequestContext, email: string) {
   return (method: string, path: string, body?: unknown) => call(method, path, token, body)
 }
 
-/** A project of Engineering with Ravi as contributor and work in every status of the line. */
+/** The only project of Design, with Leo as contributor and work in every status of the line. */
 export async function projectWithWork(request: APIRequestContext) {
-  const admin = await apiAs(request, 'kiran@worktrack.test')
-  const { projectId } = await admin('POST', '/projects', { projectKey: 'APP', name: 'Customer app', workspaceId: 1, deptId: 'D1' })
+  const admin = await apiAs(request, 'mira@worktrack.test')
+  const { projectId } = await admin('POST', '/projects', { projectKey: 'APP', name: 'Customer app', workspaceId: 1, deptId: 'D3' })
   await admin('PATCH', `/projects/${projectId}/status`, { newStatus: 'ACTIVE' })
-  await admin('POST', `/projects/${projectId}/members`, { empId: 'EM000004', role: 'CONTRIBUTOR' })
+  await admin('POST', `/projects/${projectId}/members`, { empId: 'EM000006', role: 'CONTRIBUTOR' })
   const work: [string, string[], string?][] = [
     ['Write the release notes', []], ['Plan the next survey', []], ['Translate the settings page', ['READY']],
     ['Remember the last used filter', ['IN_PROGRESS'], '2030-03-04'], ['Speed up the first page', ['IN_PROGRESS'], '2026-12-28'],
@@ -27,7 +27,7 @@ export async function projectWithWork(request: APIRequestContext) {
     ['Sign in with a work email', ['IN_PROGRESS', 'COMPLETED']], ['Import the old contacts', ['IN_PROGRESS', 'COMPLETED']],
   ]
   for (const [title, steps, dueDate] of work) {
-    const item = await admin('POST', `/projects/${projectId}/work-items`, { title, type: 'WORK_ITEM', priority: 'MEDIUM', assigneeEmpId: 'EM000004', dueDate })
+    const item = await admin('POST', `/projects/${projectId}/work-items`, { title, type: 'WORK_ITEM', priority: 'MEDIUM', assigneeEmpId: 'EM000006', dueDate })
     for (const newStatus of steps) await admin('PATCH', `/projects/${projectId}/work-items/${item.id}/status`, { newStatus })
   }
 }

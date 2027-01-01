@@ -25,7 +25,7 @@ If the backend has another address, copy `.env.example` to `.env.local` and chan
 | `npm test` | Unit tests |
 | `npm run e2e` | Browser tests against the packaged backend and MySQL |
 
-The browser tests need `mvnw package` in the folder above, `npx playwright install chromium` once, free ports 18080 and 5174, and a disposable MySQL 8 server whose account may create databases:
+The browser tests share one database and run one after the other. Only `home.spec.ts` uses the department Design, because it counts items. They need `mvnw package` in the folder above, `npx playwright install chromium` once, free ports 18080 and 5174, and a disposable MySQL 8 server whose account may create databases:
 
 ```
 $env:WORKTRACK_E2E_MYSQL = "mysql://root:<password>@127.0.0.1:3306"
@@ -43,7 +43,7 @@ They create one database named `worktrack_e2e_<random>`, use only that one, and 
 | `@tanstack/react-query` | Loading, caching and refreshing what the backend returns |
 | `@fontsource-variable/archivo` | The typeface (open licence), served with the site, so nothing is loaded from a third party |
 | `openapi-fetch`, `openapi-typescript` | Requests checked against the API description. A wrong path or field name does not compile |
-| `vite`, `vitest`, `@playwright/test`, `mysql2` and types | Building and testing only. Not part of the site |
+| `vite`, `vitest`, `@playwright/test`, `@axe-core/playwright` (accessibility rules), `mysql2` and types | Building and testing only. Not part of the site |
 
 ## Choices
 
@@ -51,3 +51,7 @@ They create one database named `worktrack_e2e_<random>`, use only that one, and 
 - The pages decide only what to show. The backend checks every request again.
 - Errors are decided by the backend's `code`, in `src/api/errors.ts`. Every 401 except `INVALID_CREDENTIALS` ends the session.
 - The theme: work is a line with stations. `Track` shows real numbers from the dashboards, and every status has one colour (`.tone-…` in `src/styles.css`) on every page. The headline of a start page is the most important fact, see `src/work/status.ts`.
+- `useChange` in `src/work/project.ts` is used for every change. It loads the affected data again, also when the backend refused the change because somebody else was faster.
+- An edit sends only the fields that were changed, so two people can edit different fields of one item.
+- What a button offers follows the backend's rules in `src/work/item.ts` and `src/work/people.ts`. When a rule changes in the backend, change it there as well.
+- Times of the API have no zone and are read as UTC, so run the backend with `-Duser.timezone=UTC`.

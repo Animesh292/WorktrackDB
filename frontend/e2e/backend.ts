@@ -35,6 +35,9 @@ export default async function startBackend() {
       WORKTRACK_JWT_SECRET: randomBytes(48).toString('base64'),
       WORKTRACK_CORS_ORIGINS: FRONTEND,
       WORKTRACK_FLYWAY_ENABLED: 'true',
+      // All tests come from one address
+      WORKTRACK_CLIENT_MAX_LOGINS: '1000',
+      WORKTRACK_CLIENT_MAX_REGISTRATIONS: '1000',
     },
   })
   const stopped = new Promise<void>((resolve) => app.once('exit', () => resolve()))
@@ -67,24 +70,26 @@ async function untilHealthy(hasExited: () => boolean) {
   throw new Error('The backend did not start. See test-results/backend.log')
 }
 
-function person(id: number, first: string, last: string, role: string, workspace: number, mustChange: boolean) {
+function person(id: number, first: string, last: string, role: string, workspace: number, mustChange: boolean, dept = 'D1') {
   const email = `${first.toLowerCase()}@worktrack.test`
   return `
 INSERT INTO registration (reg_id, first_name, last_name, work_email, workspace_id, department_id, role, sex, experience, application_status, registration_uuid)
-  VALUES (${id}, '${first}', '${last}', '${email}', 1, 'D1', '${role}', 'O', 3, 'Approved', UUID());
+  VALUES (${id}, '${first}', '${last}', '${email}', 1, '${dept}', '${role}', 'O', 3, 'Approved', UUID());
 INSERT INTO employee (employee_id, emp_id, reg_id, role, employee_status) VALUES (${id}, 'EM00000${id}', ${id}, '${role}', 'Active');
 INSERT INTO login (password_hash, employee_id, work_email, must_change_password) VALUES ('${HASH}', ${id}, '${email}', ${mustChange});
-${workspace ? `INSERT INTO emp_workspace (emp_id, work_id, dept_id) VALUES ('EM00000${id}', ${workspace}, 'D1');` : ''}`
+${workspace ? `INSERT INTO emp_workspace (emp_id, work_id, dept_id) VALUES ('EM00000${id}', ${workspace}, '${dept}');` : ''}`
 }
 
 const SEED = `
 INSERT INTO workspace (w_id, workspace_name, status) VALUES (1, 'Bengaluru', 'Active'), (2, 'Pune', 'Active');
 INSERT INTO department (dept_id, w_id, dept_name, capacity, status) VALUES
-  ('D1', 1, 'Engineering', 100, 'Active'), ('D2', 1, 'Operations', 100, 'Active'), ('D1', 2, 'Support', 100, 'Active');
+  ('D1', 1, 'Engineering', 100, 'Active'), ('D2', 1, 'Operations', 100, 'Active'), ('D3', 1, 'Design', 100, 'Active'), ('D1', 2, 'Support', 100, 'Active');
 ${person(1, 'Asha', 'Rao', 'Super-Admin', 0, false)}
 ${person(2, 'Kiran', 'Shah', 'Admin', 1, false)}
 ${person(3, 'Noor', 'Khan', 'Staff', 1, true)}
 ${person(4, 'Ravi', 'Iyer', 'Staff', 1, false)}
+${person(5, 'Mira', 'Bose', 'Admin', 1, false, 'D3')}
+${person(6, 'Leo', 'Paul', 'Staff', 1, false, 'D3')}
 INSERT INTO permanent_super_admin (employee_id) VALUES (1);
 UPDATE department SET dept_head_employee_id = 2 WHERE dept_id = 'D1' AND w_id = 1;
 `

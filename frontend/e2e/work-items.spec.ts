@@ -6,6 +6,7 @@ const KIRAN = 'kiran@worktrack.test'
 const RAVI = 'ravi@worktrack.test'
 const dialog = (page: Page) => page.getByRole('dialog')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const facts = (page: Page) => page.getByRole('region', { name: 'Facts' })
 const here = (page: Page) => page.locator('[aria-current=step]')
 const list = (page: Page) => page.getByRole('list', { name: 'Work items', exact: true }).getByRole('listitem')
 
@@ -22,7 +23,7 @@ test('an item travels from creation over review to completion', async ({ page, r
   await button(page, 'Create item').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Print the <i>invoice</i>')
   await expect(here(page)).toHaveText('Backlog')
-  await expect(page.getByText('0 points')).toBeVisible()
+  await expect(facts(page).getByText('0 points')).toBeVisible()
   const address = page.url()
 
   await open(page, RAVI, address)
@@ -47,7 +48,7 @@ test('an item travels from creation over review to completion', async ({ page, r
   await expect(here(page)).toHaveText('Completed')
   await button(page, 'Cancel item').click()
   await dialog(page).getByRole('button', { name: 'Cancel item' }).click()
-  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(page.locator('.hero .status')).toHaveText('Cancelled')
   await button(page, 'Reopen').click()
   await expect(here(page)).toHaveText('Backlog')
 })
@@ -64,9 +65,9 @@ test('editing keeps the change of somebody else and can empty a field', async ({
   await button(page, 'Save').click()
   await expect(dialog(page)).toBeHidden()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('New title')
-  await expect(page.getByText('Text of somebody else')).toBeVisible()
-  await expect(page.getByText('Not set')).toBeVisible()
-  await expect(page.getByText('None', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Description' }).getByText('Text of somebody else')).toBeVisible()
+  await expect(facts(page).getByText('Not set')).toBeVisible()
+  await expect(facts(page)).toContainText('EstimateNone')
 })
 
 test('a step that is no longer possible is explained and the page shows the new state', async ({ page, request }) => {
@@ -150,25 +151,26 @@ test('an assignee is set and removed', async ({ page, request }) => {
     await dialog(page).getByLabel('Assignee').selectOption({ label: choice })
     await button(page, 'Save').click()
     await expect(dialog(page)).toBeHidden()
-    await expect(page.getByRole('region', { name: 'Facts' })).toContainText(`Assignee${shown}`)
+    await expect(facts(page)).toContainText(`Assignee${shown}`)
   }
 })
 
 test('a viewer and a closed project offer no changes', async ({ page, request }) => {
   const { admin, path, projectId } = await project(request, 'READ', 'Read project', 'VIEWER')
   const item = await admin('POST', `${path}/work-items`, { title: 'Look at me', type: 'WORK_ITEM' })
-  const quiet = async () => {
+  const quiet = async (offered: string[]) => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Look at me')
-    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+    await expect(page.getByRole('list', { name: 'History' })).toContainText('created READ-1')
+    await expect(page.getByRole('main').getByRole('button')).toHaveText(offered)
     await page.goto(`${path}/work-items`)
     await expect(list(page)).toHaveCount(1)
     await expect(button(page, 'New item')).toBeHidden()
   }
   await open(page, RAVI, `/projects/${projectId}/work-items/${item.id}`)
-  await quiet()
+  await quiet(['Comment'])
   await admin('PATCH', `${path}/status`, { newStatus: 'COMPLETED' })
   await open(page, KIRAN, `/projects/${projectId}/work-items/${item.id}`)
-  await quiet()
+  await quiet([])
   await page.goto(`${path}/work-items/999999`)
   await expect(page.getByRole('heading', { name: 'This item cannot be shown' })).toBeVisible()
 })

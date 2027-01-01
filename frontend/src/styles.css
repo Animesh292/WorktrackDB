@@ -102,7 +102,7 @@ button:disabled { opacity: .6; cursor: default; }
 .facts div { display: flex; align-items: baseline; gap: .6rem; }
 .facts dd { margin: 0; font-size: 1.9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .facts dt { color: var(--muted); line-height: 1.25; }
-.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 2.5rem; padding-block: 1rem 4rem; }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 2.5rem; padding-block: 1rem 4rem; }
 .items { list-style: none; margin: 0; padding: 0; }
 .items li { display: flex; gap: .8rem; padding: .8rem 0; border-top: 1px solid var(--line); }
 .items strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
@@ -181,6 +181,10 @@ time { color: var(--muted); font-size: .9rem; }
 .notifications strong { font-weight: 500; }
 .unread strong { font-weight: 700; }
 .unread button::before { content: ''; position: absolute; left: .3rem; top: 1.4rem; width: .75rem; height: .75rem; border-radius: 50%; background: #ff5b3a; }
+.item-row strong { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.row-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.row-actions button { min-height: 2.75rem; padding: 0 .95rem; }
+.details .code { margin: 0; font-size: 1.1rem; }
 .overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 3rem; }
 .prose { margin: 0; max-width: 65ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem 1.5rem; margin: 0; }

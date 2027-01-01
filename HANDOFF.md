@@ -40,7 +40,19 @@ Each stage has its own branch, which starts from the one before. The first start
 | 4. Work items | In review | `review/frontend-4-work-items` |
 | 5. Sprints and backlog planning | In review | `review/frontend-5-sprints` |
 | 6. Comments, notifications and history | In review | `review/frontend-6-collaboration` |
-| 7. Approvals and employee management | Next | |
+| 7. Approvals and employee management | In review | `review/frontend-7-people`, contains everything |
+
+All 72 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), `GET /dashboards/staff/activity` and `GET /dashboards/department/.../activity` and `.../sprints` (the same facts are on the project pages), and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
+
+Limits that come from the API, not from the frontend:
+
+- People appear by employee id, because the API returns names only for the signed-in person, for department heads and for applications.
+- A date of a project can be changed but not removed.
+- Workspaces and departments cannot be created in the application. A database administrator does that.
+- A department head must be an active Admin of the same workspace, and nobody can be approved into a department without a head. A new workspace therefore needs its first Admin through the database.
+- There is no password reset for someone who forgot it.
+
+Not tested: Firefox and Safari, a real phone, and a production web server with HTTPS.
 
 ---
 
@@ -670,6 +682,7 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P8-2 | `X-Forwarded-For` is ignored unless `WORKTRACK_FORWARD_HEADERS_STRATEGY=native` is set | Anyone could send that header and avoid the limit | Set the variable once a trusted proxy overwrites the header |
 | F-1 | The sign-in lasts until the browser tab is closed, at most 2 hours | Safer on shared computers | Use `localStorage` in `frontend/src/auth/session.ts` |
 | F-3 | The theme shows work as a line with stations, one fixed colour per status, on ultramarine. There is no dark mode | The owner asked for a look that tells what the product does | Colours are the variables at the top of `frontend/src/styles.css`, the line is `frontend/src/components/Track.tsx` |
+| F-4 | After an approval the temporary password is shown once, in a dialog that closes only with a button | The API returns it a single time, and a lost one cannot be recovered | `Approve` in `frontend/src/pages/people/Applications.tsx` |
 | F-2 | The registration offers Female, Male and Other as gender | The backend stores only the first letter, so free text would be lost | Change the list in `frontend/src/pages/Register.tsx` |
 | P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
 

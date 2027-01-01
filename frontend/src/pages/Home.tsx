@@ -29,7 +29,7 @@ function NoDepartment({ me }: { me: Me }) {
 
 function StaffHome({ me }: { me: Me }) {
   const board = useQuery({ queryKey: ['dashboard', 'staff'], queryFn: () => data(api.GET('/dashboards/staff')) })
-  const list = (query: { status?: 'BLOCKED' | 'IN_PROGRESS'; overdue?: boolean }) =>
+  const list = (query: ListQuery) =>
     data(api.GET('/dashboards/staff/work-items', { params: { query: { ...query, size: 6 } } }))
   const place = [displayName(me), me.departments?.map((d) => d.deptName).join(', ')].filter(Boolean).join(', ')
   if (!board.data) return <Waiting place={place} query={board} />
@@ -40,7 +40,7 @@ function StaffHome({ me }: { me: Me }) {
         <Track label="Your work items by status" {...workLine(b.myItemsByStatus)} />
       </Hero>
       <Facts facts={[['To review', b.myPendingReviewsCount], ['In the current sprint', b.myActiveSprintItemsCount], ['Your projects', b.myAccessibleProjectsCount], ['Reported by you', b.myReportedItemsCount]]} />
-      <WorkLists scope={['staff']} list={list} />
+      <WorkLists scope={['staff']} list={list} review={() => data(api.GET('/dashboards/staff/work-items', { params: { query: { scope: 'REVIEW', size: 6 } } }))} />
     </>
   )
 }
@@ -49,7 +49,7 @@ function DepartmentHome({ department }: { department: Department }) {
   const path = { workspaceId: department.workspaceId ?? 0, deptId: department.deptId ?? '' }
   const key = ['department', path.workspaceId, path.deptId]
   const board = useQuery({ queryKey: ['dashboard', ...key], queryFn: () => data(api.GET('/dashboards/department/{workspaceId}/{deptId}', { params: { path } })) })
-  const list = (query: { status?: 'BLOCKED' | 'IN_PROGRESS'; overdue?: boolean }) =>
+  const list = (query: ListQuery) =>
     data(api.GET('/dashboards/department/{workspaceId}/{deptId}/work-items', { params: { path, query: { ...query, size: 6 } } }))
   const place = `${department.deptName}, ${department.workspaceName}`
   if (!board.data) return <Waiting place={place} query={board} />
@@ -60,7 +60,7 @@ function DepartmentHome({ department }: { department: Department }) {
         <Track label={`Work items of ${department.deptName} by status`} {...workLine(b.workItemsByStatus)} />
       </Hero>
       <Facts facts={[['Waiting for review', b.pendingReviewsCount], ['Active sprints', b.activeSprintsCount], ['Projects', b.totalProjects], ['People', b.totalEmployeesInDept]]} />
-      <WorkLists scope={key} list={list} />
+      <WorkLists scope={key} list={list} review={() => list({ status: 'IN_REVIEW' })} />
     </>
   )
 }
@@ -110,16 +110,19 @@ function Facts({ facts }: { facts: [string, number | undefined][] }) {
   return <dl className="facts wide">{facts.map(([name, value]) => <div key={name}><dd>{value ?? 0}</dd><dt>{name}</dt></div>)}</dl>
 }
 
+type ListQuery = { status?: 'BLOCKED' | 'IN_PROGRESS' | 'IN_REVIEW'; overdue?: boolean }
 type ItemPage = { content?: Item[]; totalElements?: number }
 
-function WorkLists({ scope, list }: { scope: unknown[]; list: (query: { status?: 'BLOCKED' | 'IN_PROGRESS'; overdue?: boolean }) => Promise<ItemPage> }) {
+function WorkLists({ scope, list, review }: { scope: unknown[]; list: (query: ListQuery) => Promise<ItemPage>; review: () => Promise<ItemPage> }) {
   const blocked = useQuery({ queryKey: ['work', ...scope, 'blocked'], queryFn: () => list({ status: 'BLOCKED' }) })
   const overdue = useQuery({ queryKey: ['work', ...scope, 'overdue'], queryFn: () => list({ overdue: true }) })
+  const waiting = useQuery({ queryKey: ['work', ...scope, 'review'], queryFn: review })
   const moving = useQuery({ queryKey: ['work', ...scope, 'moving'], queryFn: () => list({ status: 'IN_PROGRESS' }) })
   return (
     <div className="wide lists">
       <ItemList title="Blocked" query={blocked} none="Nothing is blocked." />
       <ItemList title="Overdue" query={overdue} none="Nothing is overdue." />
+      <ItemList title="Waiting for review" query={waiting} none="Nothing waits for a review." />
       <ItemList title="Moving now" query={moving} none="Nothing is in progress." />
     </div>
   )
