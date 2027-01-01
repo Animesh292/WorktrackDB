@@ -8,7 +8,7 @@
 1. Read this section, then `WorkTrack_Claude_Code_V1_Master_Prompt.md` for the requirements.
 2. The step trackers further down are history, their test counts too, and their endpoint lists are older than `openapi.json`. Their "Done" marks mean the code was written, not that it was verified on MySQL.
 3. On 2027-01-01 the owner approved building Phases 2 to 8 in order and pushing each tested phase to its own review branch. Merging, deploying and touching existing databases are not approved.
-4. Next step: the frontend. Use `review/phase8-handoff` with a new, empty database and follow `docs/FRONTEND_INTEGRATION.md`.
+4. Next step: the frontend. On 2027-01-01 the owner decided that it is written from scratch and that Lovable is not used. No earlier frontend code exists in this repository. `docs/FRONTEND_INTEGRATION.md` and `openapi.json` are its reference. The backend stays as it is.
 5. Choices made without the owner are listed under "Decisions to confirm", with how to reverse each one.
 
 ---

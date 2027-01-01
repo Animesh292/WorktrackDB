@@ -8,7 +8,7 @@ You are working in an existing local repository. This is not a greenfield projec
 
 Do not start by generating a new application, replacing the existing architecture, or rewriting functioning modules to match your personal preferences.
 
-The existing Lovable frontend will be integrated only after the backend and API contract are ready. For this phase, work on the backend only.
+The frontend will be built and integrated only after the backend and API contract are ready. For this phase, work on the backend only.
 
 ## 1. Source-of-truth and working rules
 
@@ -482,9 +482,9 @@ Do not introduce email, SMS, push or third-party notification providers without 
 
 All dashboard results must respect workspace, department, project membership and permission scope. Use efficient repository queries, projections and pagination. Do not load entire tables into application memory to calculate summaries.
 
-## 17. API and Lovable frontend integration readiness
+## 17. API and frontend integration readiness
 
-The future Lovable UI must consume this Spring Boot backend through documented REST APIs.
+The future frontend must consume this Spring Boot backend through documented REST APIs.
 
 Provide consistent:
 
@@ -498,7 +498,7 @@ Provide consistent:
 - CORS configuration for the actual frontend origin(s), with no wildcard credential configuration.
 - OpenAPI/Swagger documentation with schemas, endpoints, auth requirements, examples and error responses.
 
-Do not add a second backend, Supabase database or alternate source of truth for Lovable. The Spring Boot API and MySQL database remain authoritative.
+Do not add a second backend, Supabase database or alternate source of truth for the frontend. The Spring Boot API and MySQL database remain authoritative.
 
 Before adding OpenAPI or migration dependencies, inspect compatible versions with the current Spring Boot 4.1.1 baseline and propose the dependency changes.
 
@@ -605,7 +605,7 @@ Add role- and scope-aware reporting APIs.
 
 ### Phase 8 — API handoff and V1 verification
 
-Generate OpenAPI documentation, verify every API, run complete tests, review security and data integrity, document environment setup and prepare Lovable integration instructions.
+Generate OpenAPI documentation, verify every API, run complete tests, review security and data integrity, document environment setup and prepare frontend integration instructions.
 
 After each phase, report files changed, design decisions, migrations, tests executed, results, remaining risks and the next phase proposal. Do not start a subsequent phase until the current phase is reviewed/approved.
 
@@ -616,7 +616,7 @@ After each phase, report files changed, design decisions, migrations, tests exec
 - Do not modify production settings or production databases.
 - Do not execute DROP, TRUNCATE or destructive ALTER operations.
 - Do not bulk-reformat or rename unrelated packages.
-- Do not modify the Lovable frontend in this backend task.
+- Do not modify the frontend in this backend task.
 - Do not install arbitrary libraries without explaining the reason and confirming compatibility.
 - Ask before changing domain semantics, role hierarchy, PermanentSuperAdmin governance, composite keys or cross-department access rules.
 - Review diffs and build/test results after each meaningful change.
