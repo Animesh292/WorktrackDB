@@ -88,6 +88,20 @@ test('an Admin rolls back an edit, and is stopped when it was changed again', as
   await expect(page.getByText(/\bIP\b/)).toHaveCount(0)
 })
 
+test('the time that is left counts down by itself, and the action locks at the end', async ({ page, request }) => {
+  const { path } = await project(request, 'TICK', 'Countdown project')
+  await page.clock.install()
+  await open(page, 'kiran@worktrack.test', `${path}/history`)
+  const created = entry(page, 'created project')
+  await expect(created.getByText(/^23 h 59 min \d\d s left$/)).toBeVisible()
+  const before = await created.locator('.countdown').textContent()
+  await page.clock.runFor(2000)
+  await expect(created.locator('.countdown')).not.toHaveText(before!)
+  await page.clock.fastForward('24:00:00')
+  await expect(created.getByText('Locked after 24 hours')).toBeVisible()
+  await expect(created.getByRole('button')).toHaveCount(0)
+})
+
 test('only a Super-Admin finds the departments', async ({ page }) => {
   await open(page, 'kiran@worktrack.test', '/')
   await expect(page.getByRole('link', { name: 'Departments' })).toHaveCount(0)

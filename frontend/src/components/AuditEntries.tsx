@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, data } from '../api/client'
@@ -48,11 +48,25 @@ export function AuditRow({ audit, withProject, onRollBack }: { audit: AuditEntry
   )
 }
 
+/** The current time, every second while it is needed. */
+function useNow(running: boolean) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [running])
+  return now
+}
+
 function RollbackState({ audit, by, onRollBack }: { audit: AuditEntry; by: (empId: string | undefined) => string; onRollBack: () => void }) {
-  const { state, until, doneByEmpId, doneAt } = audit.rollback ?? {}
+  const { state: loaded, until, doneByEmpId, doneAt } = audit.rollback ?? {}
+  const now = useNow(loaded === 'POSSIBLE')
+  // The button goes away the moment the time is up, without loading the page again
+  const state = loaded === 'POSSIBLE' && parseTime(until!) <= now ? 'LOCKED' : loaded
   return (
     <div className="audit-undo">
-      {state === 'POSSIBLE' && <><button type="button" className="button-quiet" onClick={onRollBack}>Roll back<span className="sr-only">: {audit.entry?.description}</span></button><small>{timeLeft(until!)} left</small></>}
+      {state === 'POSSIBLE' && <><button type="button" className="button-quiet" onClick={onRollBack}>Roll back<span className="sr-only">: {audit.entry?.description}</span></button><small className="countdown">{timeLeft(until!, now)} left<Hourglass /></small></>}
       {state === 'LOCKED' && <small title={`Locked since ${istTime(until!)}`}><Lock />Locked after 24 hours</small>}
       {state === 'DONE' && <small>Rolled back by {by(doneByEmpId)}, {istTime(doneAt!)}</small>}
       {state === 'NOT_SUPPORTED' && <small>Cannot be rolled back</small>}
@@ -63,6 +77,10 @@ function RollbackState({ audit, by, onRollBack }: { audit: AuditEntry; by: (empI
 
 function Lock() {
   return <svg className="lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+}
+
+function Hourglass() {
+  return <svg className="hourglass" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.8h9M3.5 14.2h9M4.8 1.8v2.4c0 1.6 3.2 2.5 3.2 3.8S4.8 10.2 4.8 11.8v2.4M11.2 1.8v2.4c0 1.6-3.2 2.5-3.2 3.800s3.2 2.2 3.2 3.8v2.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /><path d="M5.8 13.700c0-1.3 1-2 2.2-2.6 1.2.6 2.2 1.3 2.2 2.600z" fill="currentColor" /></svg>
 }
 
 function RollBackDialog({ audit, onClose }: { audit: AuditEntry; onClose: () => void }) {

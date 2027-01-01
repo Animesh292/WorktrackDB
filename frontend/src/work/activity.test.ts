@@ -38,9 +38,10 @@ it('uses Indian time, across midnight and noon', () => {
 
 it('never promises more time than is left', () => {
   const now = new Date('2027-01-01T12:00:00Z')
-  expect(timeLeft('2027-01-02T11:59:59', now)).toBe('23 h 59 min')
-  expect(timeLeft('2027-01-01T12:05:30', now)).toBe('5 min')
-  expect(timeLeft('2027-01-01T11:00:00', now)).toBe('less than a minute')
+  expect(timeLeft('2027-01-02T11:59:59', now)).toBe('23 h 59 min 59 s')
+  expect(timeLeft('2027-01-01T12:05:30', now)).toBe('5 min 30 s')
+  expect(timeLeft('2027-01-01T13:02:03', now)).toBe('1 h 02 min 03 s')
+  expect(timeLeft('2027-01-01T11:00:00', now)).toBe('0 s')
 })
 
 it('explains the address of the own computer', () => {

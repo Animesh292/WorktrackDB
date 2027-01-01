@@ -24,9 +24,10 @@ export function startOfIstDay(date: string, daysLater = 0): string {
   return new Date(Date.parse(`${date}T00:00:00+05:30`) + daysLater * 86_400_000).toISOString().slice(0, 19)
 }
 
-/** The time that is left, rounded down, so that nobody relies on a minute that does not exist. */
+/** The time that is left, to the second, rounded down. */
 export function timeLeft(until: string, now = new Date()): string {
-  const minutes = Math.max(0, Math.floor((parseTime(until).getTime() - now.getTime()) / 60_000))
-  if (minutes < 1) return 'less than a minute'
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+  const seconds = Math.max(0, Math.floor((parseTime(until).getTime() - now.getTime()) / 1000))
+  const two = (n: number) => String(n).padStart(2, '0')
+  const [h, min, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+  return h ? `${h} h ${two(min)} min ${two(s)} s` : min ? `${min} min ${two(s)} s` : `${s} s`
 }
