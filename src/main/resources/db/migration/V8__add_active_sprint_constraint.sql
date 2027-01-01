@@ -9,10 +9,10 @@
 -- but rejects any attempt to insert or update a second ACTIVE sprint.
 -- ============================================================
 
-ALTER TABLE sprint
+ALTER TABLE sprints
     ADD COLUMN active_sprint_guard VARCHAR(10)
     GENERATED ALWAYS AS (CASE WHEN state = 'ACTIVE' THEN 'ACTIVE' ELSE NULL END);
 
-ALTER TABLE sprint
+ALTER TABLE sprints
     ADD CONSTRAINT uq_project_one_active_sprint
     UNIQUE (project_id, active_sprint_guard);

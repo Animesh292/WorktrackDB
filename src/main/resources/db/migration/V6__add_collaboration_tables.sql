@@ -20,10 +20,10 @@ CREATE TABLE IF NOT EXISTS work_item_comments (
         FOREIGN KEY (author_id) REFERENCES employee (employee_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_comment_work_item
+CREATE INDEX idx_comment_work_item
     ON work_item_comments (work_item_id);
 
-CREATE INDEX IF NOT EXISTS idx_comment_author
+CREATE INDEX idx_comment_author
     ON work_item_comments (author_id);
 
 CREATE TABLE IF NOT EXISTS activity_logs (
@@ -40,13 +40,13 @@ CREATE TABLE IF NOT EXISTS activity_logs (
     PRIMARY KEY (id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_activity_project
+CREATE INDEX idx_activity_project
     ON activity_logs (project_id);
 
-CREATE INDEX IF NOT EXISTS idx_activity_entity
+CREATE INDEX idx_activity_entity
     ON activity_logs (entity_type, entity_id);
 
-CREATE INDEX IF NOT EXISTS idx_activity_timestamp
+CREATE INDEX idx_activity_timestamp
     ON activity_logs (timestamp);
 
 CREATE TABLE IF NOT EXISTS in_app_notifications (
@@ -63,8 +63,8 @@ CREATE TABLE IF NOT EXISTS in_app_notifications (
         ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_notification_recipient
+CREATE INDEX idx_notification_recipient
     ON in_app_notifications (recipient_id);
 
-CREATE INDEX IF NOT EXISTS idx_notification_read
+CREATE INDEX idx_notification_read
     ON in_app_notifications (is_read);

@@ -95,14 +95,14 @@ CREATE TABLE IF NOT EXISTS permanent_super_admin (
 );
 
 -- ── Indexes for common query patterns ────────────────────────
-CREATE INDEX IF NOT EXISTS idx_registration_uuid
+CREATE INDEX idx_registration_uuid
     ON registration (registration_uuid);
 
-CREATE INDEX IF NOT EXISTS idx_registration_email
+CREATE INDEX idx_registration_email
     ON registration (work_email);
 
-CREATE INDEX IF NOT EXISTS idx_emp_workspace_work_id
+CREATE INDEX idx_emp_workspace_work_id
     ON emp_workspace (work_id);
 
-CREATE INDEX IF NOT EXISTS idx_emp_workspace_dept
+CREATE INDEX idx_emp_workspace_dept
     ON emp_workspace (dept_id, work_id);

@@ -20,10 +20,10 @@ CREATE TABLE IF NOT EXISTS sprints (
         ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_sprints_project
+CREATE INDEX idx_sprints_project
     ON sprints (project_id);
 
-CREATE INDEX IF NOT EXISTS idx_sprints_state
+CREATE INDEX idx_sprints_state
     ON sprints (state);
 
 ALTER TABLE work_items

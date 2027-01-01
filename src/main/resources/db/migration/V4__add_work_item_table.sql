@@ -39,23 +39,23 @@ CREATE TABLE IF NOT EXISTS work_items (
         ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_work_items_project
+CREATE INDEX idx_work_items_project
     ON work_items (project_id);
 
-CREATE INDEX IF NOT EXISTS idx_work_items_status
+CREATE INDEX idx_work_items_status
     ON work_items (status);
 
-CREATE INDEX IF NOT EXISTS idx_work_items_type
+CREATE INDEX idx_work_items_type
     ON work_items (type);
 
-CREATE INDEX IF NOT EXISTS idx_work_items_priority
+CREATE INDEX idx_work_items_priority
     ON work_items (priority);
 
-CREATE INDEX IF NOT EXISTS idx_work_items_assignee
+CREATE INDEX idx_work_items_assignee
     ON work_items (assignee_id);
 
-CREATE INDEX IF NOT EXISTS idx_work_items_parent
+CREATE INDEX idx_work_items_parent
     ON work_items (parent_id);
 
-CREATE INDEX IF NOT EXISTS idx_work_items_sprint
+CREATE INDEX idx_work_items_sprint
     ON work_items (sprint_id);

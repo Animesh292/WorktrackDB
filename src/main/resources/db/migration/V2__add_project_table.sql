@@ -24,11 +24,11 @@ CREATE TABLE IF NOT EXISTS project (
         FOREIGN KEY (workspace_id) REFERENCES workspace (w_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_project_workspace_dept
+CREATE INDEX idx_project_workspace_dept
     ON project (workspace_id, dept_id);
 
-CREATE INDEX IF NOT EXISTS idx_project_status
+CREATE INDEX idx_project_status
     ON project (status);
 
-CREATE INDEX IF NOT EXISTS idx_project_created_by
+CREATE INDEX idx_project_created_by
     ON project (created_by_emp_id);

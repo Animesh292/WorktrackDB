@@ -22,11 +22,11 @@ CREATE TABLE IF NOT EXISTS project_members (
         FOREIGN KEY (employee_id) REFERENCES employee (employee_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_project_member_project
+CREATE INDEX idx_project_member_project
     ON project_members (project_id);
 
-CREATE INDEX IF NOT EXISTS idx_project_member_employee
+CREATE INDEX idx_project_member_employee
     ON project_members (employee_id);
 
-CREATE INDEX IF NOT EXISTS idx_project_member_status
+CREATE INDEX idx_project_member_status
     ON project_members (status);
