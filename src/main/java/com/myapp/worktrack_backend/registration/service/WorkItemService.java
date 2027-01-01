@@ -7,10 +7,12 @@ import com.myapp.worktrack_backend.registration.exceptionhandler.EmployeeNotFoun
 import com.myapp.worktrack_backend.registration.exceptionhandler.InvalidHierarchyException;
 import com.myapp.worktrack_backend.registration.exceptionhandler.InvalidWorkItemStatusTransitionException;
 import com.myapp.worktrack_backend.registration.exceptionhandler.ProjectNotFoundException;
+import com.myapp.worktrack_backend.registration.exceptionhandler.SprintNotFoundException;
 import com.myapp.worktrack_backend.registration.exceptionhandler.WorkItemNotFoundException;
 import com.myapp.worktrack_backend.registration.repository.EmployeeRepo;
 import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo;
 import com.myapp.worktrack_backend.registration.repository.ProjectRepo;
+import com.myapp.worktrack_backend.registration.repository.SprintRepo;
 import com.myapp.worktrack_backend.registration.repository.WorkItemRepo;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
@@ -31,19 +33,22 @@ public class WorkItemService {
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final ProjectPermissionService projectPermissionService;
     private final AuthenticatedEmployeeDetails authEmpDetails;
+    private final SprintRepo sprintRepo;
 
     public WorkItemService(WorkItemRepo workItemRepo,
                            ProjectRepo projectRepo,
                            EmployeeRepo employeeRepo,
                            EmployeeWorkspaceRepo employeeWorkspaceRepo,
                            ProjectPermissionService projectPermissionService,
-                           AuthenticatedEmployeeDetails authEmpDetails) {
+                           AuthenticatedEmployeeDetails authEmpDetails,
+                           SprintRepo sprintRepo) {
         this.workItemRepo = workItemRepo;
         this.projectRepo = projectRepo;
         this.employeeRepo = employeeRepo;
         this.employeeWorkspaceRepo = employeeWorkspaceRepo;
         this.projectPermissionService = projectPermissionService;
         this.authEmpDetails = authEmpDetails;
+        this.sprintRepo = sprintRepo;
     }
 
     // ── CREATE ────────────────────────────────────────────────────────────────
@@ -67,6 +72,10 @@ public class WorkItemService {
         if (request.assigneeEmpId() != null && !request.assigneeEmpId().isBlank()) {
             projectPermissionService.assertPermission(actor, project, ProjectPermission.ASSIGN_WORK_ITEMS);
             assignee = resolveAndValidateAssignee(request.assigneeEmpId(), project);
+        }
+
+        if (request.sprintId() != null) {
+            validateSprintPlacement(actor, project, request.sprintId());
         }
 
         WorkItemPriority priority = request.priority() != null ?
@@ -125,18 +134,23 @@ public class WorkItemService {
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
 
+        // Parsed here, not inside the specification, so that an unknown value is reported as invalid input
+        WorkItemType typeFilter = type == null || type.isBlank() ? null : WorkItemType.valueOf(type);
+        WorkItemStatus statusFilter = status == null || status.isBlank() ? null : WorkItemStatus.valueOf(status);
+        WorkItemPriority priorityFilter = priority == null || priority.isBlank() ? null : WorkItemPriority.valueOf(priority);
+
         Specification<WorkItem> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("project").get("projectId"), projectId));
 
-            if (type != null && !type.isBlank()) {
-                predicates.add(cb.equal(root.get("type"), WorkItemType.valueOf(type)));
+            if (typeFilter != null) {
+                predicates.add(cb.equal(root.get("type"), typeFilter));
             }
-            if (status != null && !status.isBlank()) {
-                predicates.add(cb.equal(root.get("status"), WorkItemStatus.valueOf(status)));
+            if (statusFilter != null) {
+                predicates.add(cb.equal(root.get("status"), statusFilter));
             }
-            if (priority != null && !priority.isBlank()) {
-                predicates.add(cb.equal(root.get("priority"), WorkItemPriority.valueOf(priority)));
+            if (priorityFilter != null) {
+                predicates.add(cb.equal(root.get("priority"), priorityFilter));
             }
             if (assigneeEmpId != null && !assigneeEmpId.isBlank()) {
                 predicates.add(cb.equal(root.get("assignee").get("empId"), assigneeEmpId));
@@ -275,6 +289,16 @@ public class WorkItemService {
     private Project getProjectOrThrow(Long projectId) {
         return projectRepo.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
+    }
+
+    /** Creating an item directly in a sprint follows the same rules as adding an existing item to it. */
+    private void validateSprintPlacement(Employee actor, Project project, Long sprintId) {
+        projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, project.getProjectId())
+                .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
+        if (sprint.getState() == SprintState.COMPLETED || sprint.getState() == SprintState.CANCELLED) {
+            throw new IllegalArgumentException("Cannot add work items to a completed or cancelled sprint");
+        }
     }
 
     private Employee resolveAndValidateAssignee(String empId, Project project) {

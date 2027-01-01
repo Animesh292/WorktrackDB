@@ -11,6 +11,7 @@ import com.myapp.worktrack_backend.registration.repository.*;
 import com.myapp.worktrack_backend.registration.security.TemporaryPasswordGenerator;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -38,19 +39,23 @@ public class ApplicationStateService {
         this.employeeWorkspaceRepo=empWorkspaceRepo;
     }
 
-    @Transactional
+    // READ_COMMITTED: the capacity count must see employees committed while this transaction waited for the
+    // department lock. MySQL's default REPEATABLE_READ would count from an older snapshot and overfill it.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EmployeeCreationDTO employeeApproval(ApprovalRequestDTO approvalRequestDTO, String registUUID) {
         //get the registration by registration UUID
         Registration regisRec = registrepo.findByRegistrationUUIDForUpdate(registUUID)
                 .orElseThrow(() -> new RegistrationNumberNotFoundException("Registration Not found!"));
 
+        if(!"Pending".equals(regisRec.getApplicationStatus())) {
+            throw new InvalidRegistrationStateException("Invalid Registration state");
+        }
         //change the DTO to record to pass for authorization.
         RegistrationApprovalContext regAppCont = new RegistrationApprovalContext(approvalRequestDTO.getRole(), approvalRequestDTO.getDepartmentId(), approvalRequestDTO.getWorkspaceId());
 
         //perform the authorization and state check
         authorizationService.authorize(Action.approve_registration, regisRec, null, regAppCont);
 
-        System.out.println("Registration authorization passed!");
         //Before employee creation and authorization successfully check for other validation.
         //1- check and department and workspace are valid and are in Active state
         //check workspace amd status
@@ -83,7 +88,7 @@ public class ApplicationStateService {
         }
         Employee deptHead = department.getDepartmentHead();
         if(!"Active".equalsIgnoreCase(deptHead.getEmployeeStatus())) {
-            throw new EmployeeExpiredException("Department Head is not Active");
+            throw new DepartmentHeadInEligible("Department Head is not Active. A Super-Admin must appoint an eligible replacement");
         }
 //        //check if the workspace is same and they are admin
 //        List<Integer> deptHeadWorkspaces = emprepo.getEmpWorkspaceByEmpId(deptHead.getEmpId())
@@ -103,6 +108,11 @@ public class ApplicationStateService {
         }
 
 
+        //an email can own only one employee account
+        if(loginRepo.existsByWorkEmail(regisRec.getWorkEmail())) {
+            throw new DuplicateRegistrationException("An employee account already exists for this email");
+        }
+
         //create employee and set role to active employee
         Employee e = new Employee();
         e.setRegId(regisRec.getRegID());
@@ -114,11 +124,11 @@ public class ApplicationStateService {
         regisRec.setRole(approvalRequestDTO.getRole());
         //create temp empID before save
         String tmpID = UUID.randomUUID().toString();
-        e.setEmpId("TMP"+ tmpID.substring(0, 5)); //temporarily
+        e.setEmpId("TMP"+ tmpID); //temporarily
         Employee savedEmp = emprepo.save(e);
         String empId = String.format("EM%06d", savedEmp.getEmployeeId());
         savedEmp.setEmpId(empId);
-        Employee finalEmp = emprepo.save(savedEmp);
+        Employee finalEmp = emprepo.saveAndFlush(savedEmp); //flush: emp_workspace has a foreign key to the final emp_id
 
         //once employee is created also add them to their respective workspace
         EmpWorkspaceId empWorkspaceId = new EmpWorkspaceId();

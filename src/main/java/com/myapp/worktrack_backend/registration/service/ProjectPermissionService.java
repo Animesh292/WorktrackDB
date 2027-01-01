@@ -107,10 +107,7 @@ public class ProjectPermissionService {
 
     public void assertPermission(Employee actor, Project project, ProjectPermission permission) {
         if (!hasPermission(actor, project, permission)) {
-            throw new AccessDeniedException(String.format(
-                    "Actor '%s' does not have permission '%s' on project '%s' (ID: %d)",
-                    actor.getEmpId(), permission.name(), project.getName(), project.getProjectId()
-            ));
+            throw new AccessDeniedException("You do not have permission '" + permission.name() + "' on this project");
         }
     }
 

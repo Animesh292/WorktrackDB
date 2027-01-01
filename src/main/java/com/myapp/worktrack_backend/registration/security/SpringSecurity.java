@@ -12,11 +12,13 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import com.myapp.worktrack_backend.registration.auth.SecurityErrorWriter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import jakarta.servlet.DispatcherType;
 
 import java.util.List;
 
@@ -48,16 +50,19 @@ public class SpringSecurity {
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(exceptions ->
                 exceptions.authenticationEntryPoint(
-                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                    (request, response, e) -> SecurityErrorWriter.write(request, response,
+                        HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication is required")))
             .authorizeHttpRequests(auth -> auth
+                // Internal error dispatch: without this every unhandled error is reported as an empty 401
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public — registration flow (unauthenticated users apply)
                 .requestMatchers(HttpMethod.POST, "/register").permitAll()
-                .requestMatchers(HttpMethod.GET,  "/register/**").permitAll()
+                .requestMatchers(HttpMethod.GET,  "/register/*").permitAll()
                 // Public — login
                 .requestMatchers(HttpMethod.POST, "/login").permitAll()
                 // Public — workspace and department dropdowns for registration form
-                .requestMatchers(HttpMethod.GET, "/workspaces/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/workspace/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/workspaces/active").permitAll()
+                .requestMatchers(HttpMethod.GET, "/workspace/*/departments").permitAll()
                 // Public — OpenAPI & Swagger UI
                 .requestMatchers("/api-docs", "/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 // Everything else requires a valid JWT
@@ -81,7 +86,7 @@ public class SpringSecurity {
 
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "Retry-After"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

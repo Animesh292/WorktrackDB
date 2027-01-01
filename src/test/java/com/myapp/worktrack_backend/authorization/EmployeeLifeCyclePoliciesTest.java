@@ -19,6 +19,7 @@ import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -391,5 +392,99 @@ public class EmployeeLifeCyclePoliciesTest {
         when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(5L)).thenReturn(true);
 
         assertDoesNotThrow(() -> employeeLifecyclePolicies.rejectRegistration(applicant, null));
+    }
+
+    private static Employee employee(long id, String role) {
+        Employee e = new Employee();
+        e.setEmployeeId(id);
+        e.setEmpId("EM" + id);
+        e.setRole(role);
+        e.setEmployeeStatus("Active");
+        return e;
+    }
+
+    @Test
+    void permanentSuperAdminCannotTerminateAnotherPermanentSuperAdmin() {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(1L)).thenReturn(true);
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(2L)).thenReturn(true);
+
+        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.terminateEmployee(employee(2L, "Super-Admin")));
+    }
+
+    @Test
+    void promotionToSuperAdminIsBlockedWhileAStalePermanentRecordExists() {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(1L)).thenReturn(true);
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(2L)).thenReturn(true);
+
+        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.changeRole(employee(2L, "Admin"), "Super-Admin"));
+    }
+
+    @Test
+    void stalePermanentRecordGivesNoAuthorityWithoutTheSuperAdminRole() {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Admin"));
+
+        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.terminateEmployee(employee(2L, "Super-Admin")));
+    }
+
+    // ── Permanent Super-Admin against Permanent Super-Admin, one test per operation ──
+
+    private Employee permanentTarget(String status) {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(1L)).thenReturn(true);
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(2L)).thenReturn(true);
+        Employee target = employee(2L, "Super-Admin");
+        target.setEmployeeStatus(status);
+        return target;
+    }
+
+    private static void assertProtected(org.junit.jupiter.api.function.Executable action) {
+        AccessDeniedException e = assertThrows(AccessDeniedException.class, action);
+        assertTrue(e.getMessage().contains("Permanent Super-Admin"), "denied for another reason: " + e.getMessage());
+    }
+
+    @Test
+    void permanentSuperAdminCannotSuspendAnotherPermanentSuperAdmin() {
+        Employee target = permanentTarget("Active");
+        assertProtected(() -> employeeLifecyclePolicies.suspendEmployee(target));
+    }
+
+    @Test
+    void permanentSuperAdminCannotActivateAnotherPermanentSuperAdmin() {
+        Employee target = permanentTarget("Suspended");
+        assertProtected(() -> employeeLifecyclePolicies.activateEmployee(target));
+    }
+
+    @Test
+    void permanentSuperAdminCannotTerminateASuspendedPermanentSuperAdmin() {
+        Employee target = permanentTarget("Suspended");
+        assertProtected(() -> employeeLifecyclePolicies.terminateEmployee(target));
+    }
+
+    @Test
+    void permanentSuperAdminCannotDemoteAnotherPermanentSuperAdminToAdmin() {
+        Employee target = permanentTarget("Active");
+        assertProtected(() -> employeeLifecyclePolicies.changeRole(target, "Admin"));
+    }
+
+    @Test
+    void permanentSuperAdminCannotDemoteAnotherPermanentSuperAdminToStaff() {
+        Employee target = permanentTarget("Active");
+        assertProtected(() -> employeeLifecyclePolicies.changeRole(target, "Staff"));
+    }
+
+    @Test
+    void permanentSuperAdminKeepsFullAuthorityOverTemporarySuperAdmins() {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(1L)).thenReturn(true);
+        when(permanentSuperAdminRepo.existsByEmployeeEmployeeId(2L)).thenReturn(false);
+        Employee suspended = employee(2L, "Super-Admin");
+        suspended.setEmployeeStatus("Suspended");
+
+        assertDoesNotThrow(() -> employeeLifecyclePolicies.suspendEmployee(employee(2L, "Super-Admin")));
+        assertDoesNotThrow(() -> employeeLifecyclePolicies.activateEmployee(suspended));
+        assertDoesNotThrow(() -> employeeLifecyclePolicies.terminateEmployee(employee(2L, "Super-Admin")));
+        assertDoesNotThrow(() -> employeeLifecyclePolicies.changeRole(employee(2L, "Super-Admin"), "Admin"));
     }
 }

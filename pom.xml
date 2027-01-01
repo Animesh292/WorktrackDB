@@ -111,10 +111,11 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Flyway — database schema migration -->
+        <!-- Flyway — database schema migration. Spring Boot 4 only auto-configures Flyway through this starter;
+             flyway-core on its own never runs. -->
         <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

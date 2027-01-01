@@ -9,10 +9,13 @@ import com.myapp.worktrack_backend.registration.entity.Registration;
 import com.myapp.worktrack_backend.registration.entity.Workspace;
 import com.myapp.worktrack_backend.registration.exceptionhandler.*;
 import com.myapp.worktrack_backend.registration.repository.DepartmentRepo;
+import com.myapp.worktrack_backend.registration.repository.LoginRepo;
 import com.myapp.worktrack_backend.registration.repository.RegistrationRepo;
 import com.myapp.worktrack_backend.registration.repository.WorkspaceRepo;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -20,16 +23,20 @@ public class RegistrationService {
     private final RegistrationRepo registrationRepo;
     private final WorkspaceRepo workspaceRepo;
     private final DepartmentRepo departmentRepo;
+    private final LoginRepo loginRepo;
 
-    public RegistrationService(RegistrationRepo registrationRepo, WorkspaceRepo workspaceRepo, DepartmentRepo departmentRepo) {
+    public RegistrationService(RegistrationRepo registrationRepo, WorkspaceRepo workspaceRepo, DepartmentRepo departmentRepo, LoginRepo loginRepo) {
         this.registrationRepo = registrationRepo;
         this.workspaceRepo = workspaceRepo;
         this.departmentRepo = departmentRepo;
+        this.loginRepo = loginRepo;
     }
     @Transactional
    public RegistrationResponseDTO register(RegistrationDTO regDTO) {
        //duplicate check
-        if(registrationRepo.existsByWorkEmail(regDTO.getWorkEmail())) {
+        //a Rejected registration stays as history and does not block applying again
+        if(registrationRepo.existsByWorkEmailAndApplicationStatusIn(regDTO.getWorkEmail(), List.of("Pending", "Approved"))
+                || loginRepo.existsByWorkEmail(regDTO.getWorkEmail())) {
             throw new DuplicateRegistrationException("Duplicate Registration the email "+ regDTO.getWorkEmail()+ " already exists!");
         }
        // other validation checks
@@ -74,7 +81,15 @@ public class RegistrationService {
        reg.setApplicationStatus("Pending");
        reg.setRegistrationUUID(random.toString());
        //save in db
-       registrationRepo.save(reg);
+       try {
+           registrationRepo.saveAndFlush(reg);
+       } catch (DataIntegrityViolationException e) {
+           //a concurrent request stored a Pending registration for this email after the check above
+           if(String.valueOf(e.getMostSpecificCause().getMessage()).contains("uq_registration_pending_email")) {
+               throw new DuplicateRegistrationException("Duplicate Registration the email "+ regDTO.getWorkEmail()+ " already exists!");
+           }
+           throw e;
+       }
 
        RegistrationResponseDTO rrd = new RegistrationResponseDTO();
        rrd.setMessage("Registration successful");

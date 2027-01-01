@@ -9,6 +9,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.jsonwebtoken.JwtException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class JWTAuthFilter extends OncePerRequestFilter {
@@ -44,13 +47,17 @@ public class JWTAuthFilter extends OncePerRequestFilter {
                 String employeeId = jwtService.validateAndExtract(token);
                 Employee employee = empRepo.findById(Long.parseLong(employeeId)).orElseThrow(() -> new EmployeeNotFoundException("Employee not found!"));
                 if (!"Active".equals(employee.getEmployeeStatus())) {
-                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token belongs to an inactive account");
+                    SecurityErrorWriter.write(request, response, HttpStatus.UNAUTHORIZED, "ACCOUNT_INACTIVE", "Token belongs to an inactive account");
+                    return;
+                }
+                Optional<Login> login = loginRepo.findByEmployeeEmployeeId(employee.getEmployeeId());
+                if (login.isPresent() && jwtService.isPasswordOutdated(token, login.get().getPasswordHash())) {
+                    SecurityErrorWriter.write(request, response, HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid or expired token");
                     return;
                 }
                 boolean passwordChangeRequest = "/login/change-password".equals(request.getServletPath());
-                if (!passwordChangeRequest && loginRepo.findByEmployeeEmployeeId(employee.getEmployeeId())
-                        .map(Login::getMustChangePassword).orElse(false)) {
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Password change required");
+                if (!passwordChangeRequest && login.map(Login::getMustChangePassword).orElse(false)) {
+                    SecurityErrorWriter.write(request, response, HttpStatus.FORBIDDEN, "PASSWORD_CHANGE_REQUIRED", "Password change required");
                     return;
                 }
 
@@ -59,8 +66,8 @@ public class JWTAuthFilter extends OncePerRequestFilter {
                 var auth = new UsernamePasswordAuthenticationToken(employeeId, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(auth);
             }
-            catch (Exception exception) {
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired token");
+            catch (JwtException | IllegalArgumentException | EmployeeNotFoundException exception) { //other failures, such as the database being down, are not the caller's fault
+                SecurityErrorWriter.write(request, response, HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid or expired token");
                 return;
             }
         }

@@ -20,7 +20,7 @@ public class EmployeeLifecycleService {
 
     @Transactional
     public void employeeSuspensionService(String empId) {
-        Employee targetEmployee = employeeRepo.findByEmpId(empId)
+        Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(empId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Employee not found"));
         authorizationService.authorize(Action.suspend_employee, targetEmployee, null, null);
         targetEmployee.setEmployeeStatus("Suspended");
@@ -29,7 +29,7 @@ public class EmployeeLifecycleService {
 
     @Transactional
     public void employeeActivation(String empId) {
-        Employee targetEmployee = employeeRepo.findByEmpId(empId)
+        Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(empId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Employee doesn't exist"));
         authorizationService.authorize(Action.activate_employee, targetEmployee, null, null);
         targetEmployee.setEmployeeStatus("Active");
@@ -38,7 +38,7 @@ public class EmployeeLifecycleService {
 
     @Transactional
     public void employeeTermination(String empId) {
-        Employee targetEmployee = employeeRepo.findByEmpId(empId)
+        Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(empId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Employee doesn't exist"));
         authorizationService.authorize(Action.terminate_employee, targetEmployee, null, null);
         targetEmployee.setEmployeeStatus("Terminated");
@@ -56,7 +56,7 @@ public class EmployeeLifecycleService {
      */
     @Transactional
     public void changeRole(String targetEmpId, String requestedRole) {
-        Employee targetEmployee = employeeRepo.findByEmpId(targetEmpId)
+        Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(targetEmpId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Target employee not found"));
         authorizationService.authorize(Action.change_role, targetEmployee, requestedRole, null);
         targetEmployee.setRole(requestedRole);

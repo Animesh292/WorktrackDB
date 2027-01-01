@@ -59,9 +59,11 @@ public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecific
 
     long countByStatus(com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
 
-    long countByProjectWorkspaceWIdAndProjectDeptIdAndStatus(int wId, String deptId, com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.status = :status")
+    long countByProjectWorkspaceWIdAndProjectDeptIdAndStatus(@Param("wId") int wId, @Param("deptId") String deptId, @Param("status") com.myapp.worktrack_backend.registration.entity.WorkItemStatus status);
 
-    long countByProjectWorkspaceWIdAndProjectDeptIdAndDueDateBeforeAndStatusNotIn(int wId, String deptId, java.time.LocalDate date, List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
+    @Query("SELECT COUNT(w) FROM WorkItem w WHERE w.project.workspace.wId = :wId AND w.project.deptId = :deptId AND w.dueDate < :date AND w.status NOT IN :finishedStatuses")
+    long countByProjectWorkspaceWIdAndProjectDeptIdAndDueDateBeforeAndStatusNotIn(@Param("wId") int wId, @Param("deptId") String deptId, @Param("date") java.time.LocalDate date, @Param("finishedStatuses") List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
 
     long countByAssigneeEmpIdAndDueDateBeforeAndStatusNotIn(String empId, java.time.LocalDate date, List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
 

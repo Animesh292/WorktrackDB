@@ -153,6 +153,11 @@ public class EmployeeLifecyclePolicies {
                         && !permanentSuperAdminRepo.existsByEmployeeEmployeeId(actorDetails.getEmployeeId())) {
                     throw new AccessDeniedException("Permanent authority is required to assign Super-Admin role");
                 }
+                //a leftover permanent record would silently give this employee permanent authority
+                if ("Super-Admin".equals(requestedRole)
+                        && permanentSuperAdminRepo.existsByEmployeeEmployeeId(targetEmployee.getEmployeeId())) {
+                    throw new AccessDeniedException("Employee has a stale Permanent Super-Admin record that must be cleared through database administration first");
+                }
                 return;//both promotion/demotion allowed by super-admin
             }
         }
@@ -219,6 +224,10 @@ public class EmployeeLifecyclePolicies {
             }
             if(!permanentSuperAdminRepo.existsByEmployeeEmployeeId(actorEmployee.getEmployeeId())) { // not a permanent super-admin
                 throw new AccessDeniedException("Insufficient rights to perform this action");
+            }
+            //suspend, activate and terminate: a permanent super-admin is managed only through database administration
+            if(permanentSuperAdminRepo.existsByEmployeeEmployeeId(targetEmployee.getEmployeeId())) {
+                throw new AccessDeniedException("A Permanent Super-Admin cannot be managed by another Permanent Super-Admin");
             }
             return;
         }

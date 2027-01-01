@@ -75,7 +75,7 @@ public class ActivityLogService {
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
 
-        return activityLogRepo.findByEntityTypeAndEntityIdOrderByTimestampDesc(entityType, entityId, pageable)
+        return activityLogRepo.findByProjectIdAndEntityTypeAndEntityIdOrderByTimestampDesc(projectId, entityType, entityId, pageable)
                 .map(ActivityLogResponseDTO::fromEntity);
     }
 }

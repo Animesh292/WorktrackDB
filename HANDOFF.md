@@ -1,37 +1,311 @@
 # WORKTRACK BACKEND — LIVING HANDOFF DOCUMENT
-> **Last updated:** 2026-12-11T23:08:00+05:30
-> **Current Phase:** All Phases (0-8) & Review Defect Fixes (P1-P6) Complete & Pushed to Remote
-> **Rule:** This file is updated BEFORE every code change. Steps marked 🟡 are in progress. Steps marked ✅ are physically written to disk. Steps marked ⬜ are not yet written.
+> **Last updated:** 2027-01-01
+> **Current state:** Phase 1 corrections implemented, published for independent review in two separate branches, not merged. Phases 2-8 contain working code with known gaps and are not complete.
 
 ---
 
 ## ⚡ HOW TO RESUME IN A NEW SESSION
-1. Read this entire file first — top to bottom.
-2. All code is on disk at: `c:\Users\Admin\IdeaProjects\Worktrack_backend_backup\`
-3. Requirements doc: `WorkTrack_Claude_Code_V1_Master_Prompt.md`
-4. Latest confirmed build: **120 tests, 0 failures, 0 errors, 0 skipped — BUILD SUCCESS**
-5. Remote GitHub repository: `https://github.com/Animesh292/WorktrackDB.git` (branch: `main`)
+1. Read this section, then `WorkTrack_Claude_Code_V1_Master_Prompt.md` for the requirements.
+2. The step trackers further down are history. Their "Done" marks mean the code was written, not that it was verified on MySQL.
+3. Do not start a phase before the previous one is approved.
 
 ---
 
 ## OVERALL PROGRESS
 
-| Phase | Status | Build | Notes |
-|-------|--------|-------|-------|
-| Phase 0 — Audit | ✅ DONE | N/A | Full codebase audit complete |
-| Phase 1 — Fix Foundation | ✅ DONE | 21/21 ✅ | All defects fixed, Flyway added, CORS added, changeRole + HOD endpoints added |
-| Phase 2 — Projects | ✅ DONE | 36/36 ✅ | Entity, Repo, DTOs, Service, Controller, Migration V2, 15 Unit Tests |
-| Phase 3 — Membership/Permissions | ✅ DONE | 55/55 ✅ | ProjectMember, Role & Permission enums, ProjectPermissionService, Controller, Migration V3, 19 Unit Tests |
-| Phase 4 — WorkItems/Backlog | ✅ DONE | 71/71 ✅ | WorkItem hierarchy, status workflow, Backlog & assignment APIs, Migration V4, 16 Unit Tests |
-| Phase 5 — Sprints | ✅ DONE | 85/85 ✅ | Sprint entity, 1-active-sprint rule, complete/cancel rollover, Migration V5, 14 Unit Tests |
-| Phase 6 — Collaboration | ✅ DONE | 96/96 ✅ | Event-driven ActivityLog, WorkItemComment soft-delete, InAppNotification, Migration V6, 11 Unit Tests |
-| Phase 7 — Dashboards | ✅ DONE | 103/103 ✅ | Role-scoped aggregated metrics (SuperAdmin, Dept, Staff, Project metrics), DB projections, 7 Unit Tests |
-| Phase 8 — API Handoff/OpenAPI | ✅ DONE | 110/110 ✅ | OpenAPI docs, Swagger UI, final security review & integration validation |
-| Review Fixes (P1–P6) | ✅ DONE | 120/120 ✅ | Composite FKs (V7), Sprint concurrency (V8), Auth scope, Dashboard metrics, Security |
+| Phase | Status | Known gaps |
+|-------|--------|------------|
+| 1 — Foundation | In review | See "Migration status" below |
+| 2 — Projects | Partial | Two permission paths, date checks, read-only closed projects, "my projects" list |
+| 3 — Membership | Partial | OWNER rules: a MANAGER can still grant OWNER, and the last OWNER can be removed |
+| 4 — WorkItems | Partial | Numbering under load returns 409, CONTRIBUTOR limits, review approval, text search |
+| 5 — Sprints | Partial | Completing, cancelling and filling a sprint take no lock; sprint report |
+| 6 — Collaboration | Partial | Only comments write activity and notifications |
+| 7 — Dashboards | Partial | Pending reviews, item lists, team activity |
+| 8 — API handoff | Partial | `openapi.json` describes 19 of 58 business operations |
 
 ---
 
-## WHAT EXISTS ON DISK RIGHT NOW (Phases 0–8 + Review Fixes P1–P6)
+## REVIEW BRANCHES
+
+Both start from `ffca0e8` and neither is merged. Do not merge them or run any migration before the review is approved.
+
+| Branch | Content |
+|--------|---------|
+| `review/phase1-code` | All Phase 1 code, tests, V9, the preflight script and this document. V1 to V8 are untouched |
+| `review/phase1-migrations` | Only the proposed in-place corrections to V1-V6 and V8 |
+
+Each branch alone cannot build a MySQL database, so the MySQL tests need both. See "Tests".
+
+---
+
+## MIGRATION STATUS
+
+The handoff used to say Flyway V1-V8 were complete. They had never run:
+
+- Spring Boot 4 configures Flyway only through `spring-boot-starter-flyway`, which was missing. It is now in `pom.xml`.
+- V1-V6 use `CREATE INDEX IF NOT EXISTS`, which MySQL does not support.
+- V8 alters `sprint`; the table is `sprints`.
+
+Correcting V1-V6 and V8 in place is approved **only if no environment has applied them**. Until that is confirmed the files are unchanged, and **a new MySQL database cannot be built from them**. If any environment has applied them, keep their checksums and add forward-only migrations instead.
+
+### Gate for the in-place corrections
+
+A missing `flyway_schema_history` proves nothing: MySQL commits each DDL statement, so a failed V1 leaves its seven tables behind. Run `scripts/migration_preflight.sql` on **every** development, test and staging database. It is read-only and compares tables, columns, indexes, foreign keys, checks and triggers with V1 to V9.
+
+```
+mysql -u <account> -p --table <database> < scripts/migration_preflight.sql > preflight_<database>.txt
+```
+
+| Verdict | Meaning | Next step |
+|---------|---------|-----------|
+| `EMPTY` | No trace of any migration | Supports the in-place correction |
+| `BLOCKED: Flyway history exists` | A migration ran, or failed while running | No in-place correction. Keep the files and add forward-only migrations |
+| `BLOCKED: WorkTrack tables exist without Flyway history` | Schema built by hand, by Hibernate, or left by a failed migration | No in-place correction until the owner decides for this database from sections 2 and 3 |
+| `BLOCKED: the database holds other tables` | Something else lives there | Find out what it is first |
+| `CANNOT CONFIRM` | No database selected, or the account cannot see everything | Repeat with an account that has SELECT and TRIGGER on the whole database |
+
+How to run it:
+
+1. Use MySQL 8.0 and an account with SELECT and TRIGGER on the whole database. On a local server `root` works.
+2. On Windows use Command Prompt, because PowerShell does not support `<`. Example for a database named `worktrack_db`: `mysql -u root -p --table worktrack_db < scripts\migration_preflight.sql > preflight_worktrack_db.txt`
+3. Repeat it for every database in section 5 of the output and for every other server.
+4. Keep the output files with the review. They contain structure and Flyway history only, no business data.
+
+The script changes nothing. It opens a `START TRANSACTION READ ONLY`, and apart from session settings and session variables it only runs SELECT statements on `information_schema` and the Flyway history table.
+
+The corrections may be applied only when every environment reports `EMPTY` and the owner approves. Section 5 of the output lists other databases on the same server that need their own run; it shows only databases the account can see.
+
+`V9__one_pending_registration_per_email.sql` is new: one Pending registration per email, enforced by the database.
+
+---
+
+## ENVIRONMENT SETUP
+
+Java 17 or later and MySQL 8.0.
+
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `WORKTRACK_DB_URL` | Yes | JDBC URL, e.g. `jdbc:mysql://localhost:3306/worktrack_db` |
+| `WORKTRACK_DB_USERNAME`, `WORKTRACK_DB_PASSWORD` | Yes | Database account |
+| `WORKTRACK_JWT_SECRET` | Yes | Signing secret, at least 32 bytes |
+| `WORKTRACK_LOGIN_MAX_ATTEMPTS` | No | Password attempts per account within the window. Default `10` |
+| `WORKTRACK_LOGIN_WINDOW` | No | Length of that window, ISO-8601. Default `PT15M` |
+| `WORKTRACK_CORS_ORIGINS` | No | Comma-separated frontend origins. Default `http://localhost:5173` |
+| `WORKTRACK_FLYWAY_ENABLED` | No | Default `false`. Starting the app never migrates a database unless this is `true` |
+| `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` | No | Default `false`. Only for an existing schema without Flyway history |
+| `WORKTRACK_FLYWAY_BASELINE_VERSION` | No | Default `1`. The last migration the existing schema already contains |
+
+**New, empty database:** set `WORKTRACK_FLYWAY_ENABLED=true` and start the application.
+
+**Existing database:** back it up, run `scripts/migration_preflight.sql` to choose the baseline version (the highest migration where it and all earlier ones are `COMPLETE`, with no differences), review the pending migrations, get approval, and only then enable Flyway. Check these first; each must return no rows:
+
+```sql
+-- V9 fails if an email has more than one Pending registration
+SELECT work_email, COUNT(*) FROM registration
+WHERE application_status = 'Pending' GROUP BY work_email HAVING COUNT(*) > 1;
+
+-- V8 fails if a project has more than one active sprint
+SELECT project_id, COUNT(*) FROM sprints WHERE state = 'ACTIVE' GROUP BY project_id HAVING COUNT(*) > 1;
+
+-- Items placed in another project's sprint by the old creation endpoint
+SELECT w.id, w.project_id, s.project_id AS sprint_project FROM work_items w
+JOIN sprints s ON s.id = w.sprint_id WHERE s.project_id <> w.project_id;
+
+-- Permanent Super-Admin records whose employee is no longer an active Super-Admin
+SELECT p.id, e.emp_id, e.role, e.employee_status FROM permanent_super_admin p
+JOIN employee e ON e.employee_id = p.employee_id
+WHERE e.role <> 'Super-Admin' OR e.employee_status <> 'Active';
+```
+
+### First Super-Admin and permanent authority
+
+No API creates the first Super-Admin or changes `permanent_super_admin`, on purpose. A database administrator does it by hand, with a second person reviewing. At least one Active workspace and department must exist. Replace the values, and store a BCrypt hash, never a password (`htpasswd -nBC 10 admin` prints one after `admin:`).
+
+```sql
+START TRANSACTION;
+INSERT INTO registration (first_name, last_name, work_email, workspace_id, department_id, role, sex, experience, application_status, registration_uuid)
+VALUES ('First', 'Last', 'admin@example.com', 1, 'D1', 'Super-Admin', 'X', 0, 'Approved', UUID());
+SET @reg = LAST_INSERT_ID();
+INSERT INTO employee (emp_id, reg_id, role, employee_status) VALUES (CONCAT('TMP', @reg), @reg, 'Super-Admin', 'Active');
+SET @emp = LAST_INSERT_ID();
+UPDATE employee SET emp_id = CONCAT('EM', LPAD(@emp, 6, '0')) WHERE employee_id = @emp;
+INSERT INTO login (password_hash, employee_id, work_email, must_change_password) VALUES ('<bcrypt hash>', @emp, 'admin@example.com', TRUE);
+INSERT INTO permanent_super_admin (employee_id) VALUES (@emp);  -- only for permanent authority
+COMMIT;
+```
+
+### Permanent Super-Admin recovery
+
+No Permanent Super-Admin can suspend, activate, terminate or change the role of another, and no API changes `permanent_super_admin`. Recovery is therefore done in the database, on purpose.
+
+Before any of the cases below: get the owner's written approval, have a second person review the statements, back up the database, and record who did it, when and why. These changes do not appear in the activity history. Run each block in one session and check the row counts before COMMIT. If a count differs, run ROLLBACK. Keep at least two active Permanent Super-Admins, so that one locked account never stops the work.
+
+**A. Suspended account.** Only a Suspended Super-Admin with a permanent record is changed.
+
+```sql
+START TRANSACTION;
+SELECT e.emp_id, e.role, e.employee_status FROM employee e
+JOIN permanent_super_admin p ON p.employee_id = e.employee_id
+WHERE e.emp_id = '<emp id>' FOR UPDATE;          -- expect 1 row: Super-Admin, Suspended
+UPDATE employee e JOIN permanent_super_admin p ON p.employee_id = e.employee_id
+SET e.employee_status = 'Active'
+WHERE e.emp_id = '<emp id>' AND e.role = 'Super-Admin' AND e.employee_status = 'Suspended';  -- expect 1 row changed
+COMMIT;
+```
+
+**B. Lost or leaked password.** Store a BCrypt hash of a temporary password, never the password. All earlier tokens stop working at once and the person must choose a new password.
+
+```sql
+START TRANSACTION;
+UPDATE login l JOIN employee e ON e.employee_id = l.employee_id
+SET l.password_hash = '<bcrypt hash>', l.must_change_password = TRUE
+WHERE e.emp_id = '<emp id>';                     -- expect 1 row changed
+COMMIT;
+```
+
+**C. Blocked by the login limit.** Wait for the time in `Retry-After`, at most 15 minutes by default. Restarting the application also clears the count. No database change is needed.
+
+**D. Terminated account.** Termination is final. Do not reactivate it. Create a new account as described under "First Super-Admin and permanent authority", with a new email.
+
+**E. Permanent authority must end.** First make sure another active Permanent Super-Admin exists. Delete the record, and the account becomes a normal Super-Admin that a Permanent Super-Admin can manage through the API.
+
+```sql
+START TRANSACTION;
+SELECT e.emp_id FROM employee e JOIN permanent_super_admin p ON p.employee_id = e.employee_id
+WHERE e.role = 'Super-Admin' AND e.employee_status = 'Active' FOR UPDATE;  -- expect another person besides this one
+DELETE p FROM permanent_super_admin p JOIN employee e ON e.employee_id = p.employee_id
+WHERE e.emp_id = '<emp id>';                     -- expect 1 row deleted
+COMMIT;
+```
+
+---
+
+## AUTHENTICATION BEHAVIOR
+
+### Token invalidation
+
+- A token is valid for 2 hours and carries a fingerprint of the password it was issued for: an HMAC-SHA256 of the stored BCrypt hash, keyed with `WORKTRACK_JWT_SECRET`. It reveals neither the password nor the hash.
+- Every request compares it with the current hash in the database. After any password change, also to the same password or directly in the database, all earlier tokens of that account get 401 `INVALID_TOKEN` at once. Other accounts are not affected.
+- This includes the token used for the change. `POST /login/change-password` still returns 204 and the client must sign in again.
+- Tokens issued before this version have no fingerprint and are rejected, so everyone signs in once more after the deployment.
+- Status and role are also read from the database on every request, so a suspension or role change applies at once.
+- Limitation: there is no logout on the server. A token that is merely discarded stays valid until it expires or the password changes.
+- No database change was needed.
+
+### Login rate limit
+
+- Each account gets 10 password attempts in 15 minutes, counted from the first one. Further attempts get 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After` in seconds, also with the right password, until the window ends. Set it with `WORKTRACK_LOGIN_MAX_ATTEMPTS` and `WORKTRACK_LOGIN_WINDOW`.
+- A correct password clears the count. Wrong current passwords in `POST /login/change-password` count as well.
+- An attempt is counted before the password is checked, so parallel guesses cannot exceed the limit. Unknown emails are limited too.
+
+Limitations:
+
+- Counts are in memory. Each application instance has its own, and a restart clears them.
+- At most 100,000 emails are tracked. Beyond that the oldest count is dropped.
+- There is no limit per client address, so one password can still be tried on many accounts.
+- Someone who knows an email can keep that account from signing in for up to 15 minutes at a time. Sessions that are already signed in continue.
+- Login still answers faster for unknown emails.
+
+What is scheduled against these is in "Production readiness".
+
+---
+
+## TESTS
+
+H2 does not prove that migrations, constraints or locking work on MySQL, so the tests in `src/test/java/.../mysql` run against a real server when `WORKTRACK_TEST_MYSQL_URL` is set, and are reported as skipped otherwise. They create databases named `worktrack_it_<random>` and drop those same ones at the end. **Use a throwaway server**, never one that holds data you need. The account must be allowed to create and drop databases.
+
+They need the corrected migrations. Combine both review branches in a local checkout, without committing:
+
+```
+git fetch origin
+git switch --detach origin/review/phase1-code
+git checkout origin/review/phase1-migrations -- src/main/resources/db/migration
+```
+
+Linux or macOS:
+
+```
+export WORKTRACK_TEST_MYSQL_URL=jdbc:mysql://127.0.0.1:3306/
+export WORKTRACK_TEST_MYSQL_USERNAME=root
+export WORKTRACK_TEST_MYSQL_PASSWORD=<password>
+sh mvnw test
+```
+
+Windows Command Prompt:
+
+```
+set "WORKTRACK_TEST_MYSQL_URL=jdbc:mysql://127.0.0.1:3306/"
+set "WORKTRACK_TEST_MYSQL_USERNAME=root"
+set "WORKTRACK_TEST_MYSQL_PASSWORD=<password>"
+mvnw.cmd test
+```
+
+One class: add `-Dtest=MySqlApiIntegrationTest`.
+
+Results on 2027-01-01 with MySQL 8.0.46 and JDK 21, compiled for Java 17:
+
+| Code | Command | Run | Failed | Errors | Skipped |
+|------|---------|-----|--------|--------|---------|
+| Both branches combined, with `WORKTRACK_TEST_MYSQL_URL` set | `mvn -o package` | 217 | 0 | 0 | 0 |
+| `review/phase1-code` alone, without MySQL | `mvn -o test` | 173 | 0 | 0 | 38 |
+
+The second total is lower because parameterized cases are not expanded when they are skipped. `-o` only means that Maven used already downloaded dependencies.
+
+| MySQL test class | Tests | Covers |
+|------------------|-------|--------|
+| `MySqlApiIntegrationTest` | 73 | Real HTTP, tokens, authorization matrices, concurrency, login limit, token invalidation |
+| `MySqlPreflightTest` | 5 | Preflight on empty, migrated, half-migrated and altered databases |
+| `MySqlMigrationTest` | 4 | V1 to V9 from empty and from a V1 baseline, and the two uniqueness rules |
+
+With `review/phase1-code` alone and MySQL set, these classes fail, because V1 to V6 and V8 are still the originals. That is expected.
+
+Not tested: a Java 17 runtime, any existing WorkTrack database, and the frontend.
+
+---
+
+## PRODUCTION READINESS
+
+Not ready for production until every row is done. Nothing below may be dropped without the owner's decision.
+
+| Requirement | Status |
+|-------------|--------|
+| A password change ends every earlier token of that account at once | Done in Phase 1. Tokens carry a keyed fingerprint of the password hash, checked on every request |
+| Login rate limit per account | Done in Phase 1. 10 attempts per 15 minutes, then 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After`. Also covers the current password in a password change |
+| Login limit shared between instances | Scheduled: Phase 8, **required before running more than one instance**. Counts are in memory, so each instance has its own and a restart clears them |
+| Rate limit per client address, for login and registration | Scheduled: Phase 8, **required before production**. Stops one password being tried on many accounts. Needs the production proxy layout, so that clients behind a proxy are not counted as one |
+| Login answers faster for an unknown email than for a known one | Scheduled: Phase 8, **required before production**. Timing can reveal which emails have accounts |
+| Migration gate passed on every environment | Open. See "Migration status" |
+
+Details and limitations are in "Authentication behavior".
+
+---
+
+## RULES CONFIRMED ON 2027-01-01
+
+| Topic | Rule | Status |
+|-------|------|--------|
+| Admin lifecycle scope | Any Staff in the same workspace. Registration approval and rejection stay limited to workspace and department | Implemented |
+| Ineligible HOD | Assignment is kept, approvals are blocked until a Super-Admin appoints an eligible HOD | Implemented |
+| Permanent Super-Admin | Cannot be suspended, activated, terminated or given another role by another one. Recovery is described in "Permanent Super-Admin recovery". A leftover permanent record grants nothing without the Active status and Super-Admin role, and blocks promotion to Super-Admin | Implemented |
+| Re-registration | Allowed after rejection; history kept; one Pending registration and one account per email | Implemented |
+| Project OWNER | Granted or removed by an OWNER, scoped Admin or Super-Admin. Last active OWNER protected, atomic transfer, recorded in activity | Phase 3 |
+| CONTRIBUTOR | Changes only items assigned to them and submits for review. Completion needs an authorized reviewer | Phase 4 |
+| Completed and cancelled projects | Read-only, history stays visible | Phases 2, 4, 5 and 6 |
+
+## API CHANGES IN PHASE 1 (for the frontend)
+
+- Every error now has the same JSON body: `timestamp`, `status`, `code`, `message`, `path`, `fieldErrors`. Most used to be plain text or an empty 401.
+- Inactive workspace or department, full department, and missing or ineligible HOD now return 409 (they were 403 or 404).
+- Approving a registration that is no longer Pending returns 409 (it was 403).
+- A required password change returns 403 with code `PASSWORD_CHANGE_REQUIRED`.
+- After `POST /login/change-password` (still 204) the token used for it stops working. The client must sign in again with the new password. Tokens issued before this release stop working once.
+- `POST /login` and `POST /login/change-password` can return 429 with code `TOO_MANY_LOGIN_ATTEMPTS` and a `Retry-After` header in seconds.
+- Creating a work item directly in a sprint needs permission to manage sprints, and the sprint must be open and in the same project.
+
+---
+
+## FILE INVENTORY BEFORE PHASE 1 CORRECTIONS
 
 ### All Java source files confirmed on disk:
 **auth/**:
@@ -559,23 +833,7 @@
 
 ---
 
-## 🏆 COMPLETE MASTER PLAN STATUS: ALL 8 PHASES FULLY IMPLEMENTED & VERIFIED
-- **Phase 0 — Audit & Discovery**: ✅ Complete
-- **Phase 1 — Foundation Fixes & Migrations**: ✅ Complete (Flyway V1–V6, Role changes, HOD assignment)
-- **Phase 2 — Projects Module**: ✅ Complete (Multi-tier project isolation, keys, scoping)
-- **Phase 3 — Project Membership & Permissions**: ✅ Complete (RBAC matrix: OWNER, MANAGER, CONTRIBUTOR, VIEWER)
-- **Phase 4 — Work Items & Backlog**: ✅ Complete (9 work item types, state transition validation, hierarchies)
-- **Phase 5 — Sprint Management**: ✅ Complete (1 active sprint invariant, auto rollover, sprint metrics)
-- **Phase 6 — Collaboration (Comments, Audit, Notifications)**: ✅ Complete (Soft deletes, Domain Events, immutable audit trails)
-- **Phase 7 — Dashboards & Scoped Analytics**: ✅ Complete (Database-level SQL aggregations, interface projections)
-- **Phase 8 — API Readiness & Verification**: ✅ Complete (OpenAPI 3.0 spec, Swagger UI, Security test suite)
-
-**Final Test Suite Stats: 120 Tests Run, 0 Failures, 0 Errors, 0 Skipped.**
-**Latest Git Commit on main:** `78e8e49a2533ae3019c7c9302a47b6d587aa3123`
-
----
-
-## POST-REVIEW DEFECT CORRECTION TRACKER
+## POST-REVIEW DEFECT CORRECTION TRACKER (history, H2 only)
 
 | Step | Priority | What | Target File | Status |
 |------|----------|------|-------------|--------|
@@ -632,7 +890,7 @@
 | Registration dept check | Active only — code is correct as-is |
 | changeRole endpoint | `POST /employee-action/change-role/{empId}` — DONE ✅ |
 | HOD assignment | Dedicated endpoint — DONE ✅ |
-| Flyway | Added in Phase 1 — DONE ✅ |
+| Flyway | See "Migration status" |
 | Workspace/Dept CRUD | Deferred to later (not in Phase 1 or 2) |
 | Project cross-dept in V1 | NO — one project = one dept = one workspace |
 | Project membership | Explicit `ProjectMember` table with roles (OWNER, MANAGER, CONTRIBUTOR, VIEWER) |

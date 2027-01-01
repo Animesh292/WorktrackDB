@@ -14,6 +14,7 @@ import com.myapp.worktrack_backend.registration.repository.WorkItemRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -162,7 +163,9 @@ public class SprintService {
 
     // ── LIFECYCLE ─────────────────────────────────────────────────────────────
 
-    @Transactional
+    // READ_COMMITTED: under MySQL's default REPEATABLE_READ the check below would read a snapshot taken before
+    // the project lock was granted, and miss a sprint started by the previous lock holder.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SprintResponseDTO startSprint(Long projectId, Long sprintId) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         // Acquire pessimistic write lock on the project to serialize concurrent startSprint attempts

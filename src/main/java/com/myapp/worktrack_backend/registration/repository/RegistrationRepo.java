@@ -8,11 +8,12 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.Optional;
 
 
 public interface RegistrationRepo extends JpaRepository<Registration, Integer> {
-    boolean existsByWorkEmail(String workEmail);
+    boolean existsByWorkEmailAndApplicationStatusIn(String workEmail, Collection<String> applicationStatuses);
     Optional<Registration> findByRegistrationUUID(String regUUID);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Registration r where r.registrationUUID = :registrationUUID")

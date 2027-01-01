@@ -5,6 +5,8 @@ import com.myapp.worktrack_backend.registration.entity.SprintState;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -26,5 +28,6 @@ public interface SprintRepo extends JpaRepository<Sprint, Long> {
 
     long countByProjectProjectIdAndState(Long projectId, SprintState state);
 
-    long countByProjectWorkspaceWIdAndProjectDeptIdAndState(int wId, String deptId, SprintState state);
+    @Query("SELECT COUNT(s) FROM Sprint s WHERE s.project.workspace.wId = :wId AND s.project.deptId = :deptId AND s.state = :state")
+    long countByProjectWorkspaceWIdAndProjectDeptIdAndState(@Param("wId") int wId, @Param("deptId") String deptId, @Param("state") SprintState state);
 }
