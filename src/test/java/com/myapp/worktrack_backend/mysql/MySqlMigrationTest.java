@@ -29,7 +29,7 @@ class MySqlMigrationTest {
 
     @Test
     void emptyDatabaseMigratesToTheLatestVersion() {
-        assertEquals(2, flyway().load().migrate().migrationsExecuted, "B8 and V9");
+        assertEquals(3, flyway().load().migrate().migrationsExecuted, "B8, V9 and V10");
         assertEquals(14, count("select count(*) from information_schema.tables where table_schema = database() and table_name <> 'flyway_schema_history'"));
         assertEquals(19, count("select count(*) from information_schema.referential_constraints where constraint_schema = database()"));
         assertEquals(0, flyway().load().migrate().migrationsExecuted, "a second run must do nothing");

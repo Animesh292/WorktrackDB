@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, data } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useMe } from '../../auth/useMe'
@@ -9,12 +9,12 @@ import { nameAndId, personName } from '../../work/names'
 import { actionsFor, rolesToGive, type Action, type Employee, type SystemRole } from '../../work/people'
 import { useChange } from '../../work/project'
 import { TemporaryPassword } from './TemporaryPassword'
-import { placeKey, useDepartments, type Place } from './useDepartments'
+import { placeKey, useDepartments } from './useDepartments'
 
 const LABEL: Record<Action, string> = { role: 'Change role', password: 'Reset password', suspend: 'Suspend', activate: 'Activate', terminate: 'Terminate' }
 const TONE = { Active: 'completed', Suspended: 'in_progress', Terminated: 'cancelled' }
 
-type Open = { kind: 'action'; action: Action; employee: Employee } | { kind: 'head' } | { kind: 'clear-head' } | { kind: 'by-id' } | null
+type Open = { kind: 'action'; action: Action; employee: Employee } | { kind: 'by-id' } | null
 
 export function Employees() {
   const me = useMe().data
@@ -47,10 +47,7 @@ export function Employees() {
       {everywhere && place && (
         <p className="note">
           <span>Department head: <strong>{place.head ? place.headName : 'nobody'}</strong>{!place.head && '. Applications to this department cannot be approved without one.'}</span>
-          <span className="row-actions">
-            <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'head' })}>{place.head ? 'Replace' : 'Appoint'}</button>
-            {place.head && <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'clear-head' })}>Remove</button>}
-          </span>
+          <Link to={`/departments/${place.workspaceId}/${place.deptId}`}>Department settings</Link>
         </p>
       )}
       <ErrorNote error={error ?? list.error} onRetry={() => void list.refetch()} />
@@ -76,8 +73,6 @@ export function Employees() {
       {list.data && <Pager data={list.data} />}
       {open?.kind === 'action' && <ActionDialog action={open.action} employee={open.employee} onClose={close} />}
       {open?.kind === 'by-id' && <ById onChoose={(action, empId) => setOpen({ kind: 'action', action, employee: { empId } })} onClose={close} />}
-      {open?.kind === 'head' && place && <AppointHead place={place} onClose={close} />}
-      {open?.kind === 'clear-head' && place && <ClearHead place={place} onClose={close} />}
     </section>
   )
 }
@@ -150,44 +145,6 @@ function ById({ onChoose, onClose }: { onChoose: (action: Action, empId: string)
           <button type="button" className="button-quiet" onClick={onClose}>Cancel</button>
         </div>
       </form>
-    </Dialog>
-  )
-}
-
-function AppointHead({ place, onClose }: { place: Place; onClose: () => void }) {
-  const path = { workspaceId: place.workspaceId, deptId: place.deptId }
-  const [empId, setEmpId] = useState('')
-  const admins = useQuery({
-    queryKey: ['dashboard', 'department', place.workspaceId, place.deptId, 'employees', 'all'],
-    queryFn: () => data(api.GET('/dashboards/department/{workspaceId}/{deptId}/employees', { params: { path, query: { size: 100 } } })),
-  }).data?.content?.filter((e) => e.role === 'Admin' && e.employeeStatus === 'Active') ?? []
-  const appoint = useChange(() => data(api.PUT('/admin/workspaces/{workspaceId}/departments/{deptId}/head', { params: { path }, body: { empId: empId.trim() } })), onClose)
-  const submit = (event: FormEvent) => { event.preventDefault(); appoint.mutate(undefined) }
-  return (
-    <Dialog title={`Head of ${place.deptName}`} onClose={onClose}>
-      <form onSubmit={submit}>
-        <ErrorNote error={appoint.error} />
-        <Field label="Employee id" required list="admins" autoComplete="off" hint={`An active Admin of ${place.workspaceName}, also of another department`} value={empId} onChange={(e) => setEmpId(e.target.value)} />
-        <datalist id="admins">{admins.map((a) => <option key={a.empId} value={a.empId}>{personName(a)}</option>)}</datalist>
-        <div className="actions">
-          <button type="submit" disabled={appoint.isPending}>Appoint</button>
-          <button type="button" className="button-quiet" onClick={onClose}>Cancel</button>
-        </div>
-      </form>
-    </Dialog>
-  )
-}
-
-function ClearHead({ place, onClose }: { place: Place; onClose: () => void }) {
-  const clear = useChange(() => data(api.DELETE('/admin/workspaces/{workspaceId}/departments/{deptId}/head', { params: { path: { workspaceId: place.workspaceId, deptId: place.deptId } } })), onClose)
-  return (
-    <Dialog title={`Remove the head of ${place.deptName}?`} onClose={onClose}>
-      <ErrorNote error={clear.error} />
-      <p>{place.headName} stays an employee with the same role. Applications to this department cannot be approved until a new head is appointed.</p>
-      <div className="actions">
-        <button type="button" disabled={clear.isPending} onClick={() => clear.mutate(undefined)}>Remove head</button>
-        <button type="button" className="button-quiet" onClick={onClose}>Not now</button>
-      </div>
     </Dialog>
   )
 }

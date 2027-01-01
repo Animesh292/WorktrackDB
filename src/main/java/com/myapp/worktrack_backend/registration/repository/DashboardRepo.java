@@ -50,7 +50,8 @@ public interface DashboardRepo extends Repository<Project, Long> {
             + "(SELECT COUNT(s) FROM Sprint s WHERE s.project.workspace.wId = d.departmentwkspc.wId AND s.project.deptId = d.departmentwkspc.deptId AND s.state = 'ACTIVE'), "
             + DEPARTMENT_ITEMS + UNFINISHED + " AND w.status = 'BLOCKED'), "
             + DEPARTMENT_ITEMS + UNFINISHED + " AND w.dueDate < :today), "
-            + DEPARTMENT_ITEMS + UNFINISHED + " AND w.status = 'IN_REVIEW'))"
+            + DEPARTMENT_ITEMS + UNFINISHED + " AND w.status = 'IN_REVIEW'), d.status, d.capacity, d.budget, "
+            + "(SELECT COUNT(p) FROM Project p WHERE p.workspace.wId = d.departmentwkspc.wId AND p.deptId = d.departmentwkspc.deptId AND p.status IN ('DRAFT', 'ACTIVE') AND (d.status IS NULL OR LOWER(d.status) <> 'active')))"
             + " FROM Department d LEFT JOIN d.departmentHead h LEFT JOIN Registration r ON r.regId = h.regId ORDER BY d.departmentwkspc.wId, d.departmentwkspc.deptId",
             countQuery = "SELECT COUNT(d) FROM Department d")
     Page<DepartmentOverviewDTO> departments(@Param("today") LocalDate today, Pageable pageable);

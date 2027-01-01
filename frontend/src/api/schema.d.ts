@@ -1149,10 +1149,78 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** History of all projects the caller can open, newest first, with the names of the people in it */
+        /** History of the projects the caller can open, and for an Admin and Super-Admin also of departments and people. Newest first, with the names of the people in it */
         get: operations["getAuditLog"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspaceId}/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an active department. Super-Admin only */
+        post: operations["createDepartment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspaceId}/departments/{deptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the name, capacity and budget of a department. Super-Admin only */
+        put: operations["updateDepartment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspaceId}/departments/{deptId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Make a department inactive or active again. The projects of an inactive one can only be read. Super-Admin only */
+        patch: operations["changeDepartmentStatus"];
+        trace?: never;
+    };
+    "/audit-log/{entryId}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo one action within 24 hours. Admin of the department or Super-Admin, who also need the right to do the opposite action. The rollback is a new entry */
+        post: operations["rollBack"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1205,10 +1273,16 @@ export interface components {
         ActivityLogResponseDTO: {
             /** Format: int64 */
             id?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Missing for an entry about a department or a person
+             */
             projectId?: number;
             entityType?: components["schemas"]["EntityType"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Missing for an entry about a department
+             */
             entityId?: number;
             action?: string;
             actorEmpId?: string;
@@ -1382,6 +1456,15 @@ export interface components {
             overdueItems?: number;
             /** Format: int64 */
             pendingReviews?: number;
+            status?: string;
+            /** Format: int32 */
+            capacity?: number;
+            budget?: number;
+            /**
+             * Format: int64
+             * @description Unfinished projects that nobody can work on, because the department is inactive
+             */
+            restingProjects?: number;
         };
         DepartmentResponseDTO: {
             deptId?: string;
@@ -1427,7 +1510,7 @@ export interface components {
         /** @enum {string} */
         EmployeeStatus: "Active" | "Suspended" | "Terminated";
         /** @enum {string} */
-        EntityType: "PROJECT" | "PROJECT_MEMBER" | "WORK_ITEM" | "SPRINT";
+        EntityType: "PROJECT" | "PROJECT_MEMBER" | "WORK_ITEM" | "SPRINT" | "DEPARTMENT" | "EMPLOYEE" | "REGISTRATION";
         Figures: {
             /** Format: int32 */
             totalItems?: number;
@@ -2119,6 +2202,18 @@ export interface components {
             entry?: components["schemas"]["ActivityLogResponseDTO"];
             projectKey?: string;
             projectName?: string;
+            /** Format: int32 */
+            workspaceId?: number;
+            deptId?: string;
+            deptName?: string;
+            /** @description Only for an Admin of the department or a Super-Admin, and only for actions since addresses are recorded */
+            ipAddress?: string;
+            /**
+             * Format: int64
+             * @description The entry that this one rolled back
+             */
+            rollbackOf?: number;
+            rollback?: components["schemas"]["RollbackDTO"];
             people?: components["schemas"]["ProjectPersonDTO"][];
         };
         PageProjectHealthDTO: {
@@ -2156,6 +2251,36 @@ export interface components {
             first?: boolean;
             last?: boolean;
             empty?: boolean;
+        };
+        RollbackDTO: {
+            /**
+             * @description LOCKED: more than 24 hours old. NOT_SUPPORTED: this kind of action cannot be undone. NOT_ALLOWED: the caller may only read the entry
+             * @enum {string}
+             */
+            state?: "POSSIBLE" | "LOCKED" | "DONE" | "NOT_SUPPORTED" | "NOT_ALLOWED";
+            /**
+             * @description When the action is or was locked, in the time of the server
+             * @example 2027-01-02T14:30:00
+             */
+            until?: string;
+            doneByEmpId?: string;
+            /** @example 2027-01-01T15:00:00 */
+            doneAt?: string;
+        };
+        SaveDepartmentRequestDTO: {
+            deptName: string;
+            /** Format: int32 */
+            capacity: number;
+            /** @description Without it the department has no budget */
+            budget?: number;
+        };
+        CreateDepartmentRequestDTO: {
+            deptId: string;
+            settings: components["schemas"]["SaveDepartmentRequestDTO"];
+        };
+        DepartmentStatusUpdateDTO: {
+            /** @enum {string} */
+            newStatus: "Active" | "Inactive";
         };
     };
     responses: {
@@ -4529,6 +4654,126 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    createDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDepartmentRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentResponseDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                deptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDepartmentRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentResponseDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    changeDepartmentStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                deptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentStatusUpdateDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentResponseDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    rollBack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

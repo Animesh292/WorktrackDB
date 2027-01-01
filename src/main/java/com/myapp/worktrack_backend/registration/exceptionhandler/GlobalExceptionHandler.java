@@ -110,6 +110,21 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.CONFLICT, "DEPARTMENT_IS_INACTIVE", e.getMessage(), request, Map.of());
     }
 
+    @ExceptionHandler(DuplicateDepartmentException.class)
+    public ResponseEntity<ApiError> handleDuplicateDepartment(DuplicateDepartmentException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "DUPLICATE_DEPARTMENT", e.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(RollbackNotPossibleException.class)
+    public ResponseEntity<ApiError> handleRollbackNotPossible(RollbackNotPossibleException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "ROLLBACK_NOT_POSSIBLE", e.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(AuditEntryNotFoundException.class)
+    public ResponseEntity<ApiError> handleAuditEntryNotFound(AuditEntryNotFoundException e, HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, "AUDIT_ENTRY_NOT_FOUND", e.getMessage(), request, Map.of());
+    }
+
     @ExceptionHandler(DepartmentNotFoundException.class)
     public ResponseEntity<ApiError> handleDepartmentNotFound(DepartmentNotFoundException e, HttpServletRequest request) {
         return error(HttpStatus.NOT_FOUND, "DEPARTMENT_NOT_FOUND", e.getMessage(), request, Map.of());

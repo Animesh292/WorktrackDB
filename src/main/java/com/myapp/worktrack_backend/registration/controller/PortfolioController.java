@@ -7,11 +7,14 @@ import com.myapp.worktrack_backend.registration.service.AuditFilter;
 import com.myapp.worktrack_backend.registration.service.PortfolioFilter;
 import com.myapp.worktrack_backend.registration.service.PortfolioOrder;
 import com.myapp.worktrack_backend.registration.service.PortfolioService;
+import com.myapp.worktrack_backend.registration.service.RollbackService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,8 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class PortfolioController {
 
     private final PortfolioService portfolioService;
+    private final RollbackService rollbackService;
 
-    public PortfolioController(PortfolioService portfolioService) {
+    public PortfolioController(PortfolioService portfolioService, RollbackService rollbackService) {
+        this.rollbackService = rollbackService;
         this.portfolioService = portfolioService;
     }
 
@@ -40,5 +45,11 @@ public class PortfolioController {
     @GetMapping("/audit-log")
     public ResponseEntity<Page<AuditEntryDTO>> getAuditLog(@ModelAttribute AuditFilter filter, @PageableDefault(size = 30) Pageable pageable) {
         return ResponseEntity.ok(portfolioService.getAuditLog(filter, pageable));
+    }
+
+    @PostMapping("/audit-log/{entryId}/rollback")
+    public ResponseEntity<Void> rollBack(@PathVariable Long entryId) {
+        rollbackService.rollBack(entryId);
+        return ResponseEntity.noContent().build();
     }
 }

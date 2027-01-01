@@ -52,6 +52,25 @@ public class ActivityLog {
     @Column(name = "new_value", columnDefinition = "TEXT")
     private String newValue;
 
+    /** Null for entries from before addresses were recorded. */
+    @Column(name = "ip_address", length = 45)
+    private String ipAddress;
+
+    /** With deptId: the department of an entry that is not about a project. Its project id is 0. */
+    @Column(name = "workspace_id")
+    private Integer workspaceId;
+
+    @Column(name = "dept_id", length = 5)
+    private String deptId;
+
+    /** The full previous values of an edit, if they were shortened in oldValue. */
+    @Column(name = "undo_value", columnDefinition = "MEDIUMTEXT")
+    private String undoValue;
+
+    /** The entry whose action this one rolled back. */
+    @Column(name = "rollback_of", unique = true)
+    private Long rollbackOf;
+
     @Column(name = "timestamp", nullable = false, updatable = false)
     private LocalDateTime timestamp;
 

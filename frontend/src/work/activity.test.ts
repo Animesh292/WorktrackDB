@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { changesIn, notificationTitle, summary } from './activity'
-import { timeAgo } from './time'
+import { addressText } from './rollback'
+import { istTime, startOfIstDay, timeAgo, timeLeft } from './time'
 
 it('shows a status change in words', () => {
   const entry = { action: 'ITEM_STATUS_CHANGED', description: 'EM000002 moved APP-1 from IN_PROGRESS to IN_REVIEW', oldValue: 'IN_PROGRESS', newValue: 'IN_REVIEW' }
@@ -20,6 +21,32 @@ it('shows edited fields, emptied ones too', () => {
   expect(changesIn({ action: 'ITEM_UPDATED', oldValue: '{"title":"A","dueDate":"2027-01-01"}', newValue: '{"title":"B","dueDate":null}' })).toEqual([
     { field: 'Title', from: 'A', to: 'B' }, { field: 'Due date', from: '2027-01-01', to: 'nothing' },
   ])
+})
+
+it('names edited fields in words, also the head of a department', () => {
+  expect(summary({ action: 'PROJECT_UPDATED', description: 'EM000002 changed name, targetEndDate of the project' })).toBe('EM000002 changed name, target end date of the project')
+  expect(changesIn({ action: 'DEPARTMENT_HEAD_CHANGED', oldValue: undefined, newValue: 'EM000002' })).toEqual([{ field: 'Head', from: 'nobody', to: 'EM000002' }])
+})
+
+it('uses Indian time, across midnight and noon', () => {
+  expect(istTime('2027-01-01T20:37:35.9')).toBe('2 Jan 2027, 2:07:35 am IST')
+  expect(istTime('2027-01-01T06:30:00')).toBe('1 Jan 2027, 12:00:00 pm IST')
+  expect(istTime('2027-01-01T18:30:00')).toBe('2 Jan 2027, 12:00:00 am IST')
+  expect(startOfIstDay('2027-01-02')).toBe('2027-01-01T18:30:00')
+  expect(startOfIstDay('2026-12-31', 1)).toBe('2026-12-31T18:30:00')
+})
+
+it('never promises more time than is left', () => {
+  const now = new Date('2027-01-01T12:00:00Z')
+  expect(timeLeft('2027-01-02T11:59:59', now)).toBe('23 h 59 min')
+  expect(timeLeft('2027-01-01T12:05:30', now)).toBe('5 min')
+  expect(timeLeft('2027-01-01T11:00:00', now)).toBe('less than a minute')
+})
+
+it('explains the address of the own computer', () => {
+  expect(addressText('203.0.113.7')).toBe('IP 203.0.113.7')
+  expect(addressText('0:0:0:0:0:0:0:1')).toBe('IP ::1 (the computer that runs WorkTrack)')
+  expect(addressText(undefined)).toBe('IP address not available')
 })
 
 it.each(['not json', '[1]', 'null', undefined])('survives values that are not an object: %s', (value) => expect(changesIn({ action: 'ITEM_UPDATED', oldValue: value, newValue: value })).toEqual([]))

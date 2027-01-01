@@ -47,6 +47,7 @@ Every error has the same body. Decide by `code`, show `message`.
 - Dates are `YYYY-MM-DD`.
 - `createdAt`, `updatedAt` and the history's `timestamp` have no time zone: they are the local time of the server. Run the server in UTC (`-Duser.timezone=UTC`) and treat them as UTC.
 - Only the `timestamp` of an error ends in `Z`.
+- The audit log is shown in Indian time (`Asia/Kolkata`) to everyone, with seconds. Its `from` and `before` are UTC like all other times.
 
 ## Roles
 
@@ -92,6 +93,20 @@ Projects: `DRAFT` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED`, `RETIRED`
 A project also rests while its department is not `Active`: `GET /projects/{id}/members/me/permissions` then has `readOnly` and `departmentInactive`, and every change gives 409, except retiring and cancelling.
 
 Sprints: `PLANNED` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED` or `CANCELLED`. One active sprint per project.
+
+## Audit log and rollback
+
+`GET /audit-log` returns for each entry who, what, the project or department, the IP address (null for Staff and for old entries) and `rollback.state`:
+
+| State | Show |
+|-------|------|
+| `POSSIBLE` | A button, and the time that is left until `until` |
+| `LOCKED` | Older than 24 hours |
+| `DONE` | `doneByEmpId` and `doneAt` |
+| `NOT_SUPPORTED` | This kind of action cannot be undone |
+| `NOT_ALLOWED` | Somebody else may do it |
+
+`POST /audit-log/{entryId}/rollback` answers 204. 409 `ROLLBACK_NOT_POSSIBLE` says why not, usually because the same thing was changed again. Load everything again afterwards. An entry with `rollbackOf` is itself a rollback. Entries about departments and people have no `projectId`.
 
 ## Things that surprise
 

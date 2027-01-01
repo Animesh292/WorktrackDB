@@ -4,6 +4,8 @@ import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetail
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.entity.*;
 import com.myapp.worktrack_backend.registration.repository.ActivityLogRepo;
+import com.myapp.worktrack_backend.registration.repository.DepartmentRepo;
+import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo;
 import com.myapp.worktrack_backend.registration.repository.PortfolioRepo;
 import com.myapp.worktrack_backend.registration.repository.ProjectRepo;
 import jakarta.persistence.EntityManager;
@@ -28,6 +30,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Overviews across projects and the audit log. Everyone sees the projects they can open anyway ({@link ProjectScope}):
@@ -44,14 +47,19 @@ public class PortfolioService {
     private final ProjectRepo projectRepo;
     private final PortfolioRepo portfolioRepo;
     private final ActivityLogRepo activityLogRepo;
+    private final DepartmentRepo departmentRepo;
+    private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final EntityManager em;
 
     public PortfolioService(ProjectRepo projectRepo, PortfolioRepo portfolioRepo, ActivityLogRepo activityLogRepo,
+                            DepartmentRepo departmentRepo, EmployeeWorkspaceRepo employeeWorkspaceRepo,
                             AuthenticatedEmployeeDetails authEmpDetails, EntityManager em) {
         this.projectRepo = projectRepo;
         this.portfolioRepo = portfolioRepo;
         this.activityLogRepo = activityLogRepo;
+        this.departmentRepo = departmentRepo;
+        this.employeeWorkspaceRepo = employeeWorkspaceRepo;
         this.authEmpDetails = authEmpDetails;
         this.em = em;
     }
@@ -89,7 +97,7 @@ public class PortfolioService {
         query.select(p.get("projectId")).where(all.toArray(Predicate[]::new)).orderBy(order == PortfolioOrder.NAME
                 ? List.of(cb.asc(cb.lower(p.get("name"))), cb.asc(p.get("projectId")))
                 : List.of(cb.asc(cb.<Integer>selectCase().when(cb.isNull(p.get("targetEndDate")), 1).otherwise(0)), cb.asc(p.get("targetEndDate")), cb.asc(p.get("projectId"))));
-        java.util.stream.Stream<Long> found = em.createQuery(query).getResultList().stream();
+        Stream<Long> found = em.createQuery(query).getResultList().stream();
         if (byHealth) {
             found = found.filter(id -> filter.health().contains(health.get(id)));
         }
@@ -180,7 +188,7 @@ public class PortfolioService {
                 overdue, people, weeks(scope, today));
     }
 
-    /** An item that is completed twice in one week counts once. */
+    /** An item that is completed twice in one week counts once, and not at all if completing it was rolled back. */
     private List<WeekFiguresDTO> weeks(ProjectScope scope, LocalDate today) {
         LocalDate first = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(WEEKS - 1L);
         Map<LocalDate, Long> created = new HashMap<>();
@@ -192,7 +200,10 @@ public class PortfolioService {
         CriteriaQuery<Tuple> query = cb.createTupleQuery();
         Root<ActivityLog> log = query.from(ActivityLog.class);
         Expression<LocalDate> day = day(log.get("timestamp"), cb);
-        query.multiselect(log.get("entityId"), day).distinct(true).where(
+        Subquery<Integer> undone = query.subquery(Integer.class);
+        Root<ActivityLog> rollback = undone.from(ActivityLog.class);
+        undone.select(cb.literal(1)).where(cb.equal(rollback.get("rollbackOf"), log.get("id")));
+        query.multiselect(log.get("entityId"), day).distinct(true).where(cb.not(cb.exists(undone)),
                 cb.equal(log.get("action"), "ITEM_STATUS_CHANGED"), cb.equal(log.get("newValue"), WorkItemStatus.COMPLETED.name()),
                 cb.greaterThanOrEqualTo(log.get("timestamp"), first.atStartOfDay()), scope.contains(log.get("projectId"), query, cb));
         Map<LocalDate, Set<Object>> completed = new HashMap<>();
@@ -238,12 +249,14 @@ public class PortfolioService {
     // ── Audit log ─────────────────────────────────────────────────────────────
 
     public Page<AuditEntryDTO> getAuditLog(AuditFilter filter, Pageable pageable) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
         ProjectScope visible = scope(filter.workspaceId(), filter.deptId());
         ProjectScope scope = blank(filter.project()) ? visible
                 : (p, query, cb) -> cb.and(visible.matches(p, query, cb), named(p, filter.project(), cb));
         Specification<ActivityLog> which = (log, query, cb) -> {
             List<Predicate> all = new ArrayList<>();
-            all.add(scope.contains(log.get("projectId"), query, cb));
+            Predicate inProjects = scope.contains(log.get("projectId"), query, cb);
+            all.add(blank(filter.project()) ? cb.or(inProjects, aboutDepartment(log, filter, actor, query, cb)) : inProjects);
             if (filter.projectId() != null) {
                 all.add(cb.equal(log.get("projectId"), filter.projectId()));
             }
@@ -261,17 +274,70 @@ public class PortfolioService {
         Page<ActivityLog> page = activityLogRepo.findAll(which, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by("id").descending()));
         Map<Long, Project> projects = projectRepo.findAllById(page.map(ActivityLog::getProjectId).toSet()).stream()
                 .collect(Collectors.toMap(Project::getProjectId, Function.identity()));
+        Map<Long, ActivityLog> undone = page.isEmpty() ? Map.of() : activityLogRepo.findByRollbackOfIn(page.map(ActivityLog::getId).toList()).stream()
+                .collect(Collectors.toMap(ActivityLog::getRollbackOf, Function.identity()));
         Set<String> ids = page.stream().flatMap(log -> employeesIn(log).stream()).collect(Collectors.toSet());
+        undone.values().forEach(log -> ids.add(log.getActorEmpId()));
         Map<String, ProjectPersonDTO> people = ids.isEmpty() ? Map.of() : portfolioRepo.people(ids).stream().collect(Collectors.toMap(ProjectPersonDTO::empId, Function.identity()));
-        return page.map(log -> new AuditEntryDTO(ActivityLogResponseDTO.fromEntity(log),
-                projects.get(log.getProjectId()).getProjectKey(), projects.get(log.getProjectId()).getName(),
-                employeesIn(log).stream().map(people::get).filter(Objects::nonNull).toList()));
+        Map<DepartmentWorkspace, String> departments = departmentRepo.findAllById(page.stream().flatMap(log -> departmentOf(log, projects).stream()).toList()).stream()
+                .collect(Collectors.toMap(Department::getDepartmentwkspc, d -> d.getDeptName() == null ? d.getDepartmentwkspc().getDeptId() : d.getDeptName()));
+        boolean superAdmin = "Super-Admin".equals(actor.getRole());
+        Set<DepartmentWorkspace> own = !"Admin".equals(actor.getRole()) ? Set.of() : employeeWorkspaceRepo.findDepartmentsOf(actor.getEmpId()).stream()
+                .map(d -> department(d.workspaceId(), d.deptId())).collect(Collectors.toSet());
+        LocalDateTime now = LocalDateTime.now();
+        return page.map(log -> {
+            Project project = projects.get(log.getProjectId());
+            DepartmentWorkspace department = departmentOf(log, projects).orElse(null);
+            boolean oversight = superAdmin || own.contains(department);
+            return new AuditEntryDTO(ActivityLogResponseDTO.fromEntity(log),
+                    project == null ? null : project.getProjectKey(), project == null ? null : project.getName(),
+                    department == null ? null : department.getWId(), department == null ? null : department.getDeptId(), departments.get(department),
+                    oversight ? log.getIpAddress() : null, log.getRollbackOf(), RollbackService.state(log, undone.get(log.getId()), superAdmin || oversight && !RollbackService.needsSuperAdmin(log), now),
+                    Stream.concat(employeesIn(log).stream(), Stream.ofNullable(undone.get(log.getId())).map(ActivityLog::getActorEmpId)).distinct()
+                            .map(people::get).filter(Objects::nonNull).toList());
+        });
+    }
+
+    /** Entries about departments and people: all for a Super-Admin, those of their departments for an Admin. */
+    private static Predicate aboutDepartment(Root<ActivityLog> log, AuditFilter filter, Employee actor, CriteriaQuery<?> query, CriteriaBuilder cb) {
+        List<Predicate> all = new ArrayList<>();
+        all.add(cb.equal(log.get("projectId"), 0L));
+        if (filter.workspaceId() != null) {
+            all.add(cb.equal(log.get("workspaceId"), filter.workspaceId()));
+        }
+        if (!blank(filter.deptId())) {
+            all.add(cb.equal(log.get("deptId"), filter.deptId()));
+        }
+        if ("Admin".equals(actor.getRole())) {
+            Subquery<Integer> assignment = query.subquery(Integer.class);
+            Root<EmpWorkspace> a = assignment.from(EmpWorkspace.class);
+            all.add(cb.exists(assignment.select(cb.literal(1)).where(cb.equal(a.get("empWorkspaceId").get("empId"), actor.getEmpId()),
+                    cb.equal(a.get("empWorkspaceId").get("workSpaceId"), log.get("workspaceId")), cb.equal(a.get("deptId"), log.get("deptId")))));
+        } else if (!"Super-Admin".equals(actor.getRole())) {
+            return cb.disjunction();
+        }
+        return cb.and(all.toArray(Predicate[]::new));
+    }
+
+    private static Optional<DepartmentWorkspace> departmentOf(ActivityLog log, Map<Long, Project> projects) {
+        Project project = projects.get(log.getProjectId());
+        return project != null ? Optional.of(department(project.getWorkspace().getWId(), project.getDeptId()))
+                : log.getWorkspaceId() == null ? Optional.empty() : Optional.of(department(log.getWorkspaceId(), log.getDeptId()));
+    }
+
+    private static DepartmentWorkspace department(int workspaceId, String deptId) {
+        DepartmentWorkspace id = new DepartmentWorkspace();
+        id.setWId(workspaceId);
+        id.setDeptId(deptId);
+        return id;
     }
 
     private static Set<String> employeesIn(ActivityLog log) {
         Set<String> ids = new TreeSet<>();
         ids.add(log.getActorEmpId());
-        EMPLOYEE_ID.matcher(log.getDescription()).results().forEach(m -> ids.add(m.group()));
+        for (String text : new String[]{log.getDescription(), log.getOldValue(), log.getNewValue()}) {
+            EMPLOYEE_ID.matcher(text == null ? "" : text).results().forEach(m -> ids.add(m.group()));
+        }
         return ids;
     }
 

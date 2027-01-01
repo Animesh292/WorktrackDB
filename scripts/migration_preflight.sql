@@ -1,7 +1,7 @@
 -- ============================================================
 -- migration_preflight.sql  (MySQL 8.0, read-only)
 --
--- Compares one database with every WorkTrack migration, V1 to V9: tables, columns, indexes, foreign keys,
+-- Compares one database with every WorkTrack migration, V1 to V10: tables, columns, indexes, foreign keys,
 -- checks and triggers. MySQL keeps the finished part of a failed migration, so a missing flyway_schema_history
 -- does not prove that a database is untouched.
 --
@@ -17,8 +17,8 @@
 -- GRANTEE of the privilege views are utf8mb3_general_ci and would treat them as one. Every comparison here
 -- therefore converts to utf8mb4 and uses utf8mb4_bin.
 --
--- The expected definitions were read from MySQL 8.0 after running V1 to V9 with the known errors of V1-V6 and V8
--- corrected, which equals B8 and V9. MySqlPreflightTest fails if they no longer match the migrations.
+-- The expected definitions were read from MySQL 8.0 after running V1 to V10 with the known errors of V1-V6 and V8
+-- corrected, which equals B8, V9 and V10. MySqlPreflightTest fails if they no longer match the migrations.
 -- ============================================================
 
 SET NAMES utf8mb4 COLLATE utf8mb4_bin;
@@ -239,7 +239,14 @@ SET @expected = CAST('[
 [8, "COLUMN", "sprints", "active_sprint_guard", "varchar(10) NULL VIRTUAL GENERATED (case when (`state` = ''ACTIVE'') then ''ACTIVE'' else NULL end)"],
 [8, "INDEX", "sprints", "uq_project_one_active_sprint", "UNIQUE (project_id, active_sprint_guard)"],
 [9, "COLUMN", "registration", "pending_email", "varchar(255) NULL VIRTUAL GENERATED (case when (`application_status` = ''Pending'') then `work_email` else NULL end)"],
-[9, "INDEX", "registration", "uq_registration_pending_email", "UNIQUE (pending_email)"]
+[9, "INDEX", "registration", "uq_registration_pending_email", "UNIQUE (pending_email)"],
+[10, "COLUMN", "activity_logs", "dept_id", "varchar(5) NULL"],
+[10, "COLUMN", "activity_logs", "ip_address", "varchar(45) NULL"],
+[10, "COLUMN", "activity_logs", "rollback_of", "bigint NULL"],
+[10, "COLUMN", "activity_logs", "undo_value", "mediumtext NULL"],
+[10, "COLUMN", "activity_logs", "workspace_id", "int NULL"],
+[10, "INDEX", "activity_logs", "idx_activity_department", "(workspace_id, dept_id)"],
+[10, "INDEX", "activity_logs", "uq_activity_rollback_of", "UNIQUE (rollback_of)"]
 ]' AS JSON);
 
 -- Both sides of each join are bound to @schema and compared in utf8mb4_bin, so a second database whose name differs only
@@ -368,7 +375,7 @@ SELECT '3 DIFFERENCES' AS section, c.* FROM (
   FROM information_schema.columns
   WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema AND collation_name IS NOT NULL AND NOT (CONVERT(table_name USING utf8mb4) MEMBER OF (COALESCE(CAST(@histories AS JSON), JSON_ARRAY())))
   HAVING COUNT(DISTINCT collation_name) > 1
-) c ORDER BY migration, table_name, kind, object_name;
+) c ORDER BY LENGTH(migration), migration, table_name, kind, object_name;
 
 -- 4. Flyway history of this database, including failed attempts
 SET SESSION group_concat_max_len = 100000;

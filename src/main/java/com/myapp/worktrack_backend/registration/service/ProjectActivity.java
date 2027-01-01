@@ -17,6 +17,9 @@ public class ProjectActivity {
     public static final String PROJECT_MEMBER = "PROJECT_MEMBER";
     public static final String WORK_ITEM = "WORK_ITEM";
     public static final String SPRINT = "SPRINT";
+    public static final String DEPARTMENT = "DEPARTMENT";
+    public static final String EMPLOYEE = "EMPLOYEE";
+    public static final String REGISTRATION = "REGISTRATION";
 
     private final ApplicationEventPublisher events;
 
@@ -26,8 +29,20 @@ public class ProjectActivity {
 
     public void record(Long projectId, String entityType, Long entityId, String action, Employee actor,
                        String description, String oldValue, String newValue) {
+        record(projectId, entityType, entityId, action, actor, description, oldValue, newValue, null);
+    }
+
+    private void record(Long projectId, String entityType, Long entityId, String action, Employee actor,
+                        String description, String oldValue, String newValue, String undoValue) {
         events.publishEvent(ProjectActivityEvent.forAuditOnly(
-                projectId, entityType, entityId, action, actor.getEmpId(), description, oldValue, newValue));
+                projectId, entityType, entityId, action, actor.getEmpId(), description, oldValue, newValue, undoValue));
+    }
+
+    /** An action on a department or a person, which belongs to a department and not to a project. */
+    public void recordInDepartment(Integer workspaceId, String deptId, String entityType, Long entityId, String action, Employee actor,
+                                   String description, String oldValue, String newValue) {
+        events.publishEvent(ProjectActivityEvent.forOrganisation(
+                workspaceId, deptId, entityType, entityId, action, actor.getEmpId(), actor.getEmpId() + " " + description, oldValue, newValue));
     }
 
     /** Records that an item was planned into another sprint. Null is the backlog. */
@@ -42,7 +57,7 @@ public class ProjectActivity {
                            String subject, Changes changes) {
         if (!changes.isEmpty()) {
             record(projectId, entityType, entityId, action, actor,
-                    actor.getEmpId() + " changed " + changes.fields() + " of " + subject, changes.oldValues(), changes.newValues());
+                    actor.getEmpId() + " changed " + changes.fields() + " of " + subject, changes.oldValues(), changes.newValues(), changes.undoValues());
         }
     }
 }

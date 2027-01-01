@@ -50,10 +50,10 @@ test('a Super-Admin sees everything and can look at one department', async ({ pa
   const { projectsByStatus } = await (await apiAs(request, 'asha@worktrack.test'))('GET', '/portfolio/summary')
   await signIn(page, 'asha@worktrack.test')
   await expect(kpi(page, 'Running projects')).toContainText(String(projectsByStatus.ACTIVE))
-  await page.getByRole('link', { name: /^View all \d departments$/ }).click()
-  await expect(page.getByRole('row')).toHaveCount(5)
-  await expect(page.getByRole('row', { name: /Design/ })).toHaveText('DesignBengaluruNone21111')
+  await page.getByRole('link', { name: /^View all \d+ departments$/ }).click()
+  await expect(page.getByRole('region', { name: 'Bengaluru' }).getByRole('row', { name: /Design/ })).toHaveText('Design D3ActiveNone2 of 1001111')
   await page.getByRole('link', { name: 'Design' }).click()
+  await page.getByRole('link', { name: 'Dashboard' }).click()
   await expect(page).toHaveURL('/?department=1:D3')
   await expect(kpi(page, 'Running projects').locator('.sr-only')).toHaveText('1')
   // Every "View all" keeps the department

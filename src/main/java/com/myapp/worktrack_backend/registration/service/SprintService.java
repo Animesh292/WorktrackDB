@@ -357,7 +357,8 @@ public class SprintService {
         return WorkItemResponseDTO.fromEntity(item);
     }
 
-    private WorkItem moveToSprint(Employee actor, WorkItem item, Long sprintId) {
+    /** Call with the project locked. */
+    WorkItem moveToSprint(Employee actor, WorkItem item, Long sprintId) {
         Long from = item.getSprintId();
         if (Objects.equals(from, sprintId)) {
             return item;

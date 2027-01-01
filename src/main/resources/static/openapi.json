@@ -4797,7 +4797,7 @@
           "Activity"
         ],
         "operationId": "getAuditLog",
-        "summary": "History of all projects the caller can open, newest first, with the names of the people in it",
+        "summary": "History of the projects the caller can open, and for an Admin and Super-Admin also of departments and people. Newest first, with the names of the people in it",
         "parameters": [
           {
             "name": "q",
@@ -4900,6 +4900,233 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/admin/workspaces/{workspaceId}/departments": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "createDepartment",
+        "summary": "Create an active department. Super-Admin only",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDepartmentRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentResponseDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/admin/workspaces/{workspaceId}/departments/{deptId}": {
+      "put": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "updateDepartment",
+        "summary": "Replace the name, capacity and budget of a department. Super-Admin only",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDepartmentRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentResponseDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/admin/workspaces/{workspaceId}/departments/{deptId}/status": {
+      "patch": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "changeDepartmentStatus",
+        "summary": "Make a department inactive or active again. The projects of an inactive one can only be read. Super-Admin only",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartmentStatusUpdateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentResponseDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/audit-log/{entryId}/rollback": {
+      "post": {
+        "tags": [
+          "Activity"
+        ],
+        "operationId": "rollBack",
+        "summary": "Undo one action within 24 hours. Admin of the department or Super-Admin, who also need the right to do the opposite action. The rollback is a new entry",
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -5086,14 +5313,16 @@
           },
           "projectId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Missing for an entry about a department or a person"
           },
           "entityType": {
             "$ref": "#/components/schemas/EntityType"
           },
           "entityId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Missing for an entry about a department"
           },
           "action": {
             "type": "string"
@@ -5559,6 +5788,21 @@
           "pendingReviews": {
             "type": "integer",
             "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "budget": {
+            "type": "number"
+          },
+          "restingProjects": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unfinished projects that nobody can work on, because the department is inactive"
           }
         }
       },
@@ -5679,7 +5923,10 @@
           "PROJECT",
           "PROJECT_MEMBER",
           "WORK_ITEM",
-          "SPRINT"
+          "SPRINT",
+          "DEPARTMENT",
+          "EMPLOYEE",
+          "REGISTRATION"
         ]
       },
       "Figures": {
@@ -7411,6 +7658,28 @@
           "projectName": {
             "type": "string"
           },
+          "workspaceId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deptId": {
+            "type": "string"
+          },
+          "deptName": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": "string",
+            "description": "Only for an Admin of the department or a Super-Admin, and only for actions since addresses are recorded"
+          },
+          "rollbackOf": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The entry that this one rolled back"
+          },
+          "rollback": {
+            "$ref": "#/components/schemas/RollbackDTO"
+          },
           "people": {
             "type": "array",
             "items": {
@@ -7508,6 +7777,90 @@
           },
           "empty": {
             "type": "boolean"
+          }
+        }
+      },
+      "RollbackDTO": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "POSSIBLE",
+              "LOCKED",
+              "DONE",
+              "NOT_SUPPORTED",
+              "NOT_ALLOWED"
+            ],
+            "description": "LOCKED: more than 24 hours old. NOT_SUPPORTED: this kind of action cannot be undone. NOT_ALLOWED: the caller may only read the entry"
+          },
+          "until": {
+            "type": "string",
+            "example": "2027-01-02T14:30:00",
+            "description": "When the action is or was locked, in the time of the server"
+          },
+          "doneByEmpId": {
+            "type": "string"
+          },
+          "doneAt": {
+            "type": "string",
+            "example": "2027-01-01T15:00:00"
+          }
+        }
+      },
+      "SaveDepartmentRequestDTO": {
+        "required": [
+          "deptName",
+          "capacity"
+        ],
+        "type": "object",
+        "properties": {
+          "deptName": {
+            "minLength": 1,
+            "maxLength": 255,
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Without it the department has no budget"
+          }
+        }
+      },
+      "CreateDepartmentRequestDTO": {
+        "required": [
+          "deptId",
+          "settings"
+        ],
+        "type": "object",
+        "properties": {
+          "deptId": {
+            "type": "string",
+            "pattern": "[A-Z0-9]{1,5}"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SaveDepartmentRequestDTO"
+          }
+        }
+      },
+      "DepartmentStatusUpdateDTO": {
+        "required": [
+          "newStatus"
+        ],
+        "type": "object",
+        "properties": {
+          "newStatus": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Inactive"
+            ]
           }
         }
       }

@@ -3,33 +3,84 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, data } from '../api/client'
 import type { components } from '../api/schema'
+import { useMe } from '../auth/useMe'
 import { placeKey, type Place } from '../pages/people/useDepartments'
-import { namesFrom, personName } from '../work/names'
-import { parseTime, startOfDay, timeAgo } from '../work/time'
+import { changesIn, summary } from '../work/activity'
+import { nameAndId, namesFrom, personName } from '../work/names'
+import { useChange } from '../work/project'
+import { addressText, effectOf } from '../work/rollback'
+import { istTime, parseTime, startOfIstDay, timeLeft } from '../work/time'
 import { EntryText } from './ActivityList'
-import { ErrorNote, Field, Loading, SelectField } from './ui'
+import { Dialog, ErrorNote, Field, Loading, SelectField } from './ui'
 
 export type AuditEntry = components['schemas']['AuditEntryDTO']
 type Kind = components['schemas']['EntityType']
 
-const KINDS: Record<Kind, string> = { PROJECT: 'Project', PROJECT_MEMBER: 'Members', WORK_ITEM: 'Work items', SPRINT: 'Sprints' }
+const KINDS: Record<Kind, string> = {
+  PROJECT: 'Projects', PROJECT_MEMBER: 'Members', WORK_ITEM: 'Work items', SPRINT: 'Sprints', DEPARTMENT: 'Departments', EMPLOYEE: 'Employees', REGISTRATION: 'Applications',
+}
+const IN_PROJECTS: Kind[] = ['PROJECT', 'PROJECT_MEMBER', 'WORK_ITEM', 'SPRINT']
 
-export function AuditRow({ audit, withProject }: { audit: AuditEntry; withProject: boolean }) {
+const Time = ({ value }: { value: string }) => <time dateTime={parseTime(value).toISOString()}>{istTime(value)}</time>
+
+export function AuditRow({ audit, withProject, onRollBack }: { audit: AuditEntry; withProject: boolean; onRollBack?: (audit: AuditEntry) => void }) {
+  const leads = useMe().data?.role !== 'Staff'
   const entry = audit.entry ?? {}
   const people = audit.people ?? []
-  const actor = personName(people.find((p) => p.empId === entry.actorEmpId) ?? { empId: entry.actorEmpId })
+  const person = (empId: string | undefined) => people.find((p) => p.empId === empId) ?? { empId }
   return (
     <li className="audit-row">
-      <span className="avatar" aria-hidden="true">{initials(actor)}</span>
-      <div>
+      <span className="avatar" aria-hidden="true">{initials(personName(person(entry.actorEmpId)))}</span>
+      <div className="audit-what">
+        {audit.rollbackOf != null && <span className="pill">Rollback</span>}
         <EntryText entry={entry} names={namesFrom(people)} />
         <p className="audit-meta">
-          {withProject && <><Link to={`/projects/${entry.projectId}/history`}>{audit.projectName}</Link> </>}
-          {entry.entityType === 'WORK_ITEM' && <><Link to={`/projects/${entry.projectId}/work-items/${entry.entityId}`}>Open item</Link> </>}
-          {entry.timestamp && <time dateTime={parseTime(entry.timestamp).toISOString()}>{timeAgo(entry.timestamp)}</time>}
+          {entry.timestamp && <Time value={entry.timestamp} />}
+          <span>By {nameAndId(person(entry.actorEmpId))}</span>
+          {leads && <span>{addressText(audit.ipAddress)}</span>}
+          {withProject && entry.projectId != null && <Link to={`/projects/${entry.projectId}/history`}>{audit.projectName}</Link>}
+          {entry.projectId == null && audit.deptName && <span>{audit.deptName}</span>}
+          {entry.entityType === 'WORK_ITEM' && <Link to={`/projects/${entry.projectId}/work-items/${entry.entityId}`}>Open item</Link>}
         </p>
       </div>
+      {onRollBack && leads && <RollbackState audit={audit} by={(empId) => personName(person(empId))} onRollBack={() => onRollBack(audit)} />}
     </li>
+  )
+}
+
+function RollbackState({ audit, by, onRollBack }: { audit: AuditEntry; by: (empId: string | undefined) => string; onRollBack: () => void }) {
+  const { state, until, doneByEmpId, doneAt } = audit.rollback ?? {}
+  return (
+    <div className="audit-undo">
+      {state === 'POSSIBLE' && <><button type="button" className="button-quiet" onClick={onRollBack}>Roll back<span className="sr-only">: {audit.entry?.description}</span></button><small>{timeLeft(until!)} left</small></>}
+      {state === 'LOCKED' && <small title={`Locked since ${istTime(until!)}`}><Lock />Locked after 24 hours</small>}
+      {state === 'DONE' && <small>Rolled back by {by(doneByEmpId)}, {istTime(doneAt!)}</small>}
+      {state === 'NOT_SUPPORTED' && <small>Cannot be rolled back</small>}
+      {state === 'NOT_ALLOWED' && <small>{audit.entry?.entityType === 'DEPARTMENT' || audit.entry?.action === 'EMPLOYEE_ROLE_CHANGED' ? 'Only a Super-Admin can roll this back' : 'Only an Admin of the department can roll this back'}</small>}
+    </div>
+  )
+}
+
+function Lock() {
+  return <svg className="lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+}
+
+function RollBackDialog({ audit, onClose }: { audit: AuditEntry; onClose: () => void }) {
+  const entry = audit.entry ?? {}
+  const names = namesFrom(audit.people ?? [])
+  const run = useChange(() => api.POST('/audit-log/{entryId}/rollback', { params: { path: { entryId: entry.id! } }, parseAs: 'text' }), onClose)
+  return (
+    <Dialog title="Roll back this action?" onClose={onClose}>
+      <ErrorNote error={run.error} />
+      <blockquote>{names.inText(summary(entry))}<br />{entry.timestamp && <Time value={entry.timestamp} />}</blockquote>
+      <p>{effectOf(entry)}</p>
+      {changesIn(entry).map((c) => <p key={c.field} className="change">{c.field}: <del>{names.inText(c.to)}</del> back to <ins>{names.inText(c.from)}</ins></p>)}
+      <p className="hint">The rollback is written to the audit log under your name. It is refused if somebody changed the same thing again after this action.</p>
+      <div className="actions">
+        <button type="button" disabled={run.isPending} onClick={() => run.mutate(undefined)}>{run.isPending ? 'Rolling back…' : 'Roll back'}</button>
+        <button type="button" className="button-quiet" onClick={onClose}>Not now</button>
+      </div>
+    </Dialog>
   )
 }
 
@@ -38,16 +89,18 @@ export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('')
 }
 
-/** The audit log of one project, or of every project the person can open. */
+/** The audit log of one project, or of everything the person can open. */
 export function AuditEntries({ projectId, places = [], department = '' }: { projectId?: number; places?: Place[]; department?: string }) {
+  const staff = useMe().data?.role === 'Staff'
   const [filter, setFilter] = useState({ q: '', department, kind: '', from: '', to: '' })
+  const [undoing, setUndoing] = useState<AuditEntry | null>(null)
   const [workspace, deptId] = filter.department.split(':')
   const bind = (name: keyof typeof filter) => ({ value: filter[name], onChange: (e: { target: { value: string } }) => setFilter((old) => ({ ...old, [name]: e.target.value })) })
   const log = useInfiniteQuery({
     queryKey: ['audit', projectId, filter],
     queryFn: ({ pageParam }) => data(api.GET('/audit-log', { params: { query: {
       projectId, workspaceId: Number(workspace) || undefined, deptId, q: filter.q.trim() || undefined, entityType: (filter.kind || undefined) as Kind | undefined,
-      from: filter.from ? startOfDay(filter.from) : undefined, before: filter.to ? startOfDay(filter.to, 1) : undefined, page: pageParam, size: 20,
+      from: filter.from ? startOfIstDay(filter.from) : undefined, before: filter.to ? startOfIstDay(filter.to, 1) : undefined, page: pageParam, size: 20,
     } } })),
     initialPageParam: 0,
     getNextPageParam: (page) => (page.last === false ? (page.number ?? 0) + 1 : undefined),
@@ -55,6 +108,7 @@ export function AuditEntries({ projectId, places = [], department = '' }: { proj
   // An entry written between two requests moves the others to the next page, so the same one can arrive twice
   const entries = [...new Map(log.data?.pages.flatMap((p) => p.content ?? []).map((e) => [e.entry?.id, e])).values()]
   const filtered = Object.values(filter).some(Boolean)
+  const kinds = projectId || staff ? IN_PROJECTS : (Object.keys(KINDS) as Kind[])
   return (
     <>
       <form className="filters" onSubmit={(e) => e.preventDefault()}>
@@ -67,7 +121,7 @@ export function AuditEntries({ projectId, places = [], department = '' }: { proj
         )}
         <SelectField label="What changed" {...bind('kind')}>
           <option value="">Everything</option>
-          {Object.entries(KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {kinds.map((kind) => <option key={kind} value={kind}>{KINDS[kind]}</option>)}
         </SelectField>
         <Field label="From" type="date" max={filter.to || undefined} {...bind('from')} />
         <Field label="To" type="date" min={filter.from || undefined} {...bind('to')} />
@@ -77,12 +131,13 @@ export function AuditEntries({ projectId, places = [], department = '' }: { proj
       {log.data && entries.length === 0 && (filtered
         ? <p className="empty-state"><strong>No entry matches these filters</strong>Choose a longer period or another kind of change.</p>
         : <NoEntries />)}
-      <ol className="audit" aria-label="History">{entries.map((e) => <AuditRow key={e.entry?.id} audit={e} withProject={!projectId} />)}</ol>
+      <ol className="audit" aria-label="History">{entries.map((e) => <AuditRow key={e.entry?.id} audit={e} withProject={!projectId} onRollBack={setUndoing} />)}</ol>
       {log.hasNextPage && <button type="button" className="button-quiet" disabled={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>Show older</button>}
+      {undoing && <RollBackDialog audit={undoing} onClose={() => setUndoing(null)} />}
     </>
   )
 }
 
 export function NoEntries() {
-  return <p className="empty-state"><strong>No project activity recorded yet</strong>Changes to projects, members, sprints and work items appear here as soon as they happen.</p>
+  return <p className="empty-state"><strong>No activity recorded yet</strong>Changes to projects, members, sprints and work items appear here as soon as they happen.</p>
 }

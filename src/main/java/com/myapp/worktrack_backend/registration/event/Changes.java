@@ -12,11 +12,13 @@ public class Changes {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final Map<String, String> before = new LinkedHashMap<>();
+    private final Map<String, String> full = new LinkedHashMap<>();
     private final Map<String, String> after = new LinkedHashMap<>();
 
     public Changes add(String field, Object oldValue, Object newValue) {
         if (!Objects.equals(oldValue, newValue)) {
             before.put(field, text(oldValue));
+            full.put(field, oldValue == null ? null : oldValue.toString());
             after.put(field, text(newValue));
         }
         return this;
@@ -38,7 +40,13 @@ public class Changes {
         return JSON.writeValueAsString(after);
     }
 
-    private static String text(Object value) {
+    /** The previous values without shortening, or null if none was shortened. */
+    public String undoValues() {
+        return full.equals(before) ? null : JSON.writeValueAsString(full);
+    }
+
+    /** A value as it appears in the history. */
+    public static String text(Object value) {
         if (value == null) {
             return null;
         }

@@ -19,9 +19,9 @@ public record ActivityLogResponseDTO(
     public static ActivityLogResponseDTO fromEntity(ActivityLog log) {
         return new ActivityLogResponseDTO(
                 log.getId(),
-                log.getProjectId(),
+                log.getProjectId() == 0 ? null : log.getProjectId(), // 0 is an entry about a department or a person
                 log.getEntityType(),
-                log.getEntityId(),
+                log.getEntityId() == 0 ? null : log.getEntityId(),
                 log.getAction(),
                 log.getActorEmpId(),
                 log.getDescription(),

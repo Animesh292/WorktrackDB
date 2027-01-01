@@ -344,7 +344,7 @@ public class WorkItemService {
         return employee == null ? null : employee.getEmpId();
     }
 
-    private static void validateDates(LocalDate start, LocalDate due) {
+    static void validateDates(LocalDate start, LocalDate due) {
         if (start != null && due != null && due.isBefore(start)) {
             throw new IllegalArgumentException("Due date must be on or after the start date");
         }

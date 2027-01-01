@@ -6,6 +6,7 @@ import { ApiError } from './api/errors'
 import { PublicLayout, SignedInLayout } from './components/layouts'
 import { AuditLog } from './pages/AuditLog'
 import { ChangePassword } from './pages/ChangePassword'
+import { DepartmentPage } from './pages/DepartmentPage'
 import { Departments } from './pages/Departments'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
@@ -63,6 +64,7 @@ const router = createBrowserRouter([
       { path: '/audit-log', element: <AuditLog /> },
       { path: '/work', element: <Work /> },
       { path: '/departments', element: <Departments /> },
+      { path: '/departments/:workspaceId/:deptId', element: <DepartmentPage /> },
       { path: '/projects', element: <Projects /> },
       {
         path: '/projects/:projectId',

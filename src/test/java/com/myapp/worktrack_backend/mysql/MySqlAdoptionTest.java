@@ -43,6 +43,8 @@ class MySqlAdoptionTest {
     private static final String HISTORY = "flyway_schema_history", NEW_HISTORY = "worktrack_schema_history";
     private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
     private static final String V9 = "V9__one_pending_registration_per_email.sql";
+    private static final String V10 = "V10__audit_log_origin_and_rollback.sql";
+    private static final int LATEST = 10;
     /** Table, column, index or foreign key already exists. */
     private static final Set<Integer> ALREADY_EXISTS = Set.of(1050, 1060, 1061, 1826);
     /** Listed in HANDOFF.md to tell case 1 from case 2. */
@@ -86,8 +88,8 @@ class MySqlAdoptionTest {
     private void adoptWithBaseline8(String history) throws Exception {
         assertSchemaCompleteUpTo(8);
         startApplication(table(history), "WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true", "WORKTRACK_FLYWAY_BASELINE_VERSION=8");
-        assertEquals(List.of("8 BASELINE << Flyway Baseline >>", "9 SQL " + V9), executed(history));
-        assertSchemaCompleteUpTo(9);
+        assertEquals(List.of("8 BASELINE << Flyway Baseline >>", "9 SQL " + V9, "10 SQL " + V10), executed(history));
+        assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing(table(history));
     }
 
@@ -216,7 +218,7 @@ class MySqlAdoptionTest {
     void publishedChecksumsAreTheOnesInTheHandoff() throws Exception {
         Map<String, Integer> resolved = new TreeMap<>();
         for (MigrationInfo info : flyway().load().info().all()) {
-            if (info.getVersion() != null && !info.getType().isBaseline() && !info.getVersion().getVersion().equals("9")) {
+            if (info.getVersion() != null && !info.getType().isBaseline() && Integer.parseInt(info.getVersion().getVersion()) <= 8) {
                 resolved.put(info.getVersion().getVersion(), info.getChecksum());
             }
         }
@@ -236,7 +238,7 @@ class MySqlAdoptionTest {
     }
 
     @Test
-    void case1_matchingHistoryContinuesWithV9Only(@TempDir Path used) throws Exception {
+    void case1_matchingHistoryContinuesWithTheNewMigrationsOnly(@TempDir Path used) throws Exception {
         successfulHistoryWithPublishedChecksums(used);
         insertSampleData();
         assertSchemaCompleteUpTo(8);
@@ -246,10 +248,10 @@ class MySqlAdoptionTest {
 
         assertKept(before);
         List<String> executed = executed(HISTORY);
-        assertEquals(9, executed.size(), executed.toString());
-        assertEquals("9 SQL " + V9, executed.get(8));
+        assertEquals(10, executed.size(), executed.toString());
+        assertEquals(List.of("9 SQL " + V9, "10 SQL " + V10), executed.subList(8, 10));
         assertFalse(executed.toString().contains("B8__"), "the baseline migration is ignored");
-        assertSchemaCompleteUpTo(9);
+        assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing();
     }
 
@@ -280,16 +282,17 @@ class MySqlAdoptionTest {
         String files = "WORKTRACK_FLYWAY_LOCATIONS=filesystem:" + used;
         String both = startFails("WORKTRACK_FLYWAY_LOCATIONS=classpath:db/migration,filesystem:" + used);
         assertTrue(both.contains("more than one migration with version"), both);
-        startApplication(files);
-        assertEquals(8, executed(HISTORY).size(), "a migration that was not copied is not reported");
+        String forgotten = startFails(files); // V9 and V10 were not copied. Hibernate misses a column of V10, Flyway says nothing
+        assertTrue(forgotten.contains("missing column"), forgotten);
+        assertEquals(8, executed(HISTORY).size());
         Files.copy(MIGRATIONS.resolve(V9), used.resolve(V9));
+        Files.copy(MIGRATIONS.resolve(V10), used.resolve(V10));
 
         startApplication(files);
 
         assertKept(before);
-        assertEquals(9, executed(HISTORY).size());
-        assertEquals("9 SQL " + V9, executed(HISTORY).get(8));
-        assertSchemaCompleteUpTo(9);
+        assertEquals(List.of("9 SQL " + V9, "10 SQL " + V10), executed(HISTORY).subList(8, 10));
+        assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing(files);
         assertTrue(startFails().contains("checksum mismatch"), "forgetting WORKTRACK_FLYWAY_LOCATIONS is refused");
     }
@@ -346,7 +349,7 @@ class MySqlAdoptionTest {
 
         assertThrows(Exception.class, () -> startApplication()); // WORKTRACK_FLYWAY_TABLE forgotten
         assertEquals(oldHistory.size() + 1, history(HISTORY).size(), "Flyway tried V2 and recorded the failure in the old table");
-        assertSchemaCompleteUpTo(9);
+        assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing(table(NEW_HISTORY));
     }
 
@@ -449,19 +452,19 @@ class MySqlAdoptionTest {
         insertSampleData();
         var before = allRows();
         startApplication("WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true", "WORKTRACK_FLYWAY_BASELINE_VERSION=9");
-        assertEquals(List.of("9 BASELINE << Flyway Baseline >>"), executed(HISTORY));
+        assertEquals(List.of("9 BASELINE << Flyway Baseline >>", "10 SQL " + V10), executed(HISTORY));
         assertKept(before);
-        assertSchemaCompleteUpTo(9);
+        assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing();
     }
 
     // ── Case 6: new, empty database ───────────────────────────────────────────
 
     @Test
-    void case6_emptyDatabaseRunsB8AndV9() throws Exception {
+    void case6_emptyDatabaseRunsB8AndTheLaterMigrations() throws Exception {
         startApplication();
-        assertEquals(List.of("8 SQL_BASELINE B8__complete_schema.sql", "9 SQL " + V9), executed(HISTORY));
-        assertSchemaCompleteUpTo(9);
+        assertEquals(List.of("8 SQL_BASELINE B8__complete_schema.sql", "9 SQL " + V9, "10 SQL " + V10), executed(HISTORY));
+        assertSchemaCompleteUpTo(LATEST);
         insertSampleData();
         laterStartsChangeNothing();
     }

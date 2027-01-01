@@ -15,6 +15,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 public class ActivityLogService {
@@ -50,8 +52,18 @@ public class ActivityLogService {
         log.setDescription(ProjectActivityEvent.shorten(event.description(), 500));
         log.setOldValue(event.oldValue());
         log.setNewValue(event.newValue());
+        log.setUndoValue(event.undoValue());
+        log.setWorkspaceId(event.workspaceId());
+        log.setDeptId(event.deptId());
+        log.setIpAddress(clientAddress());
 
         activityLogRepo.save(log);
+    }
+
+    /** The address the server sees, as for the login limit. Behind a proxy it needs WORKTRACK_FORWARD_HEADERS_STRATEGY. */
+    private static String clientAddress() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes request
+                ? ProjectActivityEvent.shorten(request.getRequest().getRemoteAddr(), 45) : null;
     }
 
     @Transactional(readOnly = true)

@@ -33,8 +33,9 @@ public class ApplicationStateService {
     private final WorkspaceRepo workspaceRepo;
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final AuthenticatedEmployeeDetails authenticatedEmployeeDetails;
+    private final ProjectActivity activity;
 
-    public ApplicationStateService(EmployeeRepo emprepo, RegistrationRepo registRepo, PasswordEncoder passwordEncoder, LoginRepo loginRepo, AuthorizationService authorizationService, DepartmentRepo departmentRepo, WorkspaceRepo workspaceRepo, EmployeeWorkspaceRepo empWorkspaceRepo, AuthenticatedEmployeeDetails authenticatedEmployeeDetails) {
+    public ApplicationStateService(EmployeeRepo emprepo, RegistrationRepo registRepo, PasswordEncoder passwordEncoder, LoginRepo loginRepo, AuthorizationService authorizationService, DepartmentRepo departmentRepo, WorkspaceRepo workspaceRepo, EmployeeWorkspaceRepo empWorkspaceRepo, AuthenticatedEmployeeDetails authenticatedEmployeeDetails, ProjectActivity activity) {
         this.emprepo=emprepo;
         this.registrepo=registRepo;
         this.passwordEncoder=passwordEncoder;
@@ -44,6 +45,7 @@ public class ApplicationStateService {
         this.workspaceRepo=workspaceRepo;
         this.employeeWorkspaceRepo=empWorkspaceRepo;
         this.authenticatedEmployeeDetails=authenticatedEmployeeDetails;
+        this.activity=activity;
     }
 
     // READ_COMMITTED: the capacity count must see employees committed while this transaction waited for the
@@ -157,6 +159,8 @@ public class ApplicationStateService {
 
         loginRepo.save(newUser);
         registrepo.save(regisRec);
+        activity.recordInDepartment(verifiedWorkspace.getWId(), department.getDepartmentwkspc().getDeptId(), ProjectActivity.EMPLOYEE, finalEmp.getEmployeeId(),
+                "EMPLOYEE_APPROVED", authenticatedEmployeeDetails.getAuthEmployeeDetails(), "approved " + empId + " as " + finalEmp.getRole(), null, finalEmp.getRole());
         //Structure response in DTO
         EmployeeCreationDTO ecdto = new EmployeeCreationDTO();
         ecdto.setEmpId(finalEmp.getEmpId());
@@ -191,6 +195,8 @@ public class ApplicationStateService {
         authorizationService.authorize(Action.reject_registration, regRec, null, null);
         regRec.setApplicationStatus("Rejected");
         registrepo.save(regRec);
+        activity.recordInDepartment(regRec.getWorkspaceId(), regRec.getDepartmentId(), ProjectActivity.REGISTRATION, (long) regRec.getRegID(),
+                "REGISTRATION_REJECTED", authenticatedEmployeeDetails.getAuthEmployeeDetails(), "rejected the application of " + regRec.getFirstName() + " " + regRec.getLastName(), "Pending", "Rejected");
         return "Application Rejected successfully";
     }
 }

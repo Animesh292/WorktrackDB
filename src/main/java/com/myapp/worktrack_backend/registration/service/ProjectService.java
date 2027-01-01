@@ -277,13 +277,13 @@ public class ProjectService {
         return toResponseDTO(saved);
     }
 
-    private static void validateDates(LocalDate start, LocalDate target) {
+    static void validateDates(LocalDate start, LocalDate target) {
         if (start != null && target != null && target.isBefore(start)) {
             throw new IllegalArgumentException("Target end date must be on or after the start date");
         }
     }
 
-    private static void validateCompletionDate(LocalDate start, LocalDate completion) {
+    static void validateCompletionDate(LocalDate start, LocalDate completion) {
         if (completion == null) {
             return;
         }

@@ -9,6 +9,8 @@ import com.myapp.worktrack_backend.registration.entity.Login;
 import com.myapp.worktrack_backend.registration.event.ProjectActivityEvent;
 import com.myapp.worktrack_backend.registration.exceptionhandler.EmployeeNotFoundException;
 import com.myapp.worktrack_backend.registration.repository.EmployeeRepo;
+import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo;
+import com.myapp.worktrack_backend.registration.dto.MyDepartmentDTO;
 import com.myapp.worktrack_backend.registration.repository.LoginRepo;
 import com.myapp.worktrack_backend.registration.repository.RegistrationRepo;
 import com.myapp.worktrack_backend.registration.security.TemporaryPasswordGenerator;
@@ -27,10 +29,13 @@ public class EmployeeLifecycleService {
     private final LoginAttemptLimiter attemptLimiter;
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final ApplicationEventPublisher events;
+    private final ProjectActivity activity;
+    private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
 
     public EmployeeLifecycleService(AuthorizationService authorizationService, EmployeeRepo employeeRepo, LoginRepo loginRepo,
                                     RegistrationRepo registrationRepo, PasswordEncoder passwordEncoder, LoginAttemptLimiter attemptLimiter,
-                                    AuthenticatedEmployeeDetails authEmpDetails, ApplicationEventPublisher events) {
+                                    AuthenticatedEmployeeDetails authEmpDetails, ApplicationEventPublisher events,
+                                    ProjectActivity activity, EmployeeWorkspaceRepo employeeWorkspaceRepo) {
         this.authorizationService = authorizationService;
         this.employeeRepo = employeeRepo;
         this.loginRepo = loginRepo;
@@ -39,6 +44,8 @@ public class EmployeeLifecycleService {
         this.attemptLimiter = attemptLimiter;
         this.authEmpDetails = authEmpDetails;
         this.events = events;
+        this.activity = activity;
+        this.employeeWorkspaceRepo = employeeWorkspaceRepo;
     }
 
     /**
@@ -63,6 +70,7 @@ public class EmployeeLifecycleService {
                 .map(n -> n.getFirstName() + " " + n.getLastName() + " (" + actor.getEmpId() + ")").orElse(actor.getEmpId());
         events.publishEvent(ProjectActivityEvent.forNotificationOnly(actor.getEmpId(), targetEmployee.getEmployeeId(), "Your password was reset",
                 "Done by " + actorName + ". If you did not ask for this, tell your administrator.", null));
+        record(targetEmployee, "PASSWORD_RESET", "reset the password of", null, null);
         return new TemporaryPasswordDTO(targetEmployee.getEmpId(), login.getWorkEmail(), temporaryPassword);
     }
 
@@ -71,6 +79,7 @@ public class EmployeeLifecycleService {
         Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(empId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Employee not found"));
         authorizationService.authorize(Action.suspend_employee, targetEmployee, null, null);
+        record(targetEmployee, "EMPLOYEE_SUSPENDED", "suspended", targetEmployee.getEmployeeStatus(), "Suspended");
         targetEmployee.setEmployeeStatus("Suspended");
         employeeRepo.save(targetEmployee);
     }
@@ -80,6 +89,7 @@ public class EmployeeLifecycleService {
         Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(empId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Employee doesn't exist"));
         authorizationService.authorize(Action.activate_employee, targetEmployee, null, null);
+        record(targetEmployee, "EMPLOYEE_ACTIVATED", "activated", targetEmployee.getEmployeeStatus(), "Active");
         targetEmployee.setEmployeeStatus("Active");
         employeeRepo.save(targetEmployee); // explicit save — do not rely solely on dirty-checking
     }
@@ -89,6 +99,7 @@ public class EmployeeLifecycleService {
         Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(empId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Employee doesn't exist"));
         authorizationService.authorize(Action.terminate_employee, targetEmployee, null, null);
+        record(targetEmployee, "EMPLOYEE_TERMINATED", "terminated", targetEmployee.getEmployeeStatus(), "Terminated");
         targetEmployee.setEmployeeStatus("Terminated");
         employeeRepo.save(targetEmployee);
         // EmpWorkspace rows are intentionally preserved — termination must not delete assignment history
@@ -107,7 +118,15 @@ public class EmployeeLifecycleService {
         Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(targetEmpId)
                 .orElseThrow(() -> new EmployeeNotFoundException("Target employee not found"));
         authorizationService.authorize(Action.change_role, targetEmployee, requestedRole, null);
+        record(targetEmployee, "EMPLOYEE_ROLE_CHANGED", "changed the role of", targetEmployee.getRole(), requestedRole);
         targetEmployee.setRole(requestedRole);
         employeeRepo.save(targetEmployee);
+    }
+
+    /** In the audit log of the department the employee works in. */
+    private void record(Employee target, String action, String verb, String oldValue, String newValue) {
+        var department = employeeWorkspaceRepo.findDepartmentsOf(target.getEmpId()).stream().findFirst();
+        activity.recordInDepartment(department.map(MyDepartmentDTO::workspaceId).orElse(null), department.map(MyDepartmentDTO::deptId).orElse(null),
+                ProjectActivity.EMPLOYEE, target.getEmployeeId(), action, authEmpDetails.getAuthEmployeeDetails(), verb + " " + target.getEmpId(), oldValue, newValue);
     }
 }

@@ -11,9 +11,22 @@ export function timeAgo(value: string, now = new Date()): string {
   return parseTime(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
-/** The start of a day in the person's time zone, as the API expects it: in UTC and without a zone. */
-export function startOfDay(date: string, daysLater = 0): string {
-  const day = new Date(`${date}T00:00:00`)
-  day.setDate(day.getDate() + daysLater)
-  return day.toISOString().slice(0, 19)
+const IST = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })
+
+/** The exact moment in Indian time, wherever the reader is. The audit log uses one clock for everyone. */
+export function istTime(value: string): string {
+  const part = Object.fromEntries(IST.formatToParts(parseTime(value)).map((p) => [p.type, p.value]))
+  return `${part.day} ${part.month} ${part.year}, ${part.hour}:${part.minute}:${part.second} ${part.dayPeriod?.toLowerCase()} IST`
+}
+
+/** The start of a day in Indian time, as the API expects it: in UTC and without a zone. */
+export function startOfIstDay(date: string, daysLater = 0): string {
+  return new Date(Date.parse(`${date}T00:00:00+05:30`) + daysLater * 86_400_000).toISOString().slice(0, 19)
+}
+
+/** The time that is left, rounded down, so that nobody relies on a minute that does not exist. */
+export function timeLeft(until: string, now = new Date()): string {
+  const minutes = Math.max(0, Math.floor((parseTime(until).getTime() - now.getTime()) / 60_000))
+  if (minutes < 1) return 'less than a minute'
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }

@@ -101,7 +101,7 @@ public class ProjectPermissionService {
     }
 
     /** Super-Admin, or an Admin assigned to the project's workspace and department. */
-    private boolean hasOversight(Employee actor, Project project) {
+    public boolean hasOversight(Employee actor, Project project) {
         if ("Super-Admin".equalsIgnoreCase(actor.getRole())) {
             return true;
         }

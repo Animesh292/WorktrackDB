@@ -27,9 +27,10 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** The changed values of an entry, in words. Only status and role changes and edits carry values worth showing. */
 export function changesIn(entry: Entry): Change[] {
-  if (entry.action?.endsWith('_STATUS_CHANGED') || entry.action === 'MEMBER_ROLE_CHANGED') {
-    const label = (value: string | undefined) => LABELS[value ?? ''] ?? show(value)
-    return [{ field: entry.action === 'MEMBER_ROLE_CHANGED' ? 'Role' : 'Status', from: label(entry.oldValue), to: label(entry.newValue) }]
+  const field = entry.action?.endsWith('_STATUS_CHANGED') ? 'Status' : entry.action?.endsWith('_ROLE_CHANGED') ? 'Role' : entry.action === 'DEPARTMENT_HEAD_CHANGED' ? 'Head' : ''
+  if (field) {
+    const label = (value: string | undefined) => LABELS[value ?? ''] ?? (field === 'Head' && !value ? 'nobody' : show(value))
+    return [{ field, from: label(entry.oldValue), to: label(entry.newValue) }]
   }
   if (!entry.action?.endsWith('_UPDATED')) return []
   const before = object(entry.oldValue) ?? {}
@@ -45,5 +46,7 @@ export function notificationTitle(title: string | undefined): string {
 /** Without the raw status names, which the change below the sentence shows in words, and without the internal number of a sprint, which becomes a link. */
 export function summary(entry: Entry): string {
   const text = (entry.description ?? '').replace(/ from [A-Z_]+ to [A-Z_]+$/, '').replace(entry.action === 'ITEM_SPRINT_CHANGED' ? / to sprint \d+$/ : /$^/, '')
+  // An edit names its fields as the API does, such as "changed name, targetEndDate of the project"
+  if (entry.action?.endsWith('_UPDATED')) return text.replace(/^(\S+ changed )([A-Za-z, ]+?)(?= of )/, (_, start: string, fields: string) => start + fields.split(', ').map((f) => (FIELDS[f] ?? f).toLowerCase()).join(', '))
   return entry.action === 'MEMBER_ADDED' || entry.entityType === 'SPRINT' ? notificationTitle(text) : text
 }

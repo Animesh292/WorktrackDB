@@ -16,15 +16,41 @@ public record ProjectActivityEvent(
         Long recipientEmployeeId,
         String notificationTitle,
         String notificationMessage,
-        String notificationLink
+        String notificationLink,
+        Integer workspaceId,
+        String deptId,
+        String undoValue
 ) {
+    public ProjectActivityEvent(Long projectId, String entityType, Long entityId, String action, String actorEmpId, String description,
+                                String oldValue, String newValue, Long recipientEmployeeId, String notificationTitle, String notificationMessage, String notificationLink) {
+        this(projectId, entityType, entityId, action, actorEmpId, description, oldValue, newValue,
+                recipientEmployeeId, notificationTitle, notificationMessage, notificationLink, null, null, null);
+    }
+
     public static ProjectActivityEvent forAuditOnly(
             Long projectId, String entityType, Long entityId,
             String action, String actorEmpId, String description,
             String oldValue, String newValue) {
+        return forAuditOnly(projectId, entityType, entityId, action, actorEmpId, description, oldValue, newValue, null);
+    }
+
+    public static ProjectActivityEvent forAuditOnly(
+            Long projectId, String entityType, Long entityId,
+            String action, String actorEmpId, String description,
+            String oldValue, String newValue, String undoValue) {
         return new ProjectActivityEvent(
                 projectId, entityType, entityId, action, actorEmpId, description,
-                oldValue, newValue, null, null, null, null
+                oldValue, newValue, null, null, null, null, null, null, undoValue
+        );
+    }
+
+    /** An action on a department or a person, outside any project. */
+    public static ProjectActivityEvent forOrganisation(
+            Integer workspaceId, String deptId, String entityType, Long entityId,
+            String action, String actorEmpId, String description, String oldValue, String newValue) {
+        return new ProjectActivityEvent(
+                0L, entityType, entityId, action, actorEmpId, description,
+                oldValue, newValue, null, null, null, null, workspaceId, deptId, null
         );
     }
 

@@ -13,10 +13,21 @@ import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo
 import com.myapp.worktrack_backend.registration.repository.WorkspaceRepo;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import com.myapp.worktrack_backend.registration.dto.CreateDepartmentRequestDTO;
+import com.myapp.worktrack_backend.registration.dto.SaveDepartmentRequestDTO;
+import com.myapp.worktrack_backend.registration.event.Changes;
+import com.myapp.worktrack_backend.registration.exceptionhandler.DuplicateDepartmentException;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Service for Super-Admin department management operations:
+ * - Creating a department, changing its settings, making it inactive and active again
  * - Assigning / clearing a Department Head (HOD)
  *
  * HOD eligibility rules (spec section 5):
@@ -35,17 +46,20 @@ public class DepartmentAdminService {
     private final EmployeeRepo employeeRepo;
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final AuthenticatedEmployeeDetails authEmpDetails;
+    private final ProjectActivity activity;
 
     public DepartmentAdminService(DepartmentRepo departmentRepo,
                                   WorkspaceRepo workspaceRepo,
                                   EmployeeRepo employeeRepo,
                                   EmployeeWorkspaceRepo employeeWorkspaceRepo,
-                                  AuthenticatedEmployeeDetails authEmpDetails) {
+                                  AuthenticatedEmployeeDetails authEmpDetails,
+                                  ProjectActivity activity) {
         this.departmentRepo = departmentRepo;
         this.workspaceRepo = workspaceRepo;
         this.employeeRepo = employeeRepo;
         this.employeeWorkspaceRepo = employeeWorkspaceRepo;
         this.authEmpDetails = authEmpDetails;
+        this.activity = activity;
     }
 
     /**
@@ -85,8 +99,7 @@ public class DepartmentAdminService {
         validateHodEligibility(hodCandidate, workspaceId);
 
         // 6. Assign and persist
-        department.setDepartmentHead(hodCandidate);
-        departmentRepo.save(department);
+        changeHead(actor, department, hodCandidate);
 
         return toDepartmentResponseDTO(department);
     }
@@ -111,12 +124,120 @@ public class DepartmentAdminService {
         Department department = departmentRepo.findByIdForUpdate(dw)
                 .orElseThrow(() -> new DepartmentNotFoundException("Department not found"));
 
-        department.setDepartmentHead(null);
+        changeHead(actor, department, null);
+        return toDepartmentResponseDTO(department);
+    }
+
+    // ── Settings ───────────────────────────────────────────────────────────────
+
+    /** A new department is active, but nobody can be approved for it until it has a head. */
+    @Transactional
+    public DepartmentResponseDTO createDepartment(int workspaceId, CreateDepartmentRequestDTO request) {
+        Employee actor = superAdmin();
+        Workspace workspace = workspaceRepo.findById(workspaceId)
+                .orElseThrow(() -> new WorkspaceNotFound("Workspace not found"));
+        if (!"Active".equalsIgnoreCase(workspace.getStatus())) {
+            throw new WorkspaceIsInactiveException("Workspace is inactive");
+        }
+        DepartmentWorkspace id = id(workspaceId, request.deptId());
+        if (departmentRepo.existsById(id)) {
+            throw new DuplicateDepartmentException("Department code '" + request.deptId() + "' already exists in this workspace");
+        }
+        Department department = new Department();
+        department.setDepartmentwkspc(id);
+        department.setWorkspace(workspace);
+        department.setDeptName(request.settings().deptName().trim());
+        department.setCapacity(request.settings().capacity());
+        department.setBudget(request.settings().budget());
+        department.setStatus("Active");
         departmentRepo.save(department);
+        record(actor, department, "DEPARTMENT_CREATED", "created department " + name(department), null, "Active");
+        return toDepartmentResponseDTO(department);
+    }
+
+    // READ_COMMITTED: the people are counted after the lock is granted, as in an approval
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public DepartmentResponseDTO updateDepartment(int workspaceId, String deptId, SaveDepartmentRequestDTO request) {
+        Employee actor = superAdmin();
+        Department department = lock(workspaceId, deptId);
+        long people = employeeWorkspaceRepo.countWorkDeptEmployees(deptId, workspaceId);
+        if (request.capacity() < people) {
+            throw new IllegalArgumentException("Capacity must be at least " + people + ", because that many people work in this department");
+        }
+        Changes changes = new Changes()
+                .add("name", department.getDeptName(), request.deptName().trim())
+                .add("capacity", department.getCapacity(), request.capacity())
+                .add("budget", money(department.getBudget()), money(request.budget()));
+        if (!changes.isEmpty()) {
+            department.setDeptName(request.deptName().trim());
+            department.setCapacity(request.capacity());
+            department.setBudget(request.budget());
+            departmentRepo.save(department);
+            record(actor, department, "DEPARTMENT_UPDATED", "changed " + changes.fields() + " of department " + name(department), changes.oldValues(), changes.newValues());
+        }
+        return toDepartmentResponseDTO(department);
+    }
+
+    /** The projects of an inactive department can only be read, and nobody can register for it. Nothing is deleted. */
+    @Transactional
+    public DepartmentResponseDTO changeStatus(int workspaceId, String deptId, String newStatus) {
+        Employee actor = superAdmin();
+        Department department = lock(workspaceId, deptId);
+        String oldStatus = "Active".equalsIgnoreCase(department.getStatus()) ? "Active" : "Inactive";
+        if (!oldStatus.equals(newStatus)) {
+            department.setStatus(newStatus);
+            departmentRepo.save(department);
+            record(actor, department, "DEPARTMENT_STATUS_CHANGED", "made department " + name(department) + " " + newStatus.toLowerCase(Locale.ROOT), oldStatus, newStatus);
+        }
         return toDepartmentResponseDTO(department);
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
+
+    private Employee superAdmin() {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        if (!"Super-Admin".equals(actor.getRole())) {
+            throw new AccessDeniedException("Only a Super-Admin can manage departments");
+        }
+        return actor;
+    }
+
+    private static DepartmentWorkspace id(int workspaceId, String deptId) {
+        DepartmentWorkspace id = new DepartmentWorkspace();
+        id.setWId(workspaceId);
+        id.setDeptId(deptId);
+        return id;
+    }
+
+    private Department lock(int workspaceId, String deptId) {
+        return departmentRepo.findByIdForUpdate(id(workspaceId, deptId))
+                .orElseThrow(() -> new DepartmentNotFoundException("Department not found"));
+    }
+
+    private void changeHead(Employee actor, Department department, Employee head) {
+        String from = department.getDepartmentHead() == null ? null : department.getDepartmentHead().getEmpId();
+        String to = head == null ? null : head.getEmpId();
+        if (!Objects.equals(from, to)) {
+            department.setDepartmentHead(head);
+            departmentRepo.save(department);
+            record(actor, department, "DEPARTMENT_HEAD_CHANGED", head == null ? "removed the head of department " + name(department)
+                    : "made " + to + " head of department " + name(department), from, to);
+        }
+    }
+
+    private void record(Employee actor, Department department, String action, String description, String oldValue, String newValue) {
+        DepartmentWorkspace id = department.getDepartmentwkspc();
+        activity.recordInDepartment(id.getWId(), id.getDeptId(), ProjectActivity.DEPARTMENT, 0L, action, actor, description, oldValue, newValue);
+    }
+
+    private static String name(Department department) {
+        return department.getDeptName() == null ? department.getDepartmentwkspc().getDeptId() : department.getDeptName();
+    }
+
+    /** 100 and 100.00 are the same budget. */
+    static String money(BigDecimal amount) {
+        return amount == null ? null : amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
 
     private void validateHodEligibility(Employee candidate, int workspaceId) {
         // Must be Active

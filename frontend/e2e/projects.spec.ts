@@ -156,7 +156,7 @@ test('a retired project can be restored, and the audit log tells who did it', as
 
   await page.goto('/audit-log')
   await page.getByLabel('Project').fill('resting')
-  await page.getByLabel('What changed').selectOption('Project')
+  await page.getByLabel('What changed').selectOption('Projects')
   const entries = page.getByRole('list', { name: 'History' }).getByRole('listitem')
   await expect(entries).toHaveCount(4)
   await expect(entries.nth(0)).toContainText('Kiran Shah')

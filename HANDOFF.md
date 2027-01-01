@@ -45,14 +45,15 @@ Each stage has its own branch, which starts from the one before. The first start
 | 9. Password reset by an administrator | In review | `review/frontend-9-password-reset`, contains stages 1 to 9 |
 | 10. Files to run everything on a Windows PC | In review | `review/local-setup`, contains stages 1 to 10 |
 | 11. Dashboard, audit log, retiring of projects | In review | `review/frontend-10-dashboard`, contains everything. Changes the API, see "API changes with the dashboard" |
+| 12. Departments page, rollback from the audit log, dropdowns | In review | `review/frontend-11-departments-rollback`, contains everything. **Adds migration V10**, see "API changes with departments and rollback" |
 
-All 77 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), the older lists and figures that `/portfolio/...` and `/audit-log` replaced (`GET /projects/mine`, `/workspaces/.../projects`, `/projects/{id}/activity`, `/dashboards/super-admin`, `/dashboards/department/{workspaceId}/{deptId}` with its `/activity` and `/sprints`, `/dashboards/staff/activity`), `/projects/{id}/members/me` and `/sprints/active`, and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
+All 81 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), the older lists and figures that `/portfolio/...` and `/audit-log` replaced (`GET /projects/mine`, `/workspaces/.../projects`, `/projects/{id}/activity`, `/dashboards/super-admin`, `/dashboards/department/{workspaceId}/{deptId}` with its `/activity` and `/sprints`, `/dashboards/staff/activity`), `/projects/{id}/members/me` and `/sprints/active`, and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
 
 Limits that come from the API, not from the frontend:
 
 - To add a colleague to a project, an OWNER or MANAGER who is not an administrator types the employee id. Only administrators can list a department.
 - A date of a project can be changed but not removed.
-- Workspaces and departments cannot be created in the application. A database administrator does that.
+- Workspaces cannot be created in the application. A database administrator does that. Departments can, by a Super-Admin.
 - A department head must be an active Admin of the same workspace, and nobody can be approved into a department without a head. A new workspace therefore needs its first Admin through the database.
 - Someone who forgot the password asks an administrator, see "API changes with the password reset". There is no reset by email. The password of a Permanent Super-Admin is reset only in the database, see "Permanent Super-Admin recovery", case B.
 
@@ -100,9 +101,9 @@ V1 to V8 are frozen exactly as published, and they never ran on MySQL:
 - V1-V6 use `CREATE INDEX IF NOT EXISTS`, which MySQL does not support.
 - V8 alters `sprint`; the table is `sprints`.
 
-The owner chose option B on 2027-01-01: V1 to V8 stay unchanged and a Flyway baseline migration, `B8__complete_schema.sql`, holds the complete schema as of V8. `V9__one_pending_registration_per_email.sql` follows it: one Pending registration per email, enforced by the database. Option A (`review/phase1-migrations`, corrected V1 to V8) is rejected. Never combine the two.
+The owner chose option B on 2027-01-01: V1 to V8 stay unchanged and a Flyway baseline migration, `B8__complete_schema.sql`, holds the complete schema as of V8. `V9__one_pending_registration_per_email.sql` follows it: one Pending registration per email, enforced by the database. `V10__audit_log_origin_and_rollback.sql` follows V9: five empty columns and two indexes for `activity_logs`. It changes no existing value. Option A (`review/phase1-migrations`, corrected V1 to V8) is rejected. Never combine the two.
 
-A later migration such as V10 could not repair this, because Flyway runs versions in order and stops at V1. Flyway runs B8 *instead of* V1 to V8, but only in a schema history that is still empty. In a history that already has entries, B8 is ignored.
+A later migration could not repair this, because Flyway runs versions in order and stops at V1. Flyway runs B8 *instead of* V1 to V8, but only in a schema history that is still empty. In a history that already has entries, B8 is ignored.
 
 ### Migration strategy
 
@@ -110,13 +111,13 @@ Nothing here is a universal procedure. Run the preflight first (see "Preflight")
 
 | Case | Situation | Flyway runs | Flyway skips | Old history table | Second history table | Baseline |
 |------|-----------|-------------|--------------|-------------------|----------------------|----------|
-| 1 | V1-V8 successful, checksums equal the published files | V9 | V1-V8 (already recorded), B8 | Kept and continued | No | None |
-| 2a | V1-V8 successful with other files, and those files still exist | V9 | V1-V8 (already recorded). B8 is not in the folder | Kept and continued | No | None |
-| 2b | As 2a, but the files are lost or the owner prefers the published set | V9 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
-| 3 | At least one failed entry, or a history that ends before V8 | V9 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
-| 4 | Some WorkTrack objects, no history | V9 | V1-V8, B8 | There is none | No | 8, only after the schema was completed |
-| 5 | Complete schema, no history | V9 | V1-V8, B8 | There is none | No | 8 (9 if V9 is `COMPLETE` too) |
-| 6 | New, empty database | B8, then V9 | V1-V8 | There is none | No | None |
+| 1 | V1-V8 successful, checksums equal the published files | V9, V10 | V1-V8 (already recorded), B8 | Kept and continued | No | None |
+| 2a | V1-V8 successful with other files, and those files still exist | V9, V10 | V1-V8 (already recorded). B8 is not in the folder | Kept and continued | No | None |
+| 2b | As 2a, but the files are lost or the owner prefers the published set | V9, V10 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
+| 3 | At least one failed entry, or a history that ends before V8 | V9, V10 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
+| 4 | Some WorkTrack objects, no history | V9, V10 | V1-V8, B8 | There is none | No | 8, only after the schema was completed |
+| 5 | Complete schema, no history | V9, V10 | V1-V8, B8 | There is none | No | 8 (9 if V9 is `COMPLETE` too) |
+| 6 | New, empty database | B8, then V9 and V10 | V1-V8 | There is none | No | None |
 
 In cases 2b to 5 the baseline is a record in the history that says "everything up to 8 is there". Flyway does not check whether that is true. Only the preflight does, and that is why it is not optional: `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true` alone accepts an incomplete schema without any message. `MySqlAdoptionTest` shows this.
 
@@ -147,7 +148,7 @@ Before:
 
 After:
 
-1. The preflight shows V1 to V9 `COMPLETE` and no row in section 3.
+1. The preflight shows V1 to V10 `COMPLETE` and no row in section 3.
 2. Section 4 shows the history described for the case, with no failed entry in the table that is in use.
 3. The old history table, if there was one, has the same rows as in step 4 above.
 4. Row counts of all tables are the same as before.
@@ -158,10 +159,10 @@ After:
 The published files cannot produce this on MySQL, so first find out how this history came about. The usual explanation is that corrected files were run and the checksums were rewritten afterwards with `flyway repair`. Equal checksums therefore prove nothing about the schema.
 
 1. All eight checksums in section 4 equal the table above, every entry is successful, and there is no entry above 8.
-2. V1 to V8 must be `COMPLETE` and section 3 empty. If not, stop: Flyway would continue without noticing. The missing or different objects need their own reviewed migration (V10 or later), approved by the owner.
+2. V1 to V8 must be `COMPLETE` and section 3 empty. If not, stop: Flyway would continue without noticing. The missing or different objects need their own reviewed migration (V11 or later), approved by the owner.
 3. Start with `WORKTRACK_FLYWAY_ENABLED=true`. No other Flyway variable is needed.
 
-Flyway validates V1 to V8 against the published files, ignores B8 and runs V9.
+Flyway validates V1 to V8 against the published files, ignores B8 and runs V9 and V10.
 
 ### Case 2. Successful V1 to V8 from other files
 
@@ -169,9 +170,9 @@ With the published files the application refuses to start: "Migration checksum m
 
 **2a. Keep the one history.** Possible only if the exact files that were used still exist.
 
-1. Put the V1 to V8 files that were used and a copy of V9 from this repository into one folder outside the repository. Do not add B8. A folder with two files for the same version is refused, so it cannot be combined with `classpath:db/migration`.
+1. Put the V1 to V8 files that were used and copies of V9 and V10 from this repository into one folder outside the repository. Do not add B8. A folder with two files for the same version is refused, so it cannot be combined with `classpath:db/migration`.
 2. Start with `WORKTRACK_FLYWAY_ENABLED=true` and `WORKTRACK_FLYWAY_LOCATIONS=filesystem:<folder>`.
-3. Keep that setting and that folder for this database permanently, and copy every later migration (V10 and up) into it with each release. This duty is the price of 2a. If a migration is forgotten, Flyway does not complain. Without the setting the application refuses to start and changes nothing.
+3. Keep that setting and that folder for this database permanently, and copy every later migration (V11 and up) into it with each release. This duty is the price of 2a. If a migration is forgotten, Flyway does not complain. The application only refuses to start if the forgotten migration added a column or table, as V10 does, and not for an index or a constraint. Without the setting the application refuses to start and changes nothing.
 
 Flyway validates V1 to V8 against the files that were really used, so nothing is hidden.
 
@@ -198,11 +199,11 @@ Flyway refuses to start: "Detected failed migration to version ...". With the pu
 
 ### Case 5. Complete schema without history
 
-V1 to V8 are `COMPLETE` and section 3 is empty. Do only step 4 of case 4. If V9 is `COMPLETE` as well, use `WORKTRACK_FLYWAY_BASELINE_VERSION=9`; Flyway then runs nothing. If Flyway is enabled without a baseline, the application refuses to start and changes nothing.
+V1 to V8 are `COMPLETE` and section 3 is empty. Do only step 4 of case 4. If V9 is `COMPLETE` as well, use `WORKTRACK_FLYWAY_BASELINE_VERSION=9`; Flyway then runs only V10. If Flyway is enabled without a baseline, the application refuses to start and changes nothing.
 
 ### Case 6. New, empty database
 
-The preflight says `EMPTY`. Start with `WORKTRACK_FLYWAY_ENABLED=true`. Flyway runs B8 and V9 and creates `flyway_schema_history`. No approval or baseline is needed.
+The preflight says `EMPTY`. Start with `WORKTRACK_FLYWAY_ENABLED=true`. Flyway runs B8, V9 and V10 and creates `flyway_schema_history`. No approval or baseline is needed.
 
 If the data of an old database is not needed, this is also the simplest way out of cases 1 to 5: create a new database beside it and leave the old one alone.
 
@@ -224,7 +225,7 @@ It is a controlled alternative for cases 2b and 3, not a repair:
 | Data that breaks a constraint (errors 1062, 1452, or a data check that returns rows) | Manual. The owner decides which rows are right |
 | Successful V1 to V8 but an incomplete schema | Stop. Needs its own forward migration, reviewed and approved |
 | Checksums that match neither the published files nor files someone still has | Case 2b, only if the preflight shows no difference |
-| A history with entries above 9, or migrations unknown to this repository | Stop. Not covered |
+| A history with entries above 10, or migrations unknown to this repository | Stop. Not covered |
 | The account does not see everything (`CANNOT CONFIRM`) | Stop. Repeat with a sufficient account |
 | MariaDB, MySQL 5.7 or MySQL 8.4 and later | Not covered. Only 8.0.46 was tested |
 
@@ -451,6 +452,8 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
+**`review/frontend-11-departments-rollback`, which adds 14 more:** the first command gives 477 run, 477 passed, 0 skipped, 0 failed, 0 errors (`MySqlAdoptionTest` was corrected and repeated on its own) on JDK 21. The frontend gives 62 unit tests and 64 browser tests, all passed.
+
 **`review/frontend-10-dashboard`, which adds 9 more:** the first command gives 463 run, 463 passed, 0 skipped, 0 failed, 0 errors on JDK 21. The frontend gives 58 unit tests and 62 browser tests, all passed.
 
 **`review/frontend-9-password-reset`, which adds 20 more:** the first command gives 454 run, 454 passed, 0 skipped, 0 failed, 0 errors on JDK 21.
@@ -473,6 +476,8 @@ Classes that need MySQL, 269 cases:
 | `CollaborationApiMySqlTest` | 16 | Comments, mentions, notifications and history, and who receives or sees them |
 | `ProjectApiMySqlTest` | 16 | Project lifecycle, read-only closed projects, rollback with the history |
 | `ReadRoutesApiMySqlTest` | 4 | `GET /me`, sprint, backlog and membership reading, department head removal, health |
+| `RollbackApiMySqlTest` | 9 | Every supported action is done and rolled back, the 24 hours, only once, newer changes, who may do it, three attempts at the same moment |
+| `DepartmentApiMySqlTest` | 5 | Setting up departments, capacity, resting projects, and the audit entries about people |
 | `MySqlMigrationTest` | 3 | The two uniqueness rules and the migrations on MySQL |
 | `FilterChainApiMySqlTest` | 2 | Address limits with real accounts: successful requests count once, tokens keep working |
 
@@ -517,7 +522,7 @@ Earlier branches, with MySQL set. None had a failed or skipped test:
 
 Phase 2 shows fewer tests than `review/phase1-migrations-frozen`, because that branch received more preflight and adoption tests later.
 
-`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 77 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
+`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 81 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
 
 Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
@@ -691,7 +696,7 @@ Chosen by the owner on 2027-01-01 ("option A").
 - The old password and every token stop working at once. The employee must choose an own password at the next sign-in, and finds a notification that names who did it. Used up sign-in attempts of the account are cleared.
 - A suspended account can be reset and stays suspended. This is the way to end its old tokens before it is activated again. A terminated account gives 403.
 - `POST /login/change-password` now locks the login row, so that someone who knows the old password cannot undo a reset at the same moment.
-- There is no permanent record of resets besides the notification. That would need a new table. There is no migration and no new dependency.
+- There is no migration and no new dependency. Since "API changes with departments and rollback" every reset is also in the audit log, without the password.
 
 ---
 
@@ -702,9 +707,25 @@ Asked for by the owner on 2027-01-01. There is no migration: `RETIRED` is a new 
 - New: `GET /portfolio/summary` (figures, health of the running projects, work added and finished per week), `GET /portfolio/projects` (projects with lead, team, work done and left, and health, with filters and order) and `GET /audit-log` (every recorded change, with filters). All three show a caller exactly the projects that the caller could already open: everything for a Super-Admin, the own departments for an Admin, the own projects for Staff.
 - Health of a running project, the first that fits: `LATE` (target end date passed), `BEHIND` (the finished share of the work is at least 20 points below the share of time that has passed), `AT_RISK` (blocked or overdue items), `ON_TRACK`.
 - New project status `RETIRED`, the owner's choice instead of deleting: `ACTIVE` to `RETIRED`, and back to `ACTIVE` or to `CANCELLED`. An Admin in scope or a Super-Admin does it. A retired project can only be read, and its items are not counted as open. Projects are never deleted.
-- While a department is not `Active`, its projects rest: every change gives 409, and their items are not counted as open. They can be retired or cancelled, and continue when the department is active again. `GET /projects/{id}/members/me/permissions` names the reason in `departmentInactive`. There is no route or page yet that changes the state of a department.
+- While a department is not `Active`, its projects rest: every change gives 409, and their items are not counted as open. They can be retired or cancelled, and continue when the department is active again. `GET /projects/{id}/members/me/permissions` names the reason in `departmentInactive`. A Super-Admin changes the state on the page of the department, see below.
 - `myItemsByStatus` and `myAssignedItems` of `GET /dashboards/staff` no longer count unfinished items of projects that are not in use. Before, they were higher than the lists next to them.
 - Budgets are not shown. Only `department.budget` exists. Warning about a project that runs out of budget needs a budget per project and recorded spending, so a migration.
+
+---
+
+## API CHANGES WITH DEPARTMENTS AND ROLLBACK
+
+Asked for by the owner on 2027-01-01.
+
+**Migration V10** adds five empty columns to `activity_logs`: `ip_address`, `workspace_id`, `dept_id`, `undo_value` (the full earlier values of an edit, when the shown ones were shortened) and `rollback_of` (unique). It is one statement, changes no row and removes nothing. With Flyway enabled it runs at the next start. All columns may stay empty, so nothing has to be filled in.
+
+- New, only for a Super-Admin: `POST /admin/workspaces/{w}/departments`, `PUT .../{deptId}` (name, capacity, budget) and `PATCH .../{deptId}/status` (`Active`, `Inactive`). A department is never deleted and its code never changes. `GET /dashboards/super-admin/departments` also returns `status`, `capacity`, `budget` and `restingProjects`.
+- New: `POST /audit-log/{entryId}/rollback` undoes one action. Conditions: less than 24 hours old, not rolled back yet, the thing still has the value that the action gave it, and the caller is an Admin of the department or a Super-Admin who may also do the opposite action. Changes of departments and roles need a Super-Admin. Otherwise 403, 404 `AUDIT_ENTRY_NOT_FOUND` or 409 `ROLLBACK_NOT_POSSIBLE` with the reason.
+- A rollback never changes or removes an entry. It writes a new one, whose `rollbackOf` names the entry it undid. Created projects, items and sprints become cancelled and a created department inactive. Closing a sprint is undone with the items that left it (`SPRINT_REOPENED`).
+- Not possible: approving (the account exists and its password was handed over) and rejecting an application (final), terminating (final by rule), resetting a password (the old one is not kept), comments (their text is never in the history), reopening a sprint (complete or cancel it again).
+- The audit log now also records departments and people: created, changed, active or inactive, head, approved, rejected, suspended, activated, terminated, role, password reset. A Super-Admin sees all, an Admin those of their departments, Staff none. Such an entry has no project. In the table its `project_id` is 0, because that column must not be empty.
+- Every entry has the IP address of the request, except entries from before V10. It is `request.getRemoteAddr()`, so the remarks about a trusted proxy under "Production readiness" apply. On a PC that runs the backend itself it is `127.0.0.1` or `::1`. Only an Admin in scope or a Super-Admin sees it. An IP address is personal data; how long entries are kept is not decided.
+- The frontend shows audit times in Indian time with seconds, for every reader, and its day filters use Indian days. The API still sends UTC.
 
 ---
 
@@ -729,7 +750,7 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P4-6 | A parent can be completed while children are open | No rule was given | Check `findByParentId` in `updateStatus` |
 | P5-1 | Cancelling a sprint keeps finished items in it. Before, all items went to the backlog | Finished work is not open work, and the sprint keeps its history | In `SprintService.close` move every item when the state is CANCELLED |
 | P5-2 | Finished items cannot be planned into a sprint | The specification says "eligible backlog items" | Remove the `isFinished` check in `addWorkItemsToSprint` |
-| P5-3 | The report figures of a closed sprint are stored in its history entry, without a new table. Sprints closed before Phase 5 show figures counted now (`finalFigures: false`) | No migration is needed | Add a table in a V10 and store them there |
+| P5-3 | The report figures of a closed sprint are stored in its history entry, without a new table. Sprints closed before Phase 5 show figures counted now (`finalFigures: false`) | No migration is needed | Add a table in a new migration and store them there |
 | P6-1 | The history no longer stores the beginning of a comment. Entries written before this change keep it | A deleted comment stayed readable in the history | Pass the text to `CommentService.record` |
 | P6-2 | A review request goes to OWNER and MANAGER members, not to every Admin and Super-Admin | They would be flooded. They find pending reviews on their dashboards | Add them in `ProjectNotifier.statusChanged` |
 | P6-3 | Someone removed from a project gets no notification about it | They can no longer open the project | Send it in `ProjectMemberService.removeMember` without the access check |
@@ -746,6 +767,10 @@ Made while the owner was away, always the more restrictive option that is easy t
 | F-7 | A project counts as behind when its finished share is 20 points below the elapsed share of time | Smaller gaps are normal, because items finish in groups | `ProjectHealth.of` and the text in `frontend/src/work/health.ts` |
 | F-8 | A project with an active sprint cannot be retired | The same rule as for completing and cancelling | `ProjectService.updateProjectStatus` |
 | F-9 | Staff can read the audit log of their own projects, but have no entry for it in the navigation | They could already read the history of each of these projects | Refuse Staff in `PortfolioController` |
+| F-10 | A rollback is refused when the same thing was changed again. The newer action is rolled back first | Otherwise a rollback could silently remove somebody else's later work | `expect` and `previous` in `RollbackService` |
+| F-11 | A rollback can itself be rolled back for 24 hours | It is an ordinary action, and a mistaken rollback must be repairable | Refuse entries with `rollbackOf` in `RollbackService.rollBack` and `state` |
+| F-12 | The capacity of a department cannot be set below the number of people who work there | The approval would otherwise meet an impossible state | `DepartmentAdminService.updateDepartment` |
+| F-13 | Staff cannot roll back, not even an OWNER of the project, and see no IP addresses | The more restrictive reading. They can still do the opposite action by hand | `RollbackService.authorize` and `PortfolioService.getAuditLog` |
 | F-2 | The registration offers Female, Male and Other as gender | The backend stores only the first letter, so free text would be lost | Change the list in `frontend/src/pages/Register.tsx` |
 | P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
 

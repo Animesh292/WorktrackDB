@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** Proves that scripts/migration_preflight.sql recognizes untouched, migrated, half-migrated and altered databases. */
 @EnabledIfEnvironmentVariable(named = ScratchMySqlDatabase.ENV_URL, matches = ".+")
 class MySqlPreflightTest {
-    private static final int LATEST = 9;
+    private static final int LATEST = 10;
 
     private final ScratchMySqlDatabase db = ScratchMySqlDatabase.create();
     private final DriverManagerDataSource dataSource = new DriverManagerDataSource(
@@ -338,8 +338,10 @@ class MySqlPreflightTest {
         for (String statement : MigrationFiles.completeSchema()) {
             on(database).execute(statement);
         }
-        for (String statement : MigrationFiles.corrected(LATEST)) {
-            on(database).execute(statement);
+        for (int version = 9; version <= LATEST; version++) { // B8 covers V1 to V8
+            for (String statement : MigrationFiles.corrected(version)) {
+                on(database).execute(statement);
+            }
         }
         for (String change : changes) {
             on(database).execute(change);
@@ -470,7 +472,7 @@ class MySqlPreflightTest {
         jdbc.execute("CREATE TABLE second_history LIKE flyway_schema_history");
         jdbc.execute("INSERT INTO second_history SELECT * FROM flyway_schema_history");
         var report = preflight();
-        assertEquals(4, report.get('4').size());
+        assertEquals(2 * 3, report.get('4').size()); // B8, V9 and V10 in each
         assertEquals(List.of(), differences(report));
     }
 }

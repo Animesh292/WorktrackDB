@@ -63,6 +63,7 @@ test('a Super-Admin sees why a department without a head cannot take people, and
   await page.getByRole('link', { name: 'Employees' }).click()
   await page.getByLabel('Department').selectOption('Operations, Bengaluru')
   await expect(page.getByText('cannot be approved without one')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Department settings' })).toHaveAttribute('href', '/departments/1/D2')
   await page.getByRole('link', { name: 'Applications' }).click()
   await person(page, 'Lena Test').getByRole('button', { name: 'Reject' }).click()
   await button(page, 'Reject application').click()
@@ -118,34 +119,6 @@ test('an Admin resets a forgotten password, which is shown once', async ({ page,
   await signIn(page, 'nils@worktrack.test', NEW_PASSWORD)
   await page.getByRole('link', { name: /Notifications/ }).click()
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Your password was reset' })).toContainText('Done by Kiran Shah (EM000002)')
-})
-
-test('a department gets a new head and keeps the old one when the choice is not allowed', async ({ page, request }) => {
-  const { empId } = await hire(request, 'Vera', 'Admin')
-  await open(page, ASHA, '/people/employees')
-  await page.getByLabel('Department').selectOption('Engineering, Bengaluru')
-  await expect(page.getByText('Department head: Kiran Shah')).toBeVisible()
-  await button(page, 'Replace').click()
-  await dialog(page).getByLabel('Employee id').fill('EM000004')
-  await button(page, 'Appoint').click()
-  await expect(dialog(page).getByRole('alert')).toBeVisible()
-  await dialog(page).getByLabel('Employee id').fill(empId)
-  await button(page, 'Appoint').click()
-  await expect(page.getByText(`Department head: Vera Test`)).toBeVisible()
-  await button(page, 'Remove').click()
-  await button(page, 'Remove head').click()
-  await expect(page.getByText('Department head: nobody')).toBeVisible()
-  await button(page, 'Appoint').click()
-  await dialog(page).getByLabel('Employee id').fill('EM000002')
-  await dialog(page).getByRole('button', { name: 'Appoint' }).click()
-  await expect(page.getByText('Department head: Kiran Shah')).toBeVisible()
-
-  // An Admin of the same workspace can also lead another department
-  await page.getByLabel('Department').selectOption('Operations, Bengaluru')
-  await button(page, 'Appoint').click()
-  await dialog(page).getByLabel('Employee id').fill('EM000002')
-  await dialog(page).getByRole('button', { name: 'Appoint' }).click()
-  await expect(page.getByText('Department head: Kiran Shah')).toBeVisible()
 })
 
 test('a Super-Admin manages by employee id, and the backend has the last word', async ({ page, request }) => {

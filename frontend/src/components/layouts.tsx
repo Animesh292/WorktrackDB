@@ -24,12 +24,13 @@ function Mark() {
   return <svg className="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22 H8 C15 22 13 10 20 10 H30" /><circle cx="20" cy="10" r="5" /></svg>
 }
 
-function MainMenu({ people }: { people: boolean }) {
+function MainMenu({ people, departments }: { people: boolean; departments: boolean }) {
   const unread = useUnread().data?.unreadCount ?? 0
   return (
     <nav aria-label="Main">
       <NavLink to="/" end>Home</NavLink>
       <NavLink to="/projects">Projects</NavLink>
+      {departments && <NavLink to="/departments">Departments</NavLink>}
       {people && <NavLink to="/people">People</NavLink>}
       {people && <NavLink to="/audit-log">Audit log</NavLink>}
       <NavLink to="/notifications">Notifications{unread > 0 && <span className="badge"><span className="sr-only"> </span>{unread > 99 ? '99+' : unread}<span className="sr-only"> unread</span></span>}</NavLink>
@@ -58,7 +59,7 @@ export function SignedInLayout() {
     <div className="shell">
       <header className="topbar">
         <NavLink to="/" className="brand"><Mark />WorkTrack</NavLink>
-        {me.data && <MainMenu people={me.data.role !== 'Staff'} />}
+        {me.data && <MainMenu people={me.data.role !== 'Staff'} departments={me.data.role === 'Super-Admin'} />}
         <div className="who">
           {me.data && <span>{displayName(me.data)} <span className="tag">{me.data.role}</span></span>}
           <button type="button" className="button-quiet" onClick={signOut}>Sign out</button>

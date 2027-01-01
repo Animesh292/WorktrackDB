@@ -1,7 +1,11 @@
 package com.myapp.worktrack_backend.registration.controller;
 
 import com.myapp.worktrack_backend.registration.dto.AssignDeptHeadRequestDTO;
+import com.myapp.worktrack_backend.registration.dto.CreateDepartmentRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.DepartmentResponseDTO;
+import com.myapp.worktrack_backend.registration.dto.DepartmentStatusUpdateDTO;
+import com.myapp.worktrack_backend.registration.dto.SaveDepartmentRequestDTO;
+import org.springframework.http.HttpStatus;
 import com.myapp.worktrack_backend.registration.service.DepartmentAdminService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
  * DELETE /admin/workspaces/{workspaceId}/departments/{deptId}/head — clear HOD
  */
 @RestController
-@RequestMapping("/admin/workspaces/{workspaceId}/departments/{deptId}")
+@RequestMapping("/admin/workspaces/{workspaceId}/departments")
 public class DepartmentAdminController {
 
     private final DepartmentAdminService departmentAdminService;
@@ -26,12 +30,28 @@ public class DepartmentAdminController {
         this.departmentAdminService = departmentAdminService;
     }
 
+    /** Everything here needs a Super-Admin. A department is never deleted, only made inactive. */
+    @PostMapping
+    public ResponseEntity<DepartmentResponseDTO> createDepartment(@PathVariable int workspaceId, @Valid @RequestBody CreateDepartmentRequestDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(departmentAdminService.createDepartment(workspaceId, request));
+    }
+
+    @PutMapping("/{deptId}")
+    public ResponseEntity<DepartmentResponseDTO> updateDepartment(@PathVariable int workspaceId, @PathVariable String deptId, @Valid @RequestBody SaveDepartmentRequestDTO request) {
+        return ResponseEntity.ok(departmentAdminService.updateDepartment(workspaceId, deptId, request));
+    }
+
+    @PatchMapping("/{deptId}/status")
+    public ResponseEntity<DepartmentResponseDTO> changeDepartmentStatus(@PathVariable int workspaceId, @PathVariable String deptId, @Valid @RequestBody DepartmentStatusUpdateDTO request) {
+        return ResponseEntity.ok(departmentAdminService.changeStatus(workspaceId, deptId, request.newStatus()));
+    }
+
     /**
      * Assign an eligible employee as Department Head (HOD).
      * Actor must be an active Super-Admin.
      * HOD candidate must be: Active, Admin role, in same workspace.
      */
-    @PutMapping("/head")
+    @PutMapping("/{deptId}/head")
     public ResponseEntity<DepartmentResponseDTO> assignDepartmentHead(
             @PathVariable int workspaceId,
             @PathVariable String deptId,
@@ -45,7 +65,7 @@ public class DepartmentAdminController {
      * Clear the Department Head from a department.
      * Actor must be an active Super-Admin.
      */
-    @DeleteMapping("/head")
+    @DeleteMapping("/{deptId}/head")
     public ResponseEntity<DepartmentResponseDTO> clearDepartmentHead(
             @PathVariable int workspaceId,
             @PathVariable String deptId) {

@@ -2,7 +2,7 @@ import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { changesIn, summary, type Entry } from '../work/activity'
 import { useNames, type Names } from '../work/names'
-import { parseTime, timeAgo } from '../work/time'
+import { istTime, parseTime } from '../work/time'
 import { ErrorNote, Loading } from './ui'
 
 type EntryPage = { content?: Entry[]; number?: number; last?: boolean }
@@ -12,7 +12,7 @@ export function EntryText({ entry, names }: { entry: Entry; names: Names }) {
   return (
     <>
       <p>{names.inText(summary(entry))}{entry.action === 'ITEM_SPRINT_CHANGED' && entry.newValue && <> to <Link to={`/projects/${entry.projectId}/sprints/${entry.newValue}`}>a sprint</Link></>}</p>
-      {changesIn(entry).map((c) => <p key={c.field} className="change">{c.field}: <del>{c.from}</del> to <ins>{c.to}</ins></p>)}
+      {changesIn(entry).map((c) => <p key={c.field} className="change">{c.field}: <del>{names.inText(c.from)}</del> to <ins>{names.inText(c.to)}</ins></p>)}
     </>
   )
 }
@@ -36,7 +36,7 @@ export function ActivityList({ projectId, queryKey, load }: { projectId: number;
         {entries.map((entry) => (
           <li key={entry.id}>
             <EntryText entry={entry} names={names} />
-            {entry.timestamp && <time dateTime={parseTime(entry.timestamp).toISOString()}>{timeAgo(entry.timestamp)}</time>}
+            {entry.timestamp && <time dateTime={parseTime(entry.timestamp).toISOString()}>{istTime(entry.timestamp)}</time>}
           </li>
         ))}
       </ol>
