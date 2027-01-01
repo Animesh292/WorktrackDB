@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import com.myapp.worktrack_backend.registration.dto.MyProjectPermissionsDTO;
 import com.myapp.worktrack_backend.registration.exceptionhandler.ProjectClosedException;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.EntityManager;
@@ -79,21 +80,9 @@ public class ProjectPermissionService {
             return false;
         }
 
-        // 1. Super-Admin has global access
-        if ("Super-Admin".equalsIgnoreCase(actor.getRole())) {
+        // 1. Super-Admin everywhere, 2. Admin in the project's department
+        if (hasOversight(actor, project)) {
             return true;
-        }
-
-        // 2. Department Admin oversight
-        if ("Admin".equalsIgnoreCase(actor.getRole())) {
-            boolean inScope = employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(
-                    actor.getEmpId(),
-                    project.getWorkspace().getWId(),
-                    project.getDeptId()
-            ) > 0;
-            if (inScope) {
-                return true;
-            }
         }
 
         // 3. Project Member role check
@@ -109,6 +98,46 @@ public class ProjectPermissionService {
 
         Set<ProjectPermission> permissions = ROLE_PERMISSIONS.getOrDefault(membership.get().getRole(), Set.of());
         return permissions.contains(permission);
+    }
+
+    /** Super-Admin, or an Admin assigned to the project's workspace and department. */
+    private boolean hasOversight(Employee actor, Project project) {
+        if ("Super-Admin".equalsIgnoreCase(actor.getRole())) {
+            return true;
+        }
+        return "Admin".equalsIgnoreCase(actor.getRole()) && employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(
+                actor.getEmpId(), project.getWorkspace().getWId(), project.getDeptId()) > 0;
+    }
+
+    /** Only an OWNER, an Admin in scope or a Super-Admin may grant or remove the OWNER role. */
+    public boolean canManageOwners(Employee actor, Project project) {
+        return hasOversight(actor, project)
+                || projectMemberRepo.findActiveRole(project.getProjectId(), actor.getEmployeeId()).orElse(null) == ProjectMemberRole.OWNER;
+    }
+
+    public void assertCanManageOwners(Employee actor, Project project) {
+        if (!canManageOwners(actor, project)) {
+            throw new AccessDeniedException("Only a project OWNER, an Admin of the department or a Super-Admin can grant or remove the OWNER role");
+        }
+    }
+
+    public MyProjectPermissionsDTO myPermissions(Employee actor, Project project) {
+        assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
+        boolean oversight = hasOversight(actor, project);
+        ProjectMemberRole role = getProjectRole(actor, project).orElse(null);
+        Set<ProjectPermission> granted = oversight ? EnumSet.allOf(ProjectPermission.class) : ROLE_PERMISSIONS.getOrDefault(role, Set.of());
+        return new MyProjectPermissionsDTO(project.getProjectId(), role == null ? null : role.name(),
+                granted.stream().sorted().map(Enum::name).toList(),
+                oversight || role == ProjectMemberRole.OWNER, oversight, isClosed(project));
+    }
+
+    private static boolean isClosed(Project project) {
+        return "COMPLETED".equals(project.getStatus()) || "CANCELLED".equals(project.getStatus());
+    }
+
+    /** Replaces what was read before the project lock was granted. */
+    public void reload(Object entity) {
+        entityManager.refresh(entity);
     }
 
     public void assertPermission(Employee actor, Project project, ProjectPermission permission) {
@@ -127,7 +156,7 @@ public class ProjectPermissionService {
      */
     public void lockOpenProject(Project project) {
         lockProject(project);
-        if ("COMPLETED".equals(project.getStatus()) || "CANCELLED".equals(project.getStatus())) {
+        if (isClosed(project)) {
             throw new ProjectClosedException("This project is " + project.getStatus() + " and can no longer be changed");
         }
     }

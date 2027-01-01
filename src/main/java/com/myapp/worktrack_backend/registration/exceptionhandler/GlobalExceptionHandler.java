@@ -151,6 +151,11 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.CONFLICT, "PROJECT_CLOSED", e.getMessage(), request, Map.of());
     }
 
+    @ExceptionHandler(LastOwnerException.class)
+    public ResponseEntity<ApiError> handleLastOwner(LastOwnerException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "LAST_PROJECT_OWNER", e.getMessage(), request, Map.of());
+    }
+
     @ExceptionHandler(ActiveSprintBlocksClosingException.class)
     public ResponseEntity<ApiError> handleActiveSprintBlocksClosing(ActiveSprintBlocksClosingException e, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "PROJECT_HAS_ACTIVE_SPRINT", e.getMessage(), request, Map.of());

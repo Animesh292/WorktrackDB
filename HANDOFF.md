@@ -18,7 +18,7 @@
 |-------|--------|------------|
 | 1 — Foundation | In review | See "Migration status" below |
 | 2 — Projects | In review | None known. Work items, sprints and comments of closed projects become read-only in Phases 4 to 6 |
-| 3 — Membership | Partial | OWNER rules: a MANAGER can still grant OWNER, and the last OWNER can be removed |
+| 3 — Membership | In review | None known |
 | 4 — WorkItems | Partial | Numbering under load returns 409, CONTRIBUTOR limits, review approval, text search |
 | 5 — Sprints | Partial | Completing, cancelling and filling a sprint take no lock; sprint report |
 | 6 — Collaboration | Partial | Only comments write activity and notifications |
@@ -37,6 +37,7 @@ None is merged. Do not merge them or run any migration before the review is appr
 | `review/phase1-migrations` | Option A: only the in-place corrections to V1-V6 and V8. **Not chosen, do not use** |
 | `review/phase1-migrations-frozen` | Option B, **chosen by the owner**: `review/phase1-code` plus one commit that leaves V1 to V8 as published. See "Migration strategy" |
 | `review/phase2-projects` | Phase 2, on top of option B |
+| `review/phase3-membership` | Phase 3, on top of Phase 2 |
 
 `review/phase1-code` and `review/phase1-migrations` cannot build a MySQL database alone, so their MySQL tests need both. See "Tests".
 
@@ -297,11 +298,12 @@ Results on 2027-01-01 with MySQL 8.0.46 and JDK 21, compiled for Java 17:
 
 `-o` only means that Maven used already downloaded dependencies.
 
-Later phases, always with MySQL set and `mvn -o package`. Option B is included, so no branches need to be combined:
+Later phases, always with MySQL set and `mvn -o package`, from Phase 3 on with `-DforkCount=3` to run classes in parallel. Option B is included, so no branches need to be combined:
 
 | Branch | Tests run | Executed | Skipped | Failed |
 |--------|----|----|----|----|
 | `review/phase2-projects` | 260 | 260 | 0 | 0 |
+| `review/phase3-membership` | 290 | 290 | 0 | 0 |
 
 **How to read the numbers.** Surefire's "Tests run" includes the skipped ones, so executed = tests run - skipped. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. Earlier reports used the same command on older code:
 
@@ -349,7 +351,7 @@ Details and limitations are in "Authentication behavior".
 | Ineligible HOD | Assignment is kept, approvals are blocked until a Super-Admin appoints an eligible HOD | Implemented |
 | Permanent Super-Admin | Cannot be suspended, activated, terminated or given another role by another one. Recovery is described in "Permanent Super-Admin recovery". A leftover permanent record grants nothing without the Active status and Super-Admin role, and blocks promotion to Super-Admin | Implemented |
 | Re-registration | Allowed after rejection; history kept; one Pending registration and one account per email | Implemented |
-| Project OWNER | Granted or removed by an OWNER, scoped Admin or Super-Admin. Last active OWNER protected, atomic transfer, recorded in activity | Phase 3 |
+| Project OWNER | Granted or removed by an OWNER, scoped Admin or Super-Admin. Last active OWNER protected, atomic transfer, recorded in activity | Implemented in Phase 3 |
 | CONTRIBUTOR | Changes only items assigned to them and submits for review. Completion needs an authorized reviewer | Phase 4 |
 | Completed and cancelled projects | Read-only, history stays visible | Project details and membership in Phase 2, the rest in Phases 4, 5 and 6 |
 
@@ -377,6 +379,26 @@ Details and limitations are in "Authentication behavior".
 - The activity history now contains `PROJECT_CREATED`, `PROJECT_UPDATED` and `PROJECT_STATUS_CHANGED`. For `_UPDATED` entries `oldValue` and `newValue` are JSON objects with only the changed fields, cut at 500 characters per value. For the others they are plain text.
 - An unknown `sort` field returns 400 on every list.
 
+## API CHANGES IN PHASE 3 (for the frontend)
+
+- Granting or removing OWNER needs an OWNER, an Admin in scope or a Super-Admin. Everyone else gets 403, including a MANAGER promoting themselves.
+- Removing or demoting the last active OWNER returns 409 `LAST_PROJECT_OWNER`, for everyone. An owner whose account is suspended or terminated does not count as active.
+- New: `POST /projects/{id}/members/transfer-ownership` with `{ newOwnerEmpId, currentOwnerEmpId?, previousOwnerRole? }`. Both roles change together or not at all. `currentOwnerEmpId` defaults to the caller, `previousOwnerRole` to MANAGER. The new owner must already be a member. It returns the new and the previous owner.
+- New: `GET /projects/{id}/members/me/permissions` returns the caller's role, the granted permissions, `canManageOwners`, `canChangeProjectStatus` and `readOnly`. It also works for an Admin or Super-Admin who is not a member. Use it to decide which buttons to show. The server checks every request again.
+- The activity history contains `MEMBER_ADDED`, `MEMBER_ROLE_CHANGED` and `MEMBER_REMOVED` with the old and new role.
+
+Permission matrix. An Admin in the project's department and every Super-Admin have all of them.
+
+| Permission | OWNER | MANAGER | CONTRIBUTOR | VIEWER |
+|------------|-------|---------|-------------|--------|
+| View project, reports, and comment | Yes | Yes | Yes | Yes |
+| Create work items | Yes | Yes | Yes | No |
+| Edit project details | Yes | Yes | No | No |
+| Add, remove and change other members | Yes | Yes | No | No |
+| Grant or remove OWNER, transfer ownership | Yes | No | No | No |
+| Assign work items, manage backlog and sprints, review work | Yes | Yes | No | No |
+| Change project status | No | No | No | No |
+
 ---
 
 ## DECISIONS TO CONFIRM
@@ -389,6 +411,9 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P2-2 | A project cannot be completed or cancelled while a sprint is active | The sprint could never be finished afterwards, because closed projects are read-only | Remove the `existsByProjectProjectIdAndState` check in the same method |
 | P2-3 | A project may be completed with unfinished work items | No rule was given, and blocking could stop a legitimate closing | Add a count of unfinished items to the same check |
 | P2-4 | History entries are saved in the same transaction as the change. If the entry cannot be written, the change is not made | An audit entry must never describe a change that did not happen, or miss one that did | Use `REQUIRES_NEW` again in `ActivityLogService` and `NotificationService` |
+| P3-1 | A MANAGER may still add, remove and appoint other MANAGERs | The confirmed rules restrict only OWNER, and this worked before | In `ProjectMemberService` call `assertCanManageOwners` for MANAGER as well |
+| P3-2 | The last-owner rule also holds for Admins and Super-Admins. They transfer the ownership instead | "The last active OWNER cannot be removed" was given without exceptions | Skip `assertNotLastOwner` for them |
+| P3-3 | A suspended or terminated owner does not count as the remaining owner. Suspending the only owner is still possible; an Admin then transfers the ownership | Otherwise a project could be left with nobody able to act as owner | Remove the employee status from `countOtherActiveOwners` |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 

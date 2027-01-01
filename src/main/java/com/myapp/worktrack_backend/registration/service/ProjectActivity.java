@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProjectActivity {
     public static final String PROJECT = "PROJECT";
+    public static final String PROJECT_MEMBER = "PROJECT_MEMBER";
 
     private final ApplicationEventPublisher events;
 

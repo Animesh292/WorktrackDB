@@ -1,5 +1,9 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import java.util.List;
+import com.myapp.worktrack_backend.registration.exceptionhandler.LastOwnerException;
+import com.myapp.worktrack_backend.registration.dto.TransferOwnershipRequestDTO;
+import com.myapp.worktrack_backend.registration.dto.MyProjectPermissionsDTO;
 import org.springframework.transaction.annotation.Isolation;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.AddProjectMemberRequestDTO;
@@ -34,19 +38,22 @@ public class ProjectMemberService {
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final ProjectPermissionService projectPermissionService;
     private final AuthenticatedEmployeeDetails authEmpDetails;
+    private final ProjectActivity activity;
 
     public ProjectMemberService(ProjectMemberRepo projectMemberRepo,
                                 ProjectRepo projectRepo,
                                 EmployeeRepo employeeRepo,
                                 EmployeeWorkspaceRepo employeeWorkspaceRepo,
                                 ProjectPermissionService projectPermissionService,
-                                AuthenticatedEmployeeDetails authEmpDetails) {
+                                AuthenticatedEmployeeDetails authEmpDetails,
+                                ProjectActivity activity) {
         this.projectMemberRepo = projectMemberRepo;
         this.projectRepo = projectRepo;
         this.employeeRepo = employeeRepo;
         this.employeeWorkspaceRepo = employeeWorkspaceRepo;
         this.projectPermissionService = projectPermissionService;
         this.authEmpDetails = authEmpDetails;
+        this.activity = activity;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -63,25 +70,12 @@ public class ProjectMemberService {
         Employee targetEmployee = employeeRepo.findByEmpId(dto.empId())
                 .orElseThrow(() -> new EmployeeNotFoundException("Employee not found with empId: " + dto.empId()));
 
-        // Validate target is Active
-        if (!"Active".equalsIgnoreCase(targetEmployee.getEmployeeStatus())) {
-            throw new IllegalArgumentException("Only active employees can be added to projects. Target status: " + targetEmployee.getEmployeeStatus());
-        }
-
-        // Validate target belongs to the same workspace and department as the project
-        boolean inSameScope = employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(
-                targetEmployee.getEmpId(),
-                project.getWorkspace().getWId(),
-                project.getDeptId()
-        ) > 0;
-        if (!inSameScope) {
-            throw new IllegalArgumentException(String.format(
-                    "Employee '%s' does not belong to workspace %d and department '%s'",
-                    targetEmployee.getEmpId(), project.getWorkspace().getWId(), project.getDeptId()
-            ));
-        }
+        assertEligible(targetEmployee, project);
 
         ProjectMemberRole newRole = ProjectMemberRole.valueOf(dto.role());
+        if (newRole == ProjectMemberRole.OWNER) {
+            projectPermissionService.assertCanManageOwners(actor, project);
+        }
 
         // Check for existing membership
         Optional<ProjectMember> existingOpt = projectMemberRepo.findByProjectProjectIdAndEmployeeEmployeeId(
@@ -111,6 +105,7 @@ public class ProjectMemberService {
         }
 
         ProjectMember saved = projectMemberRepo.save(member);
+        record(actor, saved, "MEMBER_ADDED", actor.getEmpId() + " added " + targetEmployee.getEmpId() + " as " + newRole, null, newRole.name());
         return ProjectMemberResponseDTO.fromEntity(saved);
     }
 
@@ -125,9 +120,19 @@ public class ProjectMemberService {
 
         ProjectMember member = projectMemberRepo.findByIdAndProjectProjectId(memberId, projectId)
                 .orElseThrow(() -> new ProjectMemberNotFoundException("Project member not found with id: " + memberId + " in project: " + projectId));
+        projectPermissionService.reload(member);
+
+        if ("REMOVED".equalsIgnoreCase(member.getStatus())) {
+            return ProjectMemberResponseDTO.fromEntity(member);
+        }
+        if (member.getRole() == ProjectMemberRole.OWNER) {
+            projectPermissionService.assertCanManageOwners(actor, project);
+            assertNotLastOwner(member);
+        }
 
         member.setStatus("REMOVED");
         ProjectMember saved = projectMemberRepo.save(member);
+        record(actor, saved, "MEMBER_REMOVED", actor.getEmpId() + " removed " + member.getEmployee().getEmpId(), String.valueOf(member.getRole()), null);
         return ProjectMemberResponseDTO.fromEntity(saved);
     }
 
@@ -142,14 +147,110 @@ public class ProjectMemberService {
 
         ProjectMember member = projectMemberRepo.findByIdAndProjectProjectId(memberId, projectId)
                 .orElseThrow(() -> new ProjectMemberNotFoundException("Project member not found with id: " + memberId + " in project: " + projectId));
+        projectPermissionService.reload(member);
 
         if ("REMOVED".equalsIgnoreCase(member.getStatus())) {
             throw new IllegalArgumentException("Cannot update role of a removed member. Please re-add them instead.");
         }
 
-        member.setRole(ProjectMemberRole.valueOf(dto.role()));
+        ProjectMemberRole oldRole = member.getRole();
+        ProjectMemberRole newRole = ProjectMemberRole.valueOf(dto.role());
+        if (oldRole == newRole) {
+            return ProjectMemberResponseDTO.fromEntity(member);
+        }
+        if (oldRole == ProjectMemberRole.OWNER || newRole == ProjectMemberRole.OWNER) {
+            projectPermissionService.assertCanManageOwners(actor, project);
+        }
+        if (oldRole == ProjectMemberRole.OWNER) {
+            assertNotLastOwner(member);
+        }
+        if (newRole == ProjectMemberRole.OWNER) {
+            assertEligible(member.getEmployee(), project);
+        }
+        return ProjectMemberResponseDTO.fromEntity(changeRole(actor, member, newRole));
+    }
+
+    /** Makes one member OWNER and gives the previous OWNER another role, both or neither. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public List<ProjectMemberResponseDTO> transferOwnership(Long projectId, TransferOwnershipRequestDTO dto) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        Project project = projectRepo.findById(projectId)
+                .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
+        projectPermissionService.assertCanManageOwners(actor, project);
+        projectPermissionService.lockOpenProject(project);
+        projectPermissionService.assertCanManageOwners(actor, project); // may have changed while waiting for the lock
+
+        String currentEmpId = dto.currentOwnerEmpId() == null || dto.currentOwnerEmpId().isBlank() ? actor.getEmpId() : dto.currentOwnerEmpId();
+        ProjectMember current = activeMember(projectId, currentEmpId);
+        ProjectMember next = activeMember(projectId, dto.newOwnerEmpId());
+        if (current.getRole() != ProjectMemberRole.OWNER) {
+            throw new IllegalArgumentException("Employee '" + currentEmpId + "' is not an OWNER of this project");
+        }
+        if (current.getId().equals(next.getId())) {
+            throw new IllegalArgumentException("Ownership must be transferred to another member");
+        }
+        assertEligible(next.getEmployee(), project);
+
+        ProjectMemberRole previousOwnerRole = dto.previousOwnerRole() == null ? ProjectMemberRole.MANAGER : ProjectMemberRole.valueOf(dto.previousOwnerRole());
+        if (next.getRole() != ProjectMemberRole.OWNER) {
+            changeRole(actor, next, ProjectMemberRole.OWNER);
+        }
+        changeRole(actor, current, previousOwnerRole);
+        return List.of(ProjectMemberResponseDTO.fromEntity(next), ProjectMemberResponseDTO.fromEntity(current));
+    }
+
+    @Transactional(readOnly = true)
+    public MyProjectPermissionsDTO getMyPermissions(Long projectId) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        Project project = projectRepo.findById(projectId)
+                .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
+        return projectPermissionService.myPermissions(actor, project);
+    }
+
+    private ProjectMember activeMember(Long projectId, String empId) {
+        ProjectMember member = projectMemberRepo.findByProjectProjectIdAndEmployeeEmpIdAndStatus(projectId, empId, "ACTIVE")
+                .orElseThrow(() -> new ProjectMemberNotFoundException("Employee '" + empId + "' is not an active member of project " + projectId));
+        projectPermissionService.reload(member);
+        return member;
+    }
+
+    private ProjectMember changeRole(Employee actor, ProjectMember member, ProjectMemberRole newRole) {
+        ProjectMemberRole oldRole = member.getRole();
+        member.setRole(newRole);
         ProjectMember saved = projectMemberRepo.save(member);
-        return ProjectMemberResponseDTO.fromEntity(saved);
+        record(actor, saved, "MEMBER_ROLE_CHANGED", actor.getEmpId() + " changed the role of " + member.getEmployee().getEmpId()
+                + " from " + oldRole + " to " + newRole, String.valueOf(oldRole), newRole.name());
+        return saved;
+    }
+
+    private void record(Employee actor, ProjectMember member, String action, String description, String oldRole, String newRole) {
+        activity.record(member.getProject().getProjectId(), ProjectActivity.PROJECT_MEMBER, member.getId(), action, actor, description, oldRole, newRole);
+    }
+
+    private void assertNotLastOwner(ProjectMember member) {
+        if (projectMemberRepo.countOtherActiveOwners(member.getProject().getProjectId(), member.getId()) == 0) {
+            throw new LastOwnerException("This is the last active OWNER. Transfer the ownership first");
+        }
+    }
+
+    private void assertEligible(Employee targetEmployee, Project project) {
+        // Validate target is Active
+        if (!"Active".equalsIgnoreCase(targetEmployee.getEmployeeStatus())) {
+            throw new IllegalArgumentException("Only active employees can be added to projects. Target status: " + targetEmployee.getEmployeeStatus());
+        }
+
+        // Validate target belongs to the same workspace and department as the project
+        boolean inSameScope = employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(
+                targetEmployee.getEmpId(),
+                project.getWorkspace().getWId(),
+                project.getDeptId()
+        ) > 0;
+        if (!inSameScope) {
+            throw new IllegalArgumentException(String.format(
+                    "Employee '%s' does not belong to workspace %d and department '%s'",
+                    targetEmployee.getEmpId(), project.getWorkspace().getWId(), project.getDeptId()
+            ));
+        }
     }
 
     @Transactional(readOnly = true)

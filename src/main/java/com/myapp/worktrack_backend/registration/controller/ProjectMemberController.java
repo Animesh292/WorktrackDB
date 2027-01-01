@@ -1,5 +1,8 @@
 package com.myapp.worktrack_backend.registration.controller;
 
+import java.util.List;
+import com.myapp.worktrack_backend.registration.dto.TransferOwnershipRequestDTO;
+import com.myapp.worktrack_backend.registration.dto.MyProjectPermissionsDTO;
 import com.myapp.worktrack_backend.registration.dto.AddProjectMemberRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.ProjectMemberResponseDTO;
 import com.myapp.worktrack_backend.registration.dto.UpdateMemberRoleRequestDTO;
@@ -52,6 +55,19 @@ public class ProjectMemberController {
     public ResponseEntity<ProjectMemberResponseDTO> getMyMembership(@PathVariable Long projectId) {
         ProjectMemberResponseDTO response = projectMemberService.getMyMembership(projectId);
         return ResponseEntity.ok(response);
+    }
+
+    /** Effective permissions, also for an Admin or Super-Admin who is not a member. */
+    @GetMapping("/me/permissions")
+    public ResponseEntity<MyProjectPermissionsDTO> getMyPermissions(@PathVariable Long projectId) {
+        return ResponseEntity.ok(projectMemberService.getMyPermissions(projectId));
+    }
+
+    @PostMapping("/transfer-ownership")
+    public ResponseEntity<List<ProjectMemberResponseDTO>> transferOwnership(
+            @PathVariable Long projectId,
+            @Valid @RequestBody TransferOwnershipRequestDTO request) {
+        return ResponseEntity.ok(projectMemberService.transferOwnership(projectId, request));
     }
 
     @PutMapping("/{memberId}/role")
