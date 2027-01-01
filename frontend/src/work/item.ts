@@ -62,7 +62,7 @@ export function stepLabel(from: WorkStatus, to: WorkStatus): string {
   if (to === 'BACKLOG') return from === 'CANCELLED' ? 'Reopen' : 'Back to backlog'
   if (to === 'IN_REVIEW') return 'Send to review'
   if (to === 'READY') return 'Mark as ready'
-  return { BACKLOG: 'Start', READY: 'Start', IN_REVIEW: 'Ask for changes', BLOCKED: 'Continue', COMPLETED: 'Reopen' }[from as string] ?? 'Start'
+  return { BACKLOG: 'Start', READY: 'Start', IN_REVIEW: 'Back to work', BLOCKED: 'Continue', COMPLETED: 'Reopen' }[from as string] ?? 'Start'
 }
 
 export const EMPTY_ITEM = { title: '', description: '', acceptanceCriteria: '', priority: 'MEDIUM', estimationPoints: '', parentId: '', startDate: '', dueDate: '' }

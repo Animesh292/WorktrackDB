@@ -56,6 +56,7 @@ export function Projects() {
 
   return (
     <div className="wide page">
+      <title>Projects, WorkTrack</title>
       <div className="title-row">
         <h1>Projects</h1>
         {me?.role !== 'Staff' && <button type="button" onClick={() => setCreating(true)}>New project</button>}

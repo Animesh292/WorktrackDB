@@ -51,6 +51,7 @@ export function Register() {
 
   return (
     <form className="card card-wide" onSubmit={submit}>
+      <title>Register, WorkTrack</title>
       <h1>Register as an employee</h1>
       <ErrorNote error={register.error} />
       <ErrorNote error={workspaces.error ?? departments.error} onRetry={() => void (workspaces.error ? workspaces : departments).refetch()} />

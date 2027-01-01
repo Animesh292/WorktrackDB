@@ -8,6 +8,7 @@ import { ChangePassword } from './pages/ChangePassword'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { ProjectGate, ProjectLayout } from './pages/project/ProjectLayout'
+import { ProjectHistory } from './pages/project/ProjectHistory'
 import { ProjectMembers } from './pages/project/ProjectMembers'
 import { ProjectOverview } from './pages/project/ProjectOverview'
 import { SprintPage } from './pages/project/SprintPage'
@@ -15,6 +16,7 @@ import { Sprints } from './pages/project/Sprints'
 import { WorkItemPage } from './pages/project/WorkItemPage'
 import { WorkItems } from './pages/project/WorkItems'
 import { Projects } from './pages/Projects'
+import { Notifications } from './pages/Notifications'
 import { Register } from './pages/Register'
 import { TrackRegistration } from './pages/TrackRegistration'
 import '@fontsource-variable/archivo/standard.css'
@@ -43,6 +45,7 @@ const router = createBrowserRouter([
     element: <SignedInLayout />,
     children: [
       { path: '/', element: <Home /> },
+      { path: '/notifications', element: <Notifications /> },
       { path: '/projects', element: <Projects /> },
       {
         path: '/projects/:projectId',
@@ -54,6 +57,7 @@ const router = createBrowserRouter([
               { index: true, element: <ProjectOverview /> },
               { path: 'work-items', element: <WorkItems /> },
               { path: 'sprints', element: <Sprints /> },
+              { path: 'history', element: <ProjectHistory /> },
               { path: 'members', element: <ProjectMembers /> },
             ],
           },
@@ -62,7 +66,7 @@ const router = createBrowserRouter([
           { path: 'work-items/:itemId', element: <WorkItemPage /> },
         ],
       },
-      { path: '*', element: <div className="wide page"><h1>Page not found</h1><p><Link to="/">Go to the start page</Link></p></div> },
+      { path: '*', element: <div className="wide page"><title>Page not found, WorkTrack</title><h1>Page not found</h1><p><Link to="/">Go to the start page</Link></p></div> },
     ],
   },
 ])

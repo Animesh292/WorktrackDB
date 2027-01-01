@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { api, data } from '../../api/client'
 import { useMe } from '../../auth/useMe'
+import { ActivityList } from '../../components/ActivityList'
 import { Hero } from '../../components/Hero'
 import { ItemRow } from '../../components/ItemRow'
 import { Journey } from '../../components/Track'
@@ -11,6 +12,7 @@ import { longDate } from '../../work/dates'
 import { canEdit, nextSteps, PARENT_TYPES, PRIORITY_LABEL, stepLabel, TYPE_LABEL, useAssignees, type Item } from '../../work/item'
 import { useChange, useProject } from '../../work/project'
 import { LINE, STATUS_LABEL, type WorkStatus } from '../../work/status'
+import { Comments } from './Comments'
 import { ItemEditor } from './ItemEditor'
 
 const STATIONS = LINE.map((status) => ({ label: STATUS_LABEL[status], tone: status.toLowerCase() }))
@@ -111,6 +113,14 @@ function ItemPage({ itemId }: { itemId: number }) {
           <ul className="item-list" aria-label="Parts">{children.data?.map((child) => <ItemRow key={child.id} item={child} />)}</ul>
         </section>
       )}
+
+      <div className="wide page overview">
+        <Comments itemId={itemId} />
+        <section aria-labelledby="history">
+          <h2 id="history">History</h2>
+          <ActivityList queryKey={['work', projectId, 'activity', itemId]} load={(page) => data(api.GET('/projects/{projectId}/activity/{entityType}/{entityId}', { params: { path: { projectId, entityType: 'WORK_ITEM', entityId: itemId }, query: { page, size: 10 } } }))} />
+        </section>
+      </div>
 
       {dialog === 'edit' && <Dialog title={`Edit ${it.itemKey}`} onClose={() => setDialog(null)}><ItemEditor item={it} onClose={() => setDialog(null)} /></Dialog>}
       {dialog === 'child' && <Dialog title={`Add a part to ${it.itemKey}`} onClose={() => setDialog(null)}><ItemEditor parent={it} onClose={() => setDialog(null)} /></Dialog>}

@@ -40,6 +40,7 @@ export function ChangePassword() {
 
   return (
     <form className="card" onSubmit={submit}>
+      <title>Password, WorkTrack</title>
       <h1>{required ? 'Choose your own password' : 'Change password'}</h1>
       <p>{required ? 'You signed in with a temporary password. Choose your own before you continue.' : 'You will be signed out on every device and sign in again with the new password.'}</p>
       {Object.keys(fields).length === 0 && <ErrorNote error={change.error} />}

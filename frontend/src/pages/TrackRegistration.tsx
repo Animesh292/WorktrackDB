@@ -31,6 +31,7 @@ export function TrackRegistration() {
   const status = registration.data?.Status
   return (
     <form className="card" onSubmit={submit}>
+      <title>Check a registration, WorkTrack</title>
       <h1>Check a registration</h1>
       <Field label="Registration number" required value={input} onChange={(e) => setInput(e.target.value)} />
       <button type="submit" disabled={registration.isFetching}>Check</button>

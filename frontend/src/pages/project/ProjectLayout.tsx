@@ -43,6 +43,7 @@ export function ProjectLayout() {
           <NavLink to="work-items">Work</NavLink>
           <NavLink to="sprints">Sprints</NavLink>
           <NavLink to="members">Members</NavLink>
+          <NavLink to="history">History</NavLink>
         </div>
       </nav>
       <div className="wide page"><Outlet context={context} /></div>

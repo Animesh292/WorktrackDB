@@ -3,6 +3,7 @@ import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { ApiError } from '../api/errors'
 import { session } from '../auth/session'
 import { displayName, useMe, useToken } from '../auth/useMe'
+import { useUnread } from '../pages/Notifications'
 import { TrackScene } from './TrackScene'
 import { ErrorNote, Loading } from './ui'
 
@@ -21,6 +22,18 @@ export function PublicLayout() {
 
 function Mark() {
   return <svg className="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22 H8 C15 22 13 10 20 10 H30" /><circle cx="20" cy="10" r="5" /></svg>
+}
+
+function MainMenu() {
+  const unread = useUnread().data?.unreadCount ?? 0
+  return (
+    <nav aria-label="Main">
+      <NavLink to="/" end>Home</NavLink>
+      <NavLink to="/projects">Projects</NavLink>
+      <NavLink to="/notifications">Notifications{unread > 0 && <span className="badge"><span className="sr-only"> </span>{unread > 99 ? '99+' : unread}<span className="sr-only"> unread</span></span>}</NavLink>
+      <NavLink to="/change-password">Password</NavLink>
+    </nav>
+  )
 }
 
 /** Decides only what is shown. The backend checks every request again. */
@@ -42,11 +55,7 @@ export function SignedInLayout() {
     <div className="shell">
       <header className="topbar">
         <NavLink to="/" className="brand"><Mark />WorkTrack</NavLink>
-        <nav aria-label="Main">
-          <NavLink to="/" end>Home</NavLink>
-          <NavLink to="/projects">Projects</NavLink>
-          <NavLink to="/change-password">Password</NavLink>
-        </nav>
+        {me.data && <MainMenu />}
         <div className="who">
           {me.data && <span>{displayName(me.data)} <span className="tag">{me.data.role}</span></span>}
           <button type="button" className="button-quiet" onClick={signOut}>Sign out</button>

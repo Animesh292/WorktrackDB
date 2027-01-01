@@ -34,6 +34,7 @@ export function Login() {
 
   return (
     <form className="card" onSubmit={submit}>
+      <title>Sign in, WorkTrack</title>
       <h1>Sign in</h1>
       {notice === 'password-changed' && !login.error && <p className="note note-ok" role="status">Your password is changed. Sign in with the new one.</p>}
       {notice === 'expired' && !login.error && <p className="note" role="status">Your session has ended. Sign in again to continue.</p>}

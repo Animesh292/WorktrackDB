@@ -39,8 +39,8 @@ Each stage has its own branch, which starts from the one before. The first start
 | 3. Projects and members | In review | `review/frontend-3-projects` |
 | 4. Work items | In review | `review/frontend-4-work-items` |
 | 5. Sprints and backlog planning | In review | `review/frontend-5-sprints` |
-| 6. Comments, notifications and history | Next | |
-| 7. Approvals and employee management | Open | |
+| 6. Comments, notifications and history | In review | `review/frontend-6-collaboration` |
+| 7. Approvals and employee management | Next | |
 
 ---
 

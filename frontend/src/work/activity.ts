@@ -1,0 +1,48 @@
+import type { components } from '../api/schema'
+import { PROJECT_STATUS, ROLE_LABEL } from './project'
+import { STATUS_LABEL } from './status'
+
+export type Entry = components['schemas']['ActivityLogResponseDTO']
+export type Change = { field: string; from: string; to: string }
+
+const LABELS: Record<string, string> = {
+  ...STATUS_LABEL, ...ROLE_LABEL, ...Object.fromEntries(Object.entries(PROJECT_STATUS).map(([key, { label }]) => [key, label])),
+}
+const FIELDS: Record<string, string> = {
+  estimationPoints: 'Estimate', acceptanceCriteria: 'Done when', startDate: 'Start date', dueDate: 'Due date', endDate: 'Last day',
+  targetEndDate: 'Target end date', actualCompletionDate: 'Completion date', parent: 'Belongs to',
+}
+
+function object(json: string | undefined): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(json ?? '')
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+const show = (value: unknown) => (value === null || value === undefined || value === '' ? 'nothing' : String(value))
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** The changed values of an entry, in words. Only status and role changes and edits carry values worth showing. */
+export function changesIn(entry: Entry): Change[] {
+  if (entry.action?.endsWith('_STATUS_CHANGED') || entry.action === 'MEMBER_ROLE_CHANGED') {
+    const label = (value: string | undefined) => LABELS[value ?? ''] ?? show(value)
+    return [{ field: entry.action === 'MEMBER_ROLE_CHANGED' ? 'Role' : 'Status', from: label(entry.oldValue), to: label(entry.newValue) }]
+  }
+  if (!entry.action?.endsWith('_UPDATED')) return []
+  const before = object(entry.oldValue) ?? {}
+  const after = object(entry.newValue) ?? {}
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].map((key) => ({ field: FIELDS[key] ?? sentence(key), from: show(before[key]), to: show(after[key]) }))
+}
+
+/** A notification ends with the raw name of a status or role, such as "APP-1 is now IN_REVIEW". */
+export function notificationTitle(title: string | undefined): string {
+  return (title ?? '').replace(/( is now | as )([A-Z_]+)$/, (all, words: string, value: string) => (LABELS[value] ? words + LABELS[value].toLowerCase() : all))
+}
+
+/** Without the raw status names, which the change below the sentence shows in words. */
+export function summary(entry: Entry): string {
+  return (entry.description ?? '').replace(/ from [A-Z_]+ to [A-Z_]+$/, '')
+}
