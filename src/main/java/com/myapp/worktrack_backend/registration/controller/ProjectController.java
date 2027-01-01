@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.controller;
 
+import com.myapp.worktrack_backend.registration.dto.MyProjectResponseDTO;
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.service.ProjectService;
 import jakarta.validation.Valid;
@@ -42,6 +43,13 @@ public class ProjectController {
     }
 
     /** Get a single project by ID. Access is scoped by actor role. */
+    @GetMapping("/projects/mine")
+    public ResponseEntity<Page<MyProjectResponseDTO>> getMyProjects(
+            @RequestParam(required = false) String status,
+            @PageableDefault(size = 20, sort = "createdAt") Pageable pageable) {
+        return ResponseEntity.ok(projectService.getMyProjects(status, pageable));
+    }
+
     @GetMapping("/projects/{projectId}")
     public ResponseEntity<ProjectResponseDTO> getProject(@PathVariable Long projectId) {
         return ResponseEntity.ok(projectService.getProject(projectId));

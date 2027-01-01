@@ -1,13 +1,14 @@
 # WORKTRACK BACKEND — LIVING HANDOFF DOCUMENT
 > **Last updated:** 2027-01-01
-> **Current state:** Phase 1 corrections implemented, published for independent review in two separate branches, not merged. Phases 2-8 contain working code with known gaps and are not complete.
+> **Current state:** Phase 1 is done and waiting for review. Phases 2 to 8 are being completed one after the other, each on its own review branch. Nothing is merged or deployed, and no migration has run on any existing database.
 
 ---
 
 ## ⚡ HOW TO RESUME IN A NEW SESSION
 1. Read this section, then `WorkTrack_Claude_Code_V1_Master_Prompt.md` for the requirements.
 2. The step trackers further down are history. Their "Done" marks mean the code was written, not that it was verified on MySQL.
-3. Do not start a phase before the previous one is approved.
+3. On 2027-01-01 the owner approved building Phases 2 to 8 in order and pushing each tested phase to its own review branch. Merging, deploying and touching existing databases are not approved.
+4. Choices made without the owner are listed under "Decisions to confirm", with how to reverse each one.
 
 ---
 
@@ -16,7 +17,7 @@
 | Phase | Status | Known gaps |
 |-------|--------|------------|
 | 1 — Foundation | In review | See "Migration status" below |
-| 2 — Projects | Partial | Two permission paths, date checks, read-only closed projects, "my projects" list |
+| 2 — Projects | In review | None known. Work items, sprints and comments of closed projects become read-only in Phases 4 to 6 |
 | 3 — Membership | Partial | OWNER rules: a MANAGER can still grant OWNER, and the last OWNER can be removed |
 | 4 — WorkItems | Partial | Numbering under load returns 409, CONTRIBUTOR limits, review approval, text search |
 | 5 — Sprints | Partial | Completing, cancelling and filling a sprint take no lock; sprint report |
@@ -28,13 +29,14 @@
 
 ## REVIEW BRANCHES
 
-All start from `ffca0e8` and none is merged. Do not merge them or run any migration before the review is approved.
+None is merged. Do not merge them or run any migration before the review is approved. Each phase branch contains all earlier ones, so review them in order.
 
 | Branch | Content |
 |--------|---------|
 | `review/phase1-code` | All Phase 1 code, tests, V9, the preflight script and this document. V1 to V8 are untouched |
-| `review/phase1-migrations` | Option A: only the in-place corrections to V1-V6 and V8 |
-| `review/phase1-migrations-frozen` | Option B, recommended: `review/phase1-code` plus one commit that leaves V1 to V8 as published. See "Migration strategy" |
+| `review/phase1-migrations` | Option A: only the in-place corrections to V1-V6 and V8. **Not chosen, do not use** |
+| `review/phase1-migrations-frozen` | Option B, **chosen by the owner**: `review/phase1-code` plus one commit that leaves V1 to V8 as published. See "Migration strategy" |
+| `review/phase2-projects` | Phase 2, on top of option B |
 
 `review/phase1-code` and `review/phase1-migrations` cannot build a MySQL database alone, so their MySQL tests need both. See "Tests".
 
@@ -54,7 +56,7 @@ The in-place corrections solve only the case where every environment is untouche
 
 ### Migration strategy
 
-**Recommendation: freeze V1 to V8 as published and add one Flyway baseline migration, `B8__complete_schema.sql`.** It is prepared and tested separately. The owner has not chosen it yet. It is published separately as `review/phase1-migrations-frozen`. It replaces the in-place corrections; never apply both.
+**Chosen on 2027-01-01: freeze V1 to V8 as published and add one Flyway baseline migration, `B8__complete_schema.sql`.** It is part of `review/phase1-migrations-frozen` and every later branch. It replaces the in-place corrections; never apply both.
 
 Why a later migration is not enough: Flyway runs versions in order, so a new database stops at V1 and never reaches a V10 that would repair it. The same happens to a database baselined below V6. A B8 file is different. On an empty database Flyway runs it *instead of* V1 to V8, then V9 and everything later. On a database with history it is ignored. No published file changes, so no checksum changes.
 
@@ -256,7 +258,7 @@ What is scheduled against these is in "Production readiness".
 
 H2 does not prove that migrations, constraints or locking work on MySQL, so the tests in `src/test/java/.../mysql` run against a real server when `WORKTRACK_TEST_MYSQL_URL` is set, and are reported as skipped otherwise. They create databases named `worktrack_it_<random>` or `worktrackit<random>` and one user named `wt_<random>`, and remove exactly those at the end. **Use a throwaway server**, never one that holds data you need. The account must be allowed to create and drop databases and users, and to grant privileges.
 
-They need the corrected migrations. Combine both review branches in a local checkout, without committing:
+From `review/phase1-migrations-frozen` on, every branch is complete. Only for `review/phase1-code` alone, add the option A files in a local checkout, without committing:
 
 ```
 git fetch origin
@@ -294,6 +296,12 @@ Results on 2027-01-01 with MySQL 8.0.46 and JDK 21, compiled for Java 17:
 | `review/phase1-migrations` alone, MySQL not set | `mvn -o test` | 120 | 120 | 0 | 0 | 0 |
 
 `-o` only means that Maven used already downloaded dependencies.
+
+Later phases, always with MySQL set and `mvn -o package`. Option B is included, so no branches need to be combined:
+
+| Branch | Tests run | Executed | Skipped | Failed |
+|--------|----|----|----|----|
+| `review/phase2-projects` | 260 | 260 | 0 | 0 |
 
 **How to read the numbers.** Surefire's "Tests run" includes the skipped ones, so executed = tests run - skipped. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. Earlier reports used the same command on older code:
 
@@ -343,7 +351,7 @@ Details and limitations are in "Authentication behavior".
 | Re-registration | Allowed after rejection; history kept; one Pending registration and one account per email | Implemented |
 | Project OWNER | Granted or removed by an OWNER, scoped Admin or Super-Admin. Last active OWNER protected, atomic transfer, recorded in activity | Phase 3 |
 | CONTRIBUTOR | Changes only items assigned to them and submits for review. Completion needs an authorized reviewer | Phase 4 |
-| Completed and cancelled projects | Read-only, history stays visible | Phases 2, 4, 5 and 6 |
+| Completed and cancelled projects | Read-only, history stays visible | Project details and membership in Phase 2, the rest in Phases 4, 5 and 6 |
 
 ## API CHANGES IN PHASE 1 (for the frontend)
 
@@ -356,6 +364,33 @@ Details and limitations are in "Authentication behavior".
 - After `POST /login/change-password` (still 204) the token used for it stops working. The client must sign in again with the new password. Tokens issued before this release stop working once.
 - `POST /login` and `POST /login/change-password` can return 429 with code `TOO_MANY_LOGIN_ATTEMPTS` and a `Retry-After` header in seconds.
 - Creating a work item directly in a sprint needs permission to manage sprints, and the sprint must be open and in the same project.
+
+## API CHANGES IN PHASE 2 (for the frontend)
+
+- New: `GET /projects/mine?status=` lists the projects the caller is an active member of, as `{ project, myRole }`, for every system role.
+- New: `GET /admin/registrations?status=Pending&workspaceId=&departmentId=` lists applications. An Admin sees their own workspace and department, a Super-Admin sees all, Staff get 403. Birth date and gender are not included.
+- `PUT /projects/{id}` now also works for the project's OWNER and MANAGER. A blank name is rejected.
+- The target end date must not be before the start date. The actual completion date must not be in the future or before the start date. Both give 400 `INVALID_REQUEST`.
+- Completing a project fills `actualCompletionDate` with today, unless a date was entered before. Cancelling clears it.
+- Any change to a COMPLETED or CANCELLED project or its members returns 409 `PROJECT_CLOSED`, for everyone.
+- Closing a project that has an active sprint returns 409 `PROJECT_HAS_ACTIVE_SPRINT`.
+- The activity history now contains `PROJECT_CREATED`, `PROJECT_UPDATED` and `PROJECT_STATUS_CHANGED`. For `_UPDATED` entries `oldValue` and `newValue` are JSON objects with only the changed fields, cut at 500 characters per value. For the others they are plain text.
+- An unknown `sort` field returns 400 on every list.
+
+---
+
+## DECISIONS TO CONFIRM
+
+Made while the owner was away, always the more restrictive option that is easy to undo. None needs a database change to reverse.
+
+| # | Choice | Why | How to reverse |
+|---|--------|-----|----------------|
+| P2-1 | Only an Admin in scope or a Super-Admin changes a project's status. OWNER and MANAGER edit details only | COMPLETED and CANCELLED are final, and this was already the rule for status changes | In `ProjectService.updateProjectStatus` check a project permission instead of `authorizeProjectWrite` |
+| P2-2 | A project cannot be completed or cancelled while a sprint is active | The sprint could never be finished afterwards, because closed projects are read-only | Remove the `existsByProjectProjectIdAndState` check in the same method |
+| P2-3 | A project may be completed with unfinished work items | No rule was given, and blocking could stop a legitimate closing | Add a count of unfinished items to the same check |
+| P2-4 | History entries are saved in the same transaction as the change. If the entry cannot be written, the change is not made | An audit entry must never describe a change that did not happen, or miss one that did | Use `REQUIRES_NEW` again in `ActivityLogService` and `NotificationService` |
+
+How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 
 ---
 

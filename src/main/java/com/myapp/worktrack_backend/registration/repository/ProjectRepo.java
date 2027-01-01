@@ -26,6 +26,10 @@ public interface ProjectRepo extends JpaRepository<Project, Long> {
     boolean existsByProjectKeyAndWorkspaceWIdAndDeptId(@Param("projectKey") String projectKey, @Param("workspaceId") int workspaceId, @Param("deptId") String deptId);
 
     /** All projects a specific employee created — useful for dashboards */
+    @Query(value = "SELECT p AS project, m.role AS role FROM Project p JOIN ProjectMember m ON m.project = p WHERE m.employee.employeeId = :employeeId AND m.status = 'ACTIVE' AND (:status IS NULL OR p.status = :status)",
+            countQuery = "SELECT COUNT(p) FROM Project p JOIN ProjectMember m ON m.project = p WHERE m.employee.employeeId = :employeeId AND m.status = 'ACTIVE' AND (:status IS NULL OR p.status = :status)")
+    Page<com.myapp.worktrack_backend.registration.repository.projection.MyProjectProjection> findMyProjects(@Param("employeeId") Long employeeId, @Param("status") String status, Pageable pageable);
+
     List<Project> findByCreatedByEmpId(String empId);
 
     /**

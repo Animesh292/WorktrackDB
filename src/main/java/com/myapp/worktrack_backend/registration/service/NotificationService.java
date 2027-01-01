@@ -11,7 +11,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -32,7 +31,7 @@ public class NotificationService {
     }
 
     @EventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional // joins the change that is being recorded, so both are saved or neither
     public void handleNotificationEvent(ProjectActivityEvent event) {
         if (event == null || event.recipientEmployeeId() == null) {
             return;

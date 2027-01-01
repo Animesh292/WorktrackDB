@@ -12,7 +12,6 @@ import com.myapp.worktrack_backend.registration.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -36,8 +35,10 @@ class ProjectServiceTest {
     @Mock private EmployeeWorkspaceRepo employeeWorkspaceRepo;
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
     @Mock private ProjectMemberRepo projectMemberRepo;
+    @Mock private com.myapp.worktrack_backend.registration.repository.SprintRepo sprintRepo;
+    @Mock private jakarta.persistence.EntityManager entityManager;
+    @Mock private com.myapp.worktrack_backend.registration.service.ProjectActivity activity;
 
-    @InjectMocks
     private ProjectService projectService;
 
     // ── Shared test fixtures ──────────────────────────────────────────────────
@@ -50,6 +51,10 @@ class ProjectServiceTest {
 
     @BeforeEach
     void setUp() {
+        projectService = new ProjectService(projectRepo, workspaceRepo, departmentRepo, employeeWorkspaceRepo, authEmpDetails,
+                projectMemberRepo, sprintRepo,
+                new com.myapp.worktrack_backend.registration.service.ProjectPermissionService(projectMemberRepo, employeeWorkspaceRepo, entityManager),
+                activity);
         adminActor = new Employee();
         adminActor.setEmployeeId(1L);
         adminActor.setEmpId("EM000001");

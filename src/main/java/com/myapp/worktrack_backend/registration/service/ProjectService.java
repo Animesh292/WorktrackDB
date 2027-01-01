@@ -1,5 +1,13 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import org.springframework.transaction.annotation.Isolation;
+import java.time.LocalDate;
+import com.myapp.worktrack_backend.registration.exceptionhandler.ActiveSprintBlocksClosingException;
+import com.myapp.worktrack_backend.registration.entity.ProjectPermission;
+import com.myapp.worktrack_backend.registration.entity.SprintState;
+import com.myapp.worktrack_backend.registration.repository.SprintRepo;
+import com.myapp.worktrack_backend.registration.dto.MyProjectResponseDTO;
+import com.myapp.worktrack_backend.registration.event.Changes;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.entity.*;
@@ -19,8 +27,7 @@ import java.util.Set;
  *
  * Authorization rules:
  *   CREATE:  Super-Admin (any workspace) OR Admin assigned to target workspace+dept
- *   READ:    Super-Admin (all), Admin (own dept), Staff (membership gated)
- *   UPDATE:  Super-Admin OR Admin in same dept scope
+ *   READ and UPDATE of one project: ProjectPermissionService, as for everything inside a project
  *   STATUS:  Super-Admin OR Admin in same dept scope (transitions validated)
  *
  * Valid status transitions:
@@ -45,19 +52,28 @@ public class ProjectService {
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final ProjectMemberRepo projectMemberRepo;
+    private final SprintRepo sprintRepo;
+    private final ProjectPermissionService projectPermissionService;
+    private final ProjectActivity activity;
 
     public ProjectService(ProjectRepo projectRepo,
                           WorkspaceRepo workspaceRepo,
                           DepartmentRepo departmentRepo,
                           EmployeeWorkspaceRepo employeeWorkspaceRepo,
                           AuthenticatedEmployeeDetails authEmpDetails,
-                          ProjectMemberRepo projectMemberRepo) {
+                          ProjectMemberRepo projectMemberRepo,
+                          SprintRepo sprintRepo,
+                          ProjectPermissionService projectPermissionService,
+                          ProjectActivity activity) {
         this.projectRepo = projectRepo;
         this.workspaceRepo = workspaceRepo;
         this.departmentRepo = departmentRepo;
         this.employeeWorkspaceRepo = employeeWorkspaceRepo;
         this.authEmpDetails = authEmpDetails;
         this.projectMemberRepo = projectMemberRepo;
+        this.sprintRepo = sprintRepo;
+        this.projectPermissionService = projectPermissionService;
+        this.activity = activity;
     }
 
     // ── CREATE ────────────────────────────────────────────────────────────────
@@ -87,6 +103,8 @@ public class ProjectService {
         // Authorization: Super-Admin unrestricted; Admin must be in same workspace+dept
         authorizeProjectWrite(actor, request.workspaceId(), request.deptId());
 
+        validateDates(request.startDate(), request.targetEndDate());
+
         // Unique project key within (workspace, dept)
         if (projectRepo.existsByProjectKeyAndWorkspaceWIdAndDeptId(
                 request.projectKey(), request.workspaceId(), request.deptId())) {
@@ -108,15 +126,16 @@ public class ProjectService {
         Project saved = projectRepo.save(project);
 
         // Auto-assign creator as initial OWNER in project_members
-        if (projectMemberRepo != null) {
-            ProjectMember owner = new ProjectMember();
-            owner.setProject(saved);
-            owner.setEmployee(actor);
-            owner.setRole(ProjectMemberRole.OWNER);
-            owner.setStatus("ACTIVE");
-            owner.setAddedByEmpId(actor.getEmpId());
-            projectMemberRepo.save(owner);
-        }
+        ProjectMember owner = new ProjectMember();
+        owner.setProject(saved);
+        owner.setEmployee(actor);
+        owner.setRole(ProjectMemberRole.OWNER);
+        owner.setStatus("ACTIVE");
+        owner.setAddedByEmpId(actor.getEmpId());
+        projectMemberRepo.save(owner);
+
+        activity.record(saved.getProjectId(), ProjectActivity.PROJECT, saved.getProjectId(), "PROJECT_CREATED", actor,
+                actor.getEmpId() + " created project " + saved.getProjectKey(), null, saved.getStatus());
 
         return toResponseDTO(saved);
     }
@@ -129,8 +148,20 @@ public class ProjectService {
         Project project = projectRepo.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found: " + projectId));
 
-        authorizeProjectRead(actor, project);
+        projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
         return toResponseDTO(project);
+    }
+
+    /** Projects the caller is an active member of, whatever the caller's system role. */
+    @Transactional(readOnly = true)
+    public Page<MyProjectResponseDTO> getMyProjects(String status, Pageable pageable) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        String statusFilter = status == null || status.isBlank() ? null : status;
+        if (statusFilter != null && !ALLOWED_TRANSITIONS.containsKey(statusFilter)) {
+            throw new IllegalArgumentException("Invalid value '" + statusFilter + "'");
+        }
+        return projectRepo.findMyProjects(actor.getEmployeeId(), statusFilter, pageable)
+                .map(p -> new MyProjectResponseDTO(toResponseDTO(p.getProject()), p.getRole().name()));
     }
 
     @Transactional(readOnly = true)
@@ -168,47 +199,101 @@ public class ProjectService {
 
     // ── UPDATE ────────────────────────────────────────────────────────────────
 
-    @Transactional
+    /** Details may be changed by the project's OWNER and MANAGER, an Admin in scope and a Super-Admin. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectResponseDTO updateProject(Long projectId, UpdateProjectRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = projectRepo.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found: " + projectId));
-
-        authorizeProjectWrite(actor, project.getWorkspace().getWId(), project.getDeptId());
+        projectPermissionService.assertPermission(actor, project, ProjectPermission.UPDATE_PROJECT_METADATA);
+        projectPermissionService.lockOpenProject(project);
 
         // Apply only non-null updates (partial update pattern)
-        if (request.name() != null)                   project.setName(request.name());
-        if (request.description() != null)            project.setDescription(request.description());
-        if (request.startDate() != null)              project.setStartDate(request.startDate());
-        if (request.targetEndDate() != null)          project.setTargetEndDate(request.targetEndDate());
-        if (request.actualCompletionDate() != null)   project.setActualCompletionDate(request.actualCompletionDate());
+        String name = request.name() != null ? request.name() : project.getName();
+        String description = request.description() != null ? request.description() : project.getDescription();
+        LocalDate start = request.startDate() != null ? request.startDate() : project.getStartDate();
+        LocalDate target = request.targetEndDate() != null ? request.targetEndDate() : project.getTargetEndDate();
+        LocalDate completion = request.actualCompletionDate() != null ? request.actualCompletionDate() : project.getActualCompletionDate();
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("Project name must not be blank");
+        }
+        validateDates(start, target);
+        validateCompletionDate(start, completion);
 
-        return toResponseDTO(projectRepo.save(project));
+        Changes changes = new Changes()
+                .add("name", project.getName(), name)
+                .add("description", project.getDescription(), description)
+                .add("startDate", project.getStartDate(), start)
+                .add("targetEndDate", project.getTargetEndDate(), target)
+                .add("actualCompletionDate", project.getActualCompletionDate(), completion);
+        project.setName(name);
+        project.setDescription(description);
+        project.setStartDate(start);
+        project.setTargetEndDate(target);
+        project.setActualCompletionDate(completion);
+        Project saved = projectRepo.save(project);
+        activity.recordEdit(projectId, ProjectActivity.PROJECT, projectId, "PROJECT_UPDATED", actor, "the project", changes);
+        return toResponseDTO(saved);
     }
 
-    @Transactional
+    /** The status decides whether the project can still be changed at all, so it stays with Admin and Super-Admin. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectResponseDTO updateProjectStatus(Long projectId, String newStatus) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = projectRepo.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found: " + projectId));
-
         authorizeProjectWrite(actor, project.getWorkspace().getWId(), project.getDeptId());
+        projectPermissionService.lockProject(project);
 
         // Validate transition
-        Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(project.getStatus(), Set.of());
+        String oldStatus = project.getStatus();
+        Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(oldStatus, Set.of());
         if (!allowed.contains(newStatus)) {
             throw new InvalidProjectStatusTransitionException(
-                    "Cannot transition project from '" + project.getStatus() + "' to '" + newStatus + "'");
+                    "Cannot transition project from '" + oldStatus + "' to '" + newStatus + "'");
+        }
+        boolean closing = ALLOWED_TRANSITIONS.get(newStatus).isEmpty();
+        if (closing && sprintRepo.existsByProjectProjectIdAndState(projectId, SprintState.ACTIVE)) {
+            throw new ActiveSprintBlocksClosingException("Complete or cancel the active sprint before closing the project");
+        }
+        if ("COMPLETED".equals(newStatus)) {
+            // A date entered before completion is kept
+            LocalDate completion = project.getActualCompletionDate() != null ? project.getActualCompletionDate() : LocalDate.now();
+            validateCompletionDate(project.getStartDate(), completion);
+            project.setActualCompletionDate(completion);
+        } else if ("CANCELLED".equals(newStatus)) {
+            project.setActualCompletionDate(null);
         }
 
         project.setStatus(newStatus);
-        return toResponseDTO(projectRepo.save(project));
+        Project saved = projectRepo.save(project);
+        activity.record(projectId, ProjectActivity.PROJECT, projectId, "PROJECT_STATUS_CHANGED", actor,
+                actor.getEmpId() + " changed the project status from " + oldStatus + " to " + newStatus, oldStatus, newStatus);
+        return toResponseDTO(saved);
+    }
+
+    private static void validateDates(LocalDate start, LocalDate target) {
+        if (start != null && target != null && target.isBefore(start)) {
+            throw new IllegalArgumentException("Target end date must be on or after the start date");
+        }
+    }
+
+    private static void validateCompletionDate(LocalDate start, LocalDate completion) {
+        if (completion == null) {
+            return;
+        }
+        if (completion.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Actual completion date must not be in the future");
+        }
+        if (start != null && completion.isBefore(start)) {
+            throw new IllegalArgumentException("Actual completion date must be on or after the start date");
+        }
     }
 
     // ── Authorization helpers ─────────────────────────────────────────────────
 
     /**
-     * Authorizes write operations (create, update, status change).
+     * Authorizes creating a project and changing its status.
      * Super-Admin: unrestricted.
      * Admin: must be assigned to the target workspace+dept.
      * Staff: denied.
@@ -226,29 +311,6 @@ public class ProjectService {
             return;
         }
         throw new AccessDeniedException("Insufficient role to manage projects");
-    }
-
-    /**
-     * Authorizes read access to a specific project.
-     * Super-Admin: all projects.
-     * Admin: projects in their workspace+dept scope.
-     * Staff: active membership required.
-     */
-    private void authorizeProjectRead(Employee actor, Project project) {
-        if ("Super-Admin".equals(actor.getRole())) return;
-        if ("Admin".equals(actor.getRole())) {
-            if (employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(
-                    actor.getEmpId(), project.getWorkspace().getWId(), project.getDeptId()) == 0) {
-                throw new AccessDeniedException("Insufficient scope to view this project");
-            }
-            return;
-        }
-        // Staff — check active membership
-        if (projectMemberRepo != null && projectMemberRepo.existsByProjectProjectIdAndEmployeeEmployeeIdAndStatus(
-                project.getProjectId(), actor.getEmployeeId(), "ACTIVE")) {
-            return;
-        }
-        throw new AccessDeniedException("Access denied. Project membership required.");
     }
 
     // ── Mapper ────────────────────────────────────────────────────────────────

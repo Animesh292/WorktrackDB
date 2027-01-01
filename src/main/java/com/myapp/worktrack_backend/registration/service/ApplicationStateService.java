@@ -1,5 +1,10 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
+import com.myapp.worktrack_backend.registration.dto.RegistrationSummaryDTO;
+import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.auth.Action;
 import com.myapp.worktrack_backend.registration.auth.AuthorizationService;
 import com.myapp.worktrack_backend.registration.auth.RegistrationApprovalContext;
@@ -27,8 +32,9 @@ public class ApplicationStateService {
     private final DepartmentRepo departmentRepo;
     private final WorkspaceRepo workspaceRepo;
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
+    private final AuthenticatedEmployeeDetails authenticatedEmployeeDetails;
 
-    public ApplicationStateService(EmployeeRepo emprepo, RegistrationRepo registRepo, PasswordEncoder passwordEncoder, LoginRepo loginRepo, AuthorizationService authorizationService, DepartmentRepo departmentRepo, WorkspaceRepo workspaceRepo, EmployeeWorkspaceRepo empWorkspaceRepo) {
+    public ApplicationStateService(EmployeeRepo emprepo, RegistrationRepo registRepo, PasswordEncoder passwordEncoder, LoginRepo loginRepo, AuthorizationService authorizationService, DepartmentRepo departmentRepo, WorkspaceRepo workspaceRepo, EmployeeWorkspaceRepo empWorkspaceRepo, AuthenticatedEmployeeDetails authenticatedEmployeeDetails) {
         this.emprepo=emprepo;
         this.registrepo=registRepo;
         this.passwordEncoder=passwordEncoder;
@@ -37,6 +43,7 @@ public class ApplicationStateService {
         this.departmentRepo=departmentRepo;
         this.workspaceRepo=workspaceRepo;
         this.employeeWorkspaceRepo=empWorkspaceRepo;
+        this.authenticatedEmployeeDetails=authenticatedEmployeeDetails;
     }
 
     // READ_COMMITTED: the capacity count must see employees committed while this transaction waited for the
@@ -158,6 +165,21 @@ public class ApplicationStateService {
         ecdto.setEmpId(empId);
         ecdto.setMessage("Employee created successfully");
         return ecdto;
+    }
+
+    /** An Admin sees applications for their own workspace and department, a Super-Admin sees all. */
+    @Transactional(readOnly = true)
+    public Page<RegistrationSummaryDTO> registrations(String status, Integer workspaceId, String departmentId, Pageable pageable) {
+        Employee actor = authenticatedEmployeeDetails.getAuthEmployeeDetails();
+        boolean superAdmin = "Super-Admin".equals(actor.getRole());
+        if(!superAdmin && !"Admin".equals(actor.getRole())) {
+            throw new AccessDeniedException("Insufficient permission to view registrations");
+        }
+        if(!List.of("Pending", "Approved", "Rejected").contains(status)) {
+            throw new IllegalArgumentException("Status must be one of: Pending, Approved, Rejected");
+        }
+        return registrepo.findForApprover(status, workspaceId, departmentId, superAdmin ? null : actor.getEmpId(), pageable)
+                .map(RegistrationSummaryDTO::fromEntity);
     }
 
     @Transactional

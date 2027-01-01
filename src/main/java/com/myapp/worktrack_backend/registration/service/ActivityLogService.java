@@ -14,7 +14,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -36,7 +35,7 @@ public class ActivityLogService {
     }
 
     @EventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional // joins the change that is being recorded, so both are saved or neither
     public void handleActivityEvent(ProjectActivityEvent event) {
         if (event == null || event.projectId() == null) {
             return;
@@ -63,7 +62,7 @@ public class ActivityLogService {
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
 
-        return activityLogRepo.findByProjectIdOrderByTimestampDesc(projectId, pageable)
+        return activityLogRepo.findByProjectIdOrderByTimestampDescIdDesc(projectId, pageable)
                 .map(ActivityLogResponseDTO::fromEntity);
     }
 
@@ -75,7 +74,7 @@ public class ActivityLogService {
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
 
-        return activityLogRepo.findByProjectIdAndEntityTypeAndEntityIdOrderByTimestampDesc(projectId, entityType, entityId, pageable)
+        return activityLogRepo.findByProjectIdAndEntityTypeAndEntityIdOrderByTimestampDescIdDesc(projectId, entityType, entityId, pageable)
                 .map(ActivityLogResponseDTO::fromEntity);
     }
 }

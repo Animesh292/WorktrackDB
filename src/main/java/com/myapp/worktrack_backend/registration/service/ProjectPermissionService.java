@@ -1,5 +1,8 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import com.myapp.worktrack_backend.registration.exceptionhandler.ProjectClosedException;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.EntityManager;
 import com.myapp.worktrack_backend.registration.entity.*;
 import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo;
 import com.myapp.worktrack_backend.registration.repository.ProjectMemberRepo;
@@ -61,11 +64,14 @@ public class ProjectPermissionService {
 
     private final ProjectMemberRepo projectMemberRepo;
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
+    private final EntityManager entityManager;
 
     public ProjectPermissionService(ProjectMemberRepo projectMemberRepo,
-                                  EmployeeWorkspaceRepo employeeWorkspaceRepo) {
+                                  EmployeeWorkspaceRepo employeeWorkspaceRepo,
+                                  EntityManager entityManager) {
         this.projectMemberRepo = projectMemberRepo;
         this.employeeWorkspaceRepo = employeeWorkspaceRepo;
+        this.entityManager = entityManager;
     }
 
     public boolean hasPermission(Employee actor, Project project, ProjectPermission permission) {
@@ -109,6 +115,25 @@ public class ProjectPermissionService {
         if (!hasPermission(actor, project, permission)) {
             throw new AccessDeniedException("You do not have permission '" + permission.name() + "' on this project");
         }
+    }
+
+    /**
+     * Call before changing anything inside a project, after checking the actor's permission. Locks the project row
+     * until the transaction ends, so changes to one project happen one after the other, and refuses the change when
+     * the project is COMPLETED or CANCELLED.
+     *
+     * Read everything the change depends on after this call, in a READ_COMMITTED transaction: under MySQL's default
+     * REPEATABLE_READ it would come from a snapshot taken before the lock was granted.
+     */
+    public void lockOpenProject(Project project) {
+        lockProject(project);
+        if ("COMPLETED".equals(project.getStatus()) || "CANCELLED".equals(project.getStatus())) {
+            throw new ProjectClosedException("This project is " + project.getStatus() + " and can no longer be changed");
+        }
+    }
+
+    public void lockProject(Project project) {
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
     }
 
     public Optional<ProjectMemberRole> getProjectRole(Employee actor, Project project) {

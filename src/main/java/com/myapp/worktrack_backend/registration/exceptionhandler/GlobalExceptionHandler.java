@@ -1,5 +1,7 @@
 package com.myapp.worktrack_backend.registration.exceptionhandler;
 
+import org.hibernate.query.sqm.UnknownPathException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -144,6 +146,16 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_PROJECT_STATUS_TRANSITION", e.getMessage(), request, Map.of());
     }
 
+    @ExceptionHandler(ProjectClosedException.class)
+    public ResponseEntity<ApiError> handleProjectClosed(ProjectClosedException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "PROJECT_CLOSED", e.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(ActiveSprintBlocksClosingException.class)
+    public ResponseEntity<ApiError> handleActiveSprintBlocksClosing(ActiveSprintBlocksClosingException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "PROJECT_HAS_ACTIVE_SPRINT", e.getMessage(), request, Map.of());
+    }
+
     @ExceptionHandler(DuplicateMembershipException.class)
     public ResponseEntity<ApiError> handleDuplicateMembership(DuplicateMembershipException e, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "DUPLICATE_MEMBERSHIP", e.getMessage(), request, Map.of());
@@ -209,6 +221,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PropertyReferenceException.class)
     public ResponseEntity<ApiError> handleUnknownSortField(PropertyReferenceException e, HttpServletRequest request) {
         return error(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Unknown sort field '" + e.getPropertyName() + "'", request, Map.of());
+    }
+
+    /** The same mistake on a written-out query is found by Hibernate instead of Spring Data. */
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    public ResponseEntity<ApiError> handleInvalidQuery(InvalidDataAccessApiUsageException e, HttpServletRequest request) {
+        if (e.contains(UnknownPathException.class) && request.getParameter("sort") != null) {
+            return error(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Unknown sort field", request, Map.of());
+        }
+        return handleUnexpected(e, request);
     }
 
     /** Services use IllegalArgumentException for invalid input. Enum lookups would expose Java class names. */

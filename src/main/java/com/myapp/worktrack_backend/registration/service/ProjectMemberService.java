@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.AddProjectMemberRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.ProjectMemberResponseDTO;
@@ -48,7 +49,7 @@ public class ProjectMemberService {
         this.authEmpDetails = authEmpDetails;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectMemberResponseDTO addMember(Long projectId, AddProjectMemberRequestDTO dto) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = projectRepo.findById(projectId)
@@ -56,6 +57,7 @@ public class ProjectMemberService {
 
         // Check permission: actor must have MANAGE_MEMBERS on this project
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_MEMBERS);
+        projectPermissionService.lockOpenProject(project);
 
         // Look up target employee
         Employee targetEmployee = employeeRepo.findByEmpId(dto.empId())
@@ -112,13 +114,14 @@ public class ProjectMemberService {
         return ProjectMemberResponseDTO.fromEntity(saved);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectMemberResponseDTO removeMember(Long projectId, Long memberId) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = projectRepo.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_MEMBERS);
+        projectPermissionService.lockOpenProject(project);
 
         ProjectMember member = projectMemberRepo.findByIdAndProjectProjectId(memberId, projectId)
                 .orElseThrow(() -> new ProjectMemberNotFoundException("Project member not found with id: " + memberId + " in project: " + projectId));
@@ -128,13 +131,14 @@ public class ProjectMemberService {
         return ProjectMemberResponseDTO.fromEntity(saved);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectMemberResponseDTO updateMemberRole(Long projectId, Long memberId, UpdateMemberRoleRequestDTO dto) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = projectRepo.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_MEMBERS);
+        projectPermissionService.lockOpenProject(project);
 
         ProjectMember member = projectMemberRepo.findByIdAndProjectProjectId(memberId, projectId)
                 .orElseThrow(() -> new ProjectMemberNotFoundException("Project member not found with id: " + memberId + " in project: " + projectId));
