@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.project;
 
+import com.myapp.worktrack_backend.registration.service.ProjectNotifier;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.AddProjectMemberRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.ProjectMemberResponseDTO;
@@ -43,6 +44,7 @@ class ProjectMemberServiceTest {
     @Mock private ProjectPermissionService projectPermissionService;
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
     @Mock private com.myapp.worktrack_backend.registration.service.ProjectActivity activity;
+    @Mock private ProjectNotifier notifier;
     @Mock private com.myapp.worktrack_backend.registration.service.WorkItemService workItemService;
 
     @InjectMocks

@@ -1,5 +1,7 @@
 package com.myapp.worktrack_backend.registration.repository;
 
+import com.myapp.worktrack_backend.registration.entity.Employee;
+import java.util.Collection;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Query;
 import com.myapp.worktrack_backend.registration.entity.ProjectMemberRole;
@@ -26,6 +28,9 @@ public interface ProjectMemberRepo extends JpaRepository<ProjectMember, Long> {
     // Reads the column, not a cached entity, so it is current after waiting for the project lock
     @Query("SELECT m.role FROM ProjectMember m WHERE m.project.projectId = :projectId AND m.employee.employeeId = :employeeId AND m.status = 'ACTIVE'")
     Optional<ProjectMemberRole> findActiveRole(@Param("projectId") Long projectId, @Param("employeeId") Long employeeId);
+
+    @Query("SELECT m.employee FROM ProjectMember m WHERE m.project.projectId = :projectId AND m.status = 'ACTIVE' AND m.role IN :roles")
+    List<Employee> findActiveEmployees(@Param("projectId") Long projectId, @Param("roles") Collection<ProjectMemberRole> roles);
 
     // An owner whose employee account is suspended or terminated cannot act, and does not count
     @Query("SELECT COUNT(m) FROM ProjectMember m WHERE m.project.projectId = :projectId AND m.role = com.myapp.worktrack_backend.registration.entity.ProjectMemberRole.OWNER AND m.status = 'ACTIVE' AND m.employee.employeeStatus = 'Active' AND m.id <> :memberId")

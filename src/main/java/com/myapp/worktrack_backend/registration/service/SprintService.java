@@ -39,6 +39,7 @@ public class SprintService {
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final ProjectActivity activity;
     private final ActivityLogRepo activityLogRepo;
+    private final ProjectNotifier notifier;
 
     public SprintService(SprintRepo sprintRepo,
                          ProjectRepo projectRepo,
@@ -46,7 +47,8 @@ public class SprintService {
                          ProjectPermissionService projectPermissionService,
                          AuthenticatedEmployeeDetails authEmpDetails,
                          ProjectActivity activity,
-                         ActivityLogRepo activityLogRepo) {
+                         ActivityLogRepo activityLogRepo,
+                         ProjectNotifier notifier) {
         this.sprintRepo = sprintRepo;
         this.projectRepo = projectRepo;
         this.workItemRepo = workItemRepo;
@@ -54,6 +56,7 @@ public class SprintService {
         this.authEmpDetails = authEmpDetails;
         this.activity = activity;
         this.activityLogRepo = activityLogRepo;
+        this.notifier = notifier;
     }
 
     // ── CREATE ────────────────────────────────────────────────────────────────
@@ -231,6 +234,7 @@ public class SprintService {
         sprint.setState(SprintState.ACTIVE);
         Sprint saved = sprintRepo.save(sprint);
         record(actor, saved, "SPRINT_STARTED", "started", SprintState.PLANNED.name(), SprintState.ACTIVE.name());
+        notifier.sprintChanged(actor, project, saved.getName(), "started");
         return SprintResponseDTO.fromEntity(saved);
     }
 
@@ -293,7 +297,9 @@ public class SprintService {
         }
         sprint.setState(state);
         Sprint saved = sprintRepo.save(sprint);
-        record(actor, saved, "SPRINT_" + state, state.name().toLowerCase(Locale.ROOT), null, figures);
+        String verb = state.name().toLowerCase(Locale.ROOT);
+        record(actor, saved, "SPRINT_" + state, verb, null, figures);
+        notifier.sprintChanged(actor, sprint.getProject(), saved.getName(), verb);
         return SprintResponseDTO.fromEntity(saved);
     }
 

@@ -38,6 +38,7 @@ public class WorkItemService {
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final SprintRepo sprintRepo;
     private final ProjectActivity activity;
+    private final ProjectNotifier notifier;
 
     public WorkItemService(WorkItemRepo workItemRepo,
                            ProjectRepo projectRepo,
@@ -46,7 +47,8 @@ public class WorkItemService {
                            ProjectPermissionService projectPermissionService,
                            AuthenticatedEmployeeDetails authEmpDetails,
                            SprintRepo sprintRepo,
-                           ProjectActivity activity) {
+                           ProjectActivity activity,
+                           ProjectNotifier notifier) {
         this.workItemRepo = workItemRepo;
         this.projectRepo = projectRepo;
         this.employeeRepo = employeeRepo;
@@ -55,6 +57,7 @@ public class WorkItemService {
         this.authEmpDetails = authEmpDetails;
         this.sprintRepo = sprintRepo;
         this.activity = activity;
+        this.notifier = notifier;
     }
 
     // ── CREATE ────────────────────────────────────────────────────────────────
@@ -115,6 +118,7 @@ public class WorkItemService {
                 actor.getEmpId() + " created " + itemKey, null, itemKey);
         if (assignee != null) {
             recordAssignment(actor, saved, null, assignee);
+            notifier.assigned(actor, saved, null, assignee);
         }
         if (request.sprintId() != null) {
             activity.recordSprintChange(actor, saved, null, request.sprintId());
@@ -268,6 +272,7 @@ public class WorkItemService {
         WorkItem saved = workItemRepo.save(item);
         activity.record(projectId, ProjectActivity.WORK_ITEM, itemId, "ITEM_STATUS_CHANGED", actor,
                 actor.getEmpId() + " moved " + item.getItemKey() + " from " + oldStatus + " to " + nextStatus, oldStatus.name(), nextStatus.name());
+        notifier.statusChanged(actor, saved);
         return WorkItemResponseDTO.fromEntity(saved);
     }
 
@@ -289,6 +294,7 @@ public class WorkItemService {
         item.setAssignee(newAssignee);
         WorkItem saved = workItemRepo.save(item);
         recordAssignment(actor, saved, oldAssignee, newAssignee);
+        notifier.assigned(actor, saved, oldAssignee, newAssignee);
         return WorkItemResponseDTO.fromEntity(saved);
     }
 

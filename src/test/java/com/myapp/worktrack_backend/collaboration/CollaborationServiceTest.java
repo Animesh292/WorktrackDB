@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.collaboration;
 
+import com.myapp.worktrack_backend.registration.service.ProjectNotifier;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.CommentResponseDTO;
 import com.myapp.worktrack_backend.registration.dto.CreateCommentRequestDTO;
@@ -43,6 +44,7 @@ class CollaborationServiceTest {
     @Mock private ProjectPermissionService projectPermissionService;
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private ProjectNotifier notifier;
 
     private CommentService commentService;
     private ActivityLogService activityLogService;
@@ -56,7 +58,7 @@ class CollaborationServiceTest {
     @BeforeEach
     void setUp() {
         commentService = new CommentService(
-                commentRepo, workItemRepo, projectRepo, projectPermissionService, authEmpDetails, eventPublisher
+                commentRepo, workItemRepo, projectRepo, projectPermissionService, authEmpDetails, eventPublisher, notifier
         );
         activityLogService = new ActivityLogService(
                 activityLogRepo, projectRepo, projectPermissionService, authEmpDetails

@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.CommentResponseDTO;
 import com.myapp.worktrack_backend.registration.dto.CreateCommentRequestDTO;
@@ -28,27 +29,31 @@ public class CommentService {
     private final ProjectPermissionService projectPermissionService;
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final ApplicationEventPublisher eventPublisher;
+    private final ProjectNotifier notifier;
 
     public CommentService(WorkItemCommentRepo commentRepo,
                           WorkItemRepo workItemRepo,
                           ProjectRepo projectRepo,
                           ProjectPermissionService projectPermissionService,
                           AuthenticatedEmployeeDetails authEmpDetails,
-                          ApplicationEventPublisher eventPublisher) {
+                          ApplicationEventPublisher eventPublisher,
+                          ProjectNotifier notifier) {
         this.commentRepo = commentRepo;
         this.workItemRepo = workItemRepo;
         this.projectRepo = projectRepo;
         this.projectPermissionService = projectPermissionService;
         this.authEmpDetails = authEmpDetails;
         this.eventPublisher = eventPublisher;
+        this.notifier = notifier;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CommentResponseDTO addComment(Long projectId, Long workItemId, CreateCommentRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.COMMENT);
+        projectPermissionService.lockOpenProject(project);
 
         WorkItem workItem = workItemRepo.findByIdAndProjectProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException("Work item not found: " + workItemId));
@@ -60,27 +65,8 @@ public class CommentService {
 
         WorkItemComment saved = commentRepo.save(comment);
 
-        // Publish domain event for audit & notification (if assignee is another employee)
-        Long notifyRecipientId = null;
-        if (workItem.getAssignee() != null && workItem.getAssignee().getEmployeeId() != actor.getEmployeeId()) {
-            notifyRecipientId = workItem.getAssignee().getEmployeeId();
-        }
-
-        ProjectActivityEvent event = new ProjectActivityEvent(
-                projectId,
-                "WORK_ITEM",
-                workItemId,
-                "COMMENT_ADDED",
-                actor.getEmpId(),
-                actor.getEmpId() + " commented on work item " + workItem.getItemKey(),
-                null,
-                request.content().length() > 100 ? request.content().substring(0, 100) + "..." : request.content(),
-                notifyRecipientId,
-                "New comment on " + workItem.getItemKey(),
-                actor.getEmpId() + " added a comment to your assigned item: " + workItem.getTitle(),
-                "/projects/" + projectId + "/work-items/" + workItemId
-        );
-        eventPublisher.publishEvent(event);
+        record(actor, workItem, "COMMENT_ADDED", "commented on");
+        notifier.commented(actor, workItem, null, saved.getContent());
 
         return CommentResponseDTO.fromEntity(saved);
     }
@@ -99,14 +85,15 @@ public class CommentService {
                 .map(CommentResponseDTO::fromEntity);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CommentResponseDTO updateComment(Long projectId, Long workItemId, Long commentId, UpdateCommentRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
+        projectPermissionService.lockOpenProject(project);
 
-        workItemRepo.findByIdAndProjectProjectId(workItemId, projectId)
+        WorkItem workItem = workItemRepo.findByIdAndProjectProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException("Work item not found: " + workItemId));
 
         WorkItemComment comment = commentRepo.findByIdAndWorkItemId(commentId, workItemId)
@@ -120,20 +107,27 @@ public class CommentService {
             throw new IllegalArgumentException("Cannot edit a deleted comment");
         }
 
+        String oldContent = comment.getContent();
+        if (request.content().equals(oldContent)) {
+            return CommentResponseDTO.fromEntity(comment);
+        }
         comment.setContent(request.content());
         comment.setEdited(true);
-
-        return CommentResponseDTO.fromEntity(commentRepo.save(comment));
+        WorkItemComment saved = commentRepo.save(comment);
+        record(actor, workItem, "COMMENT_EDITED", "edited a comment on");
+        notifier.commented(actor, workItem, oldContent, saved.getContent());
+        return CommentResponseDTO.fromEntity(saved);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteComment(Long projectId, Long workItemId, Long commentId) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
+        projectPermissionService.lockOpenProject(project);
 
-        workItemRepo.findByIdAndProjectProjectId(workItemId, projectId)
+        WorkItem workItem = workItemRepo.findByIdAndProjectProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException("Work item not found: " + workItemId));
 
         WorkItemComment comment = commentRepo.findByIdAndWorkItemId(commentId, workItemId)
@@ -146,8 +140,18 @@ public class CommentService {
             throw new AccessDeniedException("You can only delete your own comments unless you have management authority");
         }
 
+        if (comment.isDeleted()) {
+            return;
+        }
         comment.setDeleted(true);
         commentRepo.save(comment);
+        record(actor, workItem, "COMMENT_DELETED", "deleted a comment of " + comment.getAuthor().getEmpId() + " on");
+    }
+
+    /** Never stores the text: it would stay visible in the history after the comment was edited or deleted. */
+    private void record(Employee actor, WorkItem item, String action, String what) {
+        eventPublisher.publishEvent(ProjectActivityEvent.forAuditOnly(item.getProject().getProjectId(), ProjectActivity.WORK_ITEM, item.getId(),
+                action, actor.getEmpId(), actor.getEmpId() + " " + what + " " + item.getItemKey(), null, null));
     }
 
     private Project getProjectOrThrow(Long projectId) {

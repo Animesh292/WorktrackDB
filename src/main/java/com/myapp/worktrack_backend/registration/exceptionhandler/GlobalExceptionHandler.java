@@ -206,6 +206,11 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", e.getMessage(), request, Map.of());
     }
 
+    @ExceptionHandler(NotificationNotFoundException.class)
+    public ResponseEntity<ApiError> handleNotificationNotFound(NotificationNotFoundException e, HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, "NOTIFICATION_NOT_FOUND", e.getMessage(), request, Map.of());
+    }
+
     // ── Framework and infrastructure exceptions ───────────────────────────────
 
     @ExceptionHandler(AuthenticationException.class)

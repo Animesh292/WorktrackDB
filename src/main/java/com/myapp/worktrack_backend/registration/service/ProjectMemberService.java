@@ -40,6 +40,7 @@ public class ProjectMemberService {
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final ProjectActivity activity;
     private final WorkItemService workItemService;
+    private final ProjectNotifier notifier;
 
     public ProjectMemberService(ProjectMemberRepo projectMemberRepo,
                                 ProjectRepo projectRepo,
@@ -48,7 +49,8 @@ public class ProjectMemberService {
                                 ProjectPermissionService projectPermissionService,
                                 AuthenticatedEmployeeDetails authEmpDetails,
                                 ProjectActivity activity,
-                                WorkItemService workItemService) {
+                                WorkItemService workItemService,
+                                ProjectNotifier notifier) {
         this.projectMemberRepo = projectMemberRepo;
         this.projectRepo = projectRepo;
         this.employeeRepo = employeeRepo;
@@ -57,6 +59,7 @@ public class ProjectMemberService {
         this.authEmpDetails = authEmpDetails;
         this.activity = activity;
         this.workItemService = workItemService;
+        this.notifier = notifier;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -109,6 +112,7 @@ public class ProjectMemberService {
 
         ProjectMember saved = projectMemberRepo.save(member);
         record(actor, saved, "MEMBER_ADDED", actor.getEmpId() + " added " + targetEmployee.getEmpId() + " as " + newRole, null, newRole.name());
+        notifier.memberChanged(actor, saved, "You were added to " + project.getName() + " as " + newRole);
         return ProjectMemberResponseDTO.fromEntity(saved);
     }
 
@@ -227,6 +231,7 @@ public class ProjectMemberService {
         ProjectMember saved = projectMemberRepo.save(member);
         record(actor, saved, "MEMBER_ROLE_CHANGED", actor.getEmpId() + " changed the role of " + member.getEmployee().getEmpId()
                 + " from " + oldRole + " to " + newRole, String.valueOf(oldRole), newRole.name());
+        notifier.memberChanged(actor, saved, "Your role in " + saved.getProject().getName() + " is now " + newRole);
         return saved;
     }
 

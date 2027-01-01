@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.workitem;
 
+import com.myapp.worktrack_backend.registration.service.ProjectNotifier;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.entity.*;
@@ -42,6 +43,7 @@ class WorkItemServiceTest {
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
     @Mock private com.myapp.worktrack_backend.registration.repository.SprintRepo sprintRepo;
     @Mock private com.myapp.worktrack_backend.registration.service.ProjectActivity activity;
+    @Mock private ProjectNotifier notifier;
 
     @InjectMocks
     private WorkItemService workItemService;

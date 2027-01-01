@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.sprint;
 
+import com.myapp.worktrack_backend.registration.service.ProjectNotifier;
 import com.myapp.worktrack_backend.registration.repository.ActivityLogRepo;
 import com.myapp.worktrack_backend.registration.service.ProjectActivity;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
@@ -39,6 +40,7 @@ class SprintServiceTest {
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
     @Mock private ProjectActivity activity;
     @Mock private ActivityLogRepo activityLogRepo;
+    @Mock private ProjectNotifier notifier;
 
     @InjectMocks
     private SprintService sprintService;

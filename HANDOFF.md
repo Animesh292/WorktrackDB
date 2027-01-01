@@ -21,7 +21,7 @@
 | 3 — Membership | In review | None known |
 | 4 — WorkItems | In review | None known |
 | 5 — Sprints | In review | None known |
-| 6 — Collaboration | Partial | Only comments write activity and notifications |
+| 6 — Collaboration | In review | Attachments are not built. The specification asks for approval first |
 | 7 — Dashboards | Partial | Pending reviews, item lists, team activity |
 | 8 — API handoff | Partial | `openapi.json` describes 19 of 58 business operations |
 
@@ -40,6 +40,7 @@ None is merged. Do not merge them or run any migration before the review is appr
 | `review/phase3-membership` | Phase 3, on top of Phase 2 |
 | `review/phase4-work-items` | Phase 4, on top of Phase 3 |
 | `review/phase5-sprints` | Phase 5, on top of Phase 4, with the migration corrections |
+| `review/phase6-collaboration` | Phase 6, on top of Phase 5 |
 
 `review/phase1-code` alone cannot build a MySQL database, so its MySQL tests fail there. They pass on `review/phase1-migrations-frozen`.
 
@@ -403,6 +404,7 @@ The figures above are from `review/phase1-migrations-frozen`. Later phases, alwa
 | `review/phase3-membership` | 290 | 290 | 0 | 0 |
 | `review/phase4-work-items` | 317 | 317 | 0 | 0 |
 | `review/phase5-sprints` | 366 | 366 | 0 | 0 |
+| `review/phase6-collaboration` | 382 | 382 | 0 | 0 |
 
 
 | MySQL test class | Cases | Covers |
@@ -527,6 +529,15 @@ Only where a confirmed rule changed the behavior. New constructor parameters als
 - The sprint goal is limited to 16,000 characters.
 - The activity history contains `SPRINT_CREATED`, `SPRINT_UPDATED`, `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_CANCELLED` and, for each item, `ITEM_SPRINT_CHANGED`.
 
+## API CHANGES IN PHASE 6 (for the frontend)
+
+- People are notified about: an item assigned to them or taken from them, every status change of their item by someone else, a review request (OWNER and MANAGER), a comment on their item, a mention, a started or closed sprint (all members), joining a project and a changed project role. Nobody is notified about their own actions. Only active people who can open the project at that moment receive anything.
+- Mention someone with `@` and the employee id, for example `@EM000123`, in any letter case. At most 20 people per comment. People without access to the project are ignored without a message.
+- Every comment change in a closed project returns 409 `PROJECT_CLOSED`. Comments stay readable.
+- An unknown notification, or one of somebody else, gives 404 `NOTIFICATION_NOT_FOUND` (was 400).
+- Comments and notifications have a stable order, also within the same second.
+- The activity history contains `COMMENT_ADDED`, `COMMENT_EDITED` and `COMMENT_DELETED`, without the text of the comment.
+
 ---
 
 ## DECISIONS TO CONFIRM
@@ -551,6 +562,10 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P5-1 | Cancelling a sprint keeps finished items in it. Before, all items went to the backlog | Finished work is not open work, and the sprint keeps its history | In `SprintService.close` move every item when the state is CANCELLED |
 | P5-2 | Finished items cannot be planned into a sprint | The specification says "eligible backlog items" | Remove the `isFinished` check in `addWorkItemsToSprint` |
 | P5-3 | The report figures of a closed sprint are stored in its history entry, without a new table. Sprints closed before Phase 5 show figures counted now (`finalFigures: false`) | No migration is needed | Add a table in a V10 and store them there |
+| P6-1 | The history no longer stores the beginning of a comment. Entries written before this change keep it | A deleted comment stayed readable in the history | Pass the text to `CommentService.record` |
+| P6-2 | A review request goes to OWNER and MANAGER members, not to every Admin and Super-Admin | They would be flooded. They find pending reviews on their dashboards | Add them in `ProjectNotifier.statusChanged` |
+| P6-3 | Someone removed from a project gets no notification about it | They can no longer open the project | Send it in `ProjectMemberService.removeMember` without the access check |
+| P6-4 | A MANAGER or OWNER may delete comments of others but not edit them | Already so before | In `CommentService` |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 

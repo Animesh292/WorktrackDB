@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import com.myapp.worktrack_backend.registration.exceptionhandler.NotificationNotFoundException;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.InAppNotificationResponseDTO;
 import com.myapp.worktrack_backend.registration.entity.Employee;
@@ -13,7 +14,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 
 @Service
 public class NotificationService {
@@ -40,8 +40,8 @@ public class NotificationService {
         employeeRepo.findById(event.recipientEmployeeId()).ifPresent(recipient -> {
             InAppNotification n = new InAppNotification();
             n.setRecipient(recipient);
-            n.setTitle(event.notificationTitle() != null ? event.notificationTitle() : "WorkTrack Alert");
-            n.setMessage(event.notificationMessage() != null ? event.notificationMessage() : event.description());
+            n.setTitle(ProjectActivityEvent.shorten(event.notificationTitle() != null ? event.notificationTitle() : "WorkTrack Alert", 150));
+            n.setMessage(ProjectActivityEvent.shorten(event.notificationMessage() != null ? event.notificationMessage() : event.description(), 1000));
             n.setLink(event.notificationLink());
             n.setRead(false);
             notificationRepo.save(n);
@@ -52,10 +52,10 @@ public class NotificationService {
     public Page<InAppNotificationResponseDTO> getMyNotifications(boolean unreadOnly, Pageable pageable) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         if (unreadOnly) {
-            return notificationRepo.findByRecipientEmployeeIdAndIsReadFalseOrderByCreatedAtDesc(
+            return notificationRepo.findByRecipientEmployeeIdAndIsReadFalseOrderByIdDesc(
                     actor.getEmployeeId(), pageable).map(InAppNotificationResponseDTO::fromEntity);
         }
-        return notificationRepo.findByRecipientEmployeeIdOrderByCreatedAtDesc(
+        return notificationRepo.findByRecipientEmployeeIdOrderByIdDesc(
                 actor.getEmployeeId(), pageable).map(InAppNotificationResponseDTO::fromEntity);
     }
 
@@ -69,7 +69,7 @@ public class NotificationService {
     public InAppNotificationResponseDTO markAsRead(Long notificationId) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         InAppNotification n = notificationRepo.findByIdAndRecipientEmployeeId(notificationId, actor.getEmployeeId())
-                .orElseThrow(() -> new IllegalArgumentException("Notification not found: " + notificationId));
+                .orElseThrow(() -> new NotificationNotFoundException("Notification not found: " + notificationId));
         n.setRead(true);
         return InAppNotificationResponseDTO.fromEntity(notificationRepo.save(n));
     }
@@ -77,10 +77,6 @@ public class NotificationService {
     @Transactional
     public void markAllAsRead() {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
-        Page<InAppNotification> unreadPage = notificationRepo.findByRecipientEmployeeIdAndIsReadFalseOrderByCreatedAtDesc(
-                actor.getEmployeeId(), Pageable.unpaged());
-        List<InAppNotification> unread = unreadPage.getContent();
-        unread.forEach(n -> n.setRead(true));
-        notificationRepo.saveAll(unread);
+        notificationRepo.markAllAsRead(actor.getEmployeeId());
     }
 }

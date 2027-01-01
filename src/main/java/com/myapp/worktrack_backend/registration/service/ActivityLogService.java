@@ -47,7 +47,7 @@ public class ActivityLogService {
         log.setEntityId(event.entityId());
         log.setAction(event.action());
         log.setActorEmpId(event.actorEmpId());
-        log.setDescription(event.description());
+        log.setDescription(ProjectActivityEvent.shorten(event.description(), 500));
         log.setOldValue(event.oldValue());
         log.setNewValue(event.newValue());
 
