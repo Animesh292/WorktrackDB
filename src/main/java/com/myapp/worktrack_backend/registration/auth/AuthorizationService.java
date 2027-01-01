@@ -49,6 +49,12 @@ public class AuthorizationService {
                     }
                     empPolicies.changeRole(employee, requestedRole);
                     break;
+                case reset_password:
+                    if(!(target instanceof Employee employee)) {
+                        throw new IllegalArgumentException("Employee target required");
+                    }
+                    empPolicies.resetPassword(employee);
+                    break;
                 default:
                     throw new IllegalArgumentException("Invalid authorization action");
 

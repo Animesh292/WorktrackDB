@@ -1,10 +1,19 @@
 package com.myapp.worktrack_backend.registration.service;
 
 import com.myapp.worktrack_backend.registration.auth.Action;
+import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.auth.AuthorizationService;
+import com.myapp.worktrack_backend.registration.dto.TemporaryPasswordDTO;
 import com.myapp.worktrack_backend.registration.entity.Employee;
+import com.myapp.worktrack_backend.registration.entity.Login;
+import com.myapp.worktrack_backend.registration.event.ProjectActivityEvent;
 import com.myapp.worktrack_backend.registration.exceptionhandler.EmployeeNotFoundException;
 import com.myapp.worktrack_backend.registration.repository.EmployeeRepo;
+import com.myapp.worktrack_backend.registration.repository.LoginRepo;
+import com.myapp.worktrack_backend.registration.repository.RegistrationRepo;
+import com.myapp.worktrack_backend.registration.security.TemporaryPasswordGenerator;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,10 +21,49 @@ import org.springframework.transaction.annotation.Transactional;
 public class EmployeeLifecycleService {
     private final AuthorizationService authorizationService;
     private final EmployeeRepo employeeRepo;
+    private final LoginRepo loginRepo;
+    private final RegistrationRepo registrationRepo;
+    private final PasswordEncoder passwordEncoder;
+    private final LoginAttemptLimiter attemptLimiter;
+    private final AuthenticatedEmployeeDetails authEmpDetails;
+    private final ApplicationEventPublisher events;
 
-    public EmployeeLifecycleService(AuthorizationService authorizationService, EmployeeRepo employeeRepo) {
+    public EmployeeLifecycleService(AuthorizationService authorizationService, EmployeeRepo employeeRepo, LoginRepo loginRepo,
+                                    RegistrationRepo registrationRepo, PasswordEncoder passwordEncoder, LoginAttemptLimiter attemptLimiter,
+                                    AuthenticatedEmployeeDetails authEmpDetails, ApplicationEventPublisher events) {
         this.authorizationService = authorizationService;
         this.employeeRepo = employeeRepo;
+        this.loginRepo = loginRepo;
+        this.registrationRepo = registrationRepo;
+        this.passwordEncoder = passwordEncoder;
+        this.attemptLimiter = attemptLimiter;
+        this.authEmpDetails = authEmpDetails;
+        this.events = events;
+    }
+
+    /**
+     * Gives an employee a new temporary password. Every token issued for the old password stops working, and the
+     * employee must choose an own password at the next sign-in and is told who did it.
+     */
+    @Transactional
+    public TemporaryPasswordDTO resetPassword(String empId) {
+        Employee targetEmployee = employeeRepo.findByEmpIdForUpdate(empId)
+                .orElseThrow(() -> new EmployeeNotFoundException("Employee doesn't exist"));
+        authorizationService.authorize(Action.reset_password, targetEmployee, null, null);
+        Login login = loginRepo.findByEmployeeIdForUpdate(targetEmployee.getEmployeeId())
+                .orElseThrow(() -> new EmployeeNotFoundException("Employee has no login"));
+        String temporaryPassword = TemporaryPasswordGenerator.generate(12);
+        login.setPasswordHash(passwordEncoder.encode(temporaryPassword));
+        login.setMustChangePassword(true);
+        loginRepo.save(login);
+        attemptLimiter.reset(login.getWorkEmail()); // whoever forgot a password has often used up the attempts
+
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        String actorName = registrationRepo.findName(actor.getRegId())
+                .map(n -> n.getFirstName() + " " + n.getLastName() + " (" + actor.getEmpId() + ")").orElse(actor.getEmpId());
+        events.publishEvent(ProjectActivityEvent.forNotificationOnly(actor.getEmpId(), targetEmployee.getEmployeeId(), "Your password was reset",
+                "Done by " + actorName + ". If you did not ask for this, tell your administrator.", null));
+        return new TemporaryPasswordDTO(targetEmployee.getEmpId(), login.getWorkEmail(), temporaryPassword);
     }
 
     @Transactional

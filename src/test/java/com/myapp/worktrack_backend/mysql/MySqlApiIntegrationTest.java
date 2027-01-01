@@ -251,6 +251,94 @@ class MySqlApiIntegrationTest extends MySqlApiTestBase {
         assertEquals(expected == 200 ? "Terminated" : "Active", status(target));
     }
 
+    // ── Password reset ────────────────────────────────────────────────────────
+
+    private Reply reset(long actor, long target) {
+        return as(actor, "POST", "/employee-action/reset-password/" + emp(target), null);
+    }
+
+    private Reply login(long employee, String password) {
+        return send("POST", "/login", null, JSON.createObjectNode().put("work_email", "seed" + employee + "@example.com").put("password", password).toString());
+    }
+
+    private String hash(long employee) {
+        return jdbc.queryForObject("select password_hash from login where employee_id = ?", String.class, employee);
+    }
+
+    /** The same answers as for termination. */
+    @ParameterizedTest
+    @CsvSource({
+            "4,5,403", "3,4,200", "3,6,200", "7,4,200", "9,4,403", "3,7,403", "3,2,403",
+            "2,4,200", "2,3,200", "2,10,403", "2,1,403", "1,2,200", "1,3,200", "3,3,403", "1,1,403", "1,8,403", "4,4,403"})
+    void passwordResetMatrix(long actor, long target, int expected) {
+        String before = hash(target);
+        assertEquals(expected, reset(actor, target).status());
+        assertEquals(expected != 200, before.equals(hash(target)));
+        assertEquals(expected == 200 ? 1 : 0, count("select count(*) from login where must_change_password"));
+        assertEquals(expected == 200 ? 1 : 0, count("select count(*) from in_app_notifications"));
+    }
+
+    @Test
+    void aResetEndsOldAccessAndForcesAnOwnPassword() {
+        named(ADMIN_D1, "Kiran", "Shah");
+        String oldToken = token(STAFF_D1);
+        for (int i = 0; i < 10; i++) {
+            login(STAFF_D1, "forgotten");
+        }
+        assertEquals(429, login(STAFF_D1, PASSWORD).status());
+
+        Reply r = reset(ADMIN_D1, STAFF_D1);
+        assertEquals(200, r.status(), r.toString());
+        String temporary = r.json().get("temporaryPassword").asString();
+        assertEquals(emp(STAFF_D1), r.json().get("empId").asString());
+        assertEquals("seed4@example.com", r.json().get("workEmail").asString());
+        assertTrue(encoder.matches(temporary, hash(STAFF_D1)), "only the hash is stored");
+
+        assertEquals("INVALID_TOKEN", send("GET", "/me", oldToken, null).code());
+        assertEquals(401, login(STAFF_D1, PASSWORD).status());
+        Reply signedIn = login(STAFF_D1, temporary);
+        assertEquals(200, signedIn.status(), "the used up attempts do not block the temporary password");
+        assertTrue(signedIn.json().get("mustChangePassword").asBoolean());
+        String token = signedIn.json().get("token").asString();
+        assertEquals("PASSWORD_CHANGE_REQUIRED", send("GET", "/me", token, null).code());
+        assertEquals(204, send("POST", "/login/change-password", token,
+                JSON.createObjectNode().put("currentPassword", temporary).put("newPassword", "Own-password-77").toString()).status());
+        assertEquals(200, login(STAFF_D1, "Own-password-77").status());
+
+        var note = as(STAFF_D1, "GET", "/notifications", null).json().get("content").get(0);
+        assertEquals("Your password was reset", note.get("title").asString());
+        assertTrue(note.get("message").asString().startsWith("Done by Kiran Shah (" + emp(ADMIN_D1) + ")."));
+        assertFalse(note.toString().contains(temporary));
+    }
+
+    @Test
+    void aSuspendedAccountCanBeResetButATerminatedOneCannot() {
+        String oldToken = token(STAFF_D1);
+        assertEquals(200, as(ADMIN_D1, "POST", "/employee-action/suspend/" + emp(STAFF_D1), null).status());
+        assertEquals(200, reset(ADMIN_D1, STAFF_D1).status());
+        assertEquals("Suspended", status(STAFF_D1));
+        assertEquals(200, as(ADMIN_D1, "POST", "/employee-action/activate/" + emp(STAFF_D1), null).status());
+        assertEquals("INVALID_TOKEN", send("GET", "/me", oldToken, null).code());
+        assertEquals(200, as(ADMIN_D1, "POST", "/employee-action/terminate/" + emp(STAFF_D1), null).status());
+        assertEquals(403, reset(ADMIN_D1, STAFF_D1).status());
+        assertEquals(404, as(ADMIN_D1, "POST", "/employee-action/reset-password/EM999999", null).status());
+        jdbc.update("delete from login where employee_id = ?", STAFF2_D1);
+        assertEquals(404, reset(ADMIN_D1, STAFF2_D1).status());
+    }
+
+    /** Whoever knows the old password must not be able to undo a reset that happens at the same moment. */
+    @Test
+    void anOldPasswordCannotUndoAResetAtTheSameMoment() throws Exception {
+        String change = JSON.createObjectNode().put("currentPassword", PASSWORD).put("newPassword", "Attacker-password-1").toString();
+        for (long employee : List.of(STAFF_D1, STAFF2_D1, STAFF_D2, ADMIN_D1, ADMIN_D2)) {
+            String oldToken = token(employee);
+            List<Reply> replies = together(List.of(() -> reset(TEMP_SA, employee), () -> send("POST", "/login/change-password", oldToken, change)));
+            assertEquals(200, replies.get(0).status(), replies.toString());
+            assertTrue(encoder.matches(replies.get(0).json().get("temporaryPassword").asString(), hash(employee)), replies.toString());
+            assertEquals(1, count("select must_change_password from login where employee_id = ?", employee));
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
             "4,5,Admin,403", "3,6,Admin,200", "9,4,Admin,403", "3,7,Staff,403", "3,4,Super-Admin,403",
@@ -311,7 +399,7 @@ class MySqlApiIntegrationTest extends MySqlApiTestBase {
         Set<String> answers = new HashSet<>();
         for (String state : List.of("Active", "Suspended", "Terminated")) {
             jdbc.update("update employee set employee_status = ? where employee_id = ?", state, target);
-            for (String action : List.of("suspend", "activate", "terminate")) {
+            for (String action : List.of("suspend", "activate", "terminate", "reset-password")) {
                 Reply r = as(actor, "POST", "/employee-action/" + action + "/" + emp(target), null);
                 answers.add(r.status() + " " + r.code() + " " + r.json().get("message").asString());
                 assertEquals(state, status(target));
@@ -323,7 +411,7 @@ class MySqlApiIntegrationTest extends MySqlApiTestBase {
 
     @Test
     void authorizedActorsStillLearnWhyATransitionIsInvalid() {
-        for (String[] c : new String[][]{{"Suspended", "suspend"}, {"Terminated", "suspend"}, {"Active", "activate"}, {"Terminated", "activate"}, {"Terminated", "terminate"}}) {
+        for (String[] c : new String[][]{{"Suspended", "suspend"}, {"Terminated", "suspend"}, {"Active", "activate"}, {"Terminated", "activate"}, {"Terminated", "terminate"}, {"Terminated", "reset-password"}}) {
             jdbc.update("update employee set employee_status = ? where employee_id = ?", c[0], STAFF_D1);
             Reply r = as(ADMIN_D1, "POST", "/employee-action/" + c[1] + "/" + emp(STAFF_D1), null);
             assertEquals(403, r.status());

@@ -41,9 +41,10 @@ Each stage has its own branch, which starts from the one before. The first start
 | 5. Sprints and backlog planning | In review | `review/frontend-5-sprints` |
 | 6. Comments, notifications and history | In review | `review/frontend-6-collaboration` |
 | 7. Approvals and employee management | In review | `review/frontend-7-people` |
-| 8. Names of colleagues, and defects found in the end-to-end check | In review | `review/frontend-8-names`, contains everything, with a small addition to the API |
+| 8. Names of colleagues, and defects found in the end-to-end check | In review | `review/frontend-8-names`, with a small addition to the API |
+| 9. Password reset by an administrator | In review | `review/frontend-9-password-reset`, contains everything |
 
-All 73 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), `GET /dashboards/staff/activity` and `GET /dashboards/department/.../activity` and `.../sprints` (the same facts are on the project pages), and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
+All 74 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), `GET /dashboards/staff/activity` and `GET /dashboards/department/.../activity` and `.../sprints` (the same facts are on the project pages), and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
 
 Limits that come from the API, not from the frontend:
 
@@ -51,7 +52,7 @@ Limits that come from the API, not from the frontend:
 - A date of a project can be changed but not removed.
 - Workspaces and departments cannot be created in the application. A database administrator does that.
 - A department head must be an active Admin of the same workspace, and nobody can be approved into a department without a head. A new workspace therefore needs its first Admin through the database.
-- There is no password reset for someone who forgot it. A database administrator does it, see "Permanent Super-Admin recovery", case B, which works for every account. The options for the application are written up and wait for the owner's choice.
+- Someone who forgot the password asks an administrator, see "API changes with the password reset". There is no reset by email. The password of a Permanent Super-Admin is reset only in the database, see "Permanent Super-Admin recovery", case B.
 
 Checked on 2027-01-01 with the real backend and MySQL 8.0.46:
 
@@ -446,6 +447,8 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
+**`review/frontend-9-password-reset`, which adds 20 more:** the first command gives 454 run, 454 passed, 0 skipped, 0 failed, 0 errors on JDK 21.
+
 **`review/frontend-8-names`, which adds one test:** the first command gives 434 run, 434 passed, 0 skipped, 0 failed, 0 errors on Java 17.0.21. The other two were not repeated.
 
 `-o` only means that Maven used already downloaded dependencies. `-DforkCount=3` runs classes in parallel. Surefire's "Tests run" includes the skipped ones. Without MySQL a skipped parameterized test counts once, with MySQL every case counts, so 269 cases appear as 144. The ten letter case cases cannot run with `lower_case_table_names=1`, because such a server has no two names that differ only in case.
@@ -508,7 +511,7 @@ Earlier branches, with MySQL set. None had a failed or skipped test:
 
 Phase 2 shows fewer tests than `review/phase1-migrations-frozen`, because that branch received more preflight and adoption tests later.
 
-`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 73 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
+`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 74 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
 
 Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
@@ -658,7 +661,7 @@ All lists are paged by the database. Existing dashboard fields keep their names.
 
 ## API CHANGES IN PHASE 8 (for the frontend)
 
-- `GET /api-docs` now describes all 73 operations with their fields, allowed values, errors and defaults. The tests compare it with the real routes and answers. The guide for the frontend is `docs/FRONTEND_INTEGRATION.md`.
+- `GET /api-docs` now describes all 74 operations with their fields, allowed values, errors and defaults. The tests compare it with the real routes and answers. The guide for the frontend is `docs/FRONTEND_INTEGRATION.md`.
 - New: `GET /me` returns the own employee id, role, name and departments. An Admin needs it to open the department dashboard.
 - `POST /login` and `POST /register` can return 429 `TOO_MANY_REQUESTS` with `Retry-After`, when too many requests come from one address.
 
@@ -670,6 +673,19 @@ All lists are paged by the database. Existing dashboard fields keep their names.
 - `GET /dashboards/department/{workspaceId}/{deptId}/employees` also returns `firstName` and `lastName`, and `GET /dashboards/super-admin/departments` also returns `departmentHeadFirstName` and `departmentHeadLastName`.
 - An account without a registration, such as the first Super-Admin, has no name. The fields are null, and the frontend shows the employee id.
 - Nothing else changed. Texts of the history and of notifications still contain employee ids, which the frontend replaces when it shows them. There is no migration.
+
+---
+
+## API CHANGES WITH THE PASSWORD RESET
+
+Chosen by the owner on 2027-01-01 ("option A").
+
+- New: `POST /employee-action/reset-password/{empId}` returns `{ empId, workEmail, temporaryPassword }`. The temporary password appears only in this answer. Only its BCrypt hash is stored, and it is not logged.
+- Allowed for the same people as suspending: an Admin for Staff of their own department, a Super-Admin for Staff and Admins, a Permanent Super-Admin also for other Super-Admins who are not permanent. Nobody can reset their own password this way, and nobody that of a Permanent Super-Admin.
+- The old password and every token stop working at once. The employee must choose an own password at the next sign-in, and finds a notification that names who did it. Used up sign-in attempts of the account are cleared.
+- A suspended account can be reset and stays suspended. This is the way to end its old tokens before it is activated again. A terminated account gives 403.
+- `POST /login/change-password` now locks the login row, so that someone who knows the old password cannot undo a reset at the same moment.
+- There is no permanent record of resets besides the notification. That would need a new table. There is no migration and no new dependency.
 
 ---
 
@@ -707,6 +723,7 @@ Made while the owner was away, always the more restrictive option that is easy t
 | F-3 | The theme shows work as a line with stations, one fixed colour per status, on ultramarine. There is no dark mode | The owner asked for a look that tells what the product does | Colours are the variables at the top of `frontend/src/styles.css`, the line is `frontend/src/components/Track.tsx` |
 | F-4 | After an approval the temporary password is shown once, in a dialog that closes only with a button | The API returns it a single time, and a lost one cannot be recovered | `Approve` in `frontend/src/pages/people/Applications.tsx` |
 | F-5 | Colleagues appear by name. The id is added where people are chosen or managed, and when two people in a project have the same name | Names are limited to people whose id the viewer already sees, so no access is widened | Remove `/members/people` and the name fields of the two dashboard lists, or only change `frontend/src/work/names.ts` to return the id |
+| F-6 | A suspended account can also get a new password, and a reset clears the used up sign-in attempts | It ends old tokens of a compromised account, and someone who forgot a password is often blocked already | In `EmployeeLifecyclePolicies.resetPassword` allow only `Active`, and remove `attemptLimiter.reset` in `EmployeeLifecycleService.resetPassword` |
 | F-2 | The registration offers Female, Male and Other as gender | The backend stores only the first letter, so free text would be lost | Change the list in `frontend/src/pages/Register.tsx` |
 | P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
 

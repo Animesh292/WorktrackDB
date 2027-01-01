@@ -42,6 +42,7 @@ export function Login() {
       <Field label="Work email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
       <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       <button type="submit" disabled={login.isPending}>{login.isPending ? 'Signing in…' : 'Sign in'}</button>
+      <p className="hint">Forgot your password? Ask your administrator for a new one.</p>
       <p className="links"><Link to="/register">Register as an employee</Link><Link to="/registration">Check a registration</Link></p>
     </form>
   )

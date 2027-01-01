@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { BACKEND } from './addresses'
-import { open, signIn } from './fixtures'
+import { NEW_PASSWORD, open, signIn } from './fixtures'
 import { apiAs } from './work'
 
 const ASHA = 'asha@worktrack.test'
@@ -91,6 +91,33 @@ test('an employee is suspended, activated, promoted and terminated', async ({ pa
   await act('Terminate')
   await expect(person(page, empId)).toHaveCount(0)
   await expect(person(page, 'EM000004')).toBeVisible()
+})
+
+test('an Admin resets a forgotten password, which is shown once', async ({ page, request }) => {
+  const { empId } = await hire(request, 'Nils')
+  await open(page, KIRAN, '/people/employees')
+  await person(page, empId).getByRole('button', { name: 'Reset password' }).click()
+  await expect(dialog(page)).toContainText(`Reset password: Nils Test (${empId})`)
+  await dialog(page).getByRole('button', { name: 'Reset password' }).click()
+  const password = (await page.getByTestId('temporary-password').textContent())!
+  expect(password).toHaveLength(12)
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape')
+  await expect(page.getByTestId('temporary-password')).toBeVisible()
+  await button(page, 'I have noted the password').click()
+  await expect(dialog(page)).toBeHidden()
+  await expect(page.getByText(password)).toHaveCount(0)
+  await button(page, 'Sign out').click()
+
+  await expect(page.getByText('Forgot your password? Ask your administrator')).toBeVisible()
+  await signIn(page, 'nils@worktrack.test', password)
+  await page.getByLabel('Current password').fill(password)
+  await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
+  await page.getByLabel('Repeat new password').fill(NEW_PASSWORD)
+  await button(page, 'Change password').click()
+  await expect(page.getByText('Your password is changed')).toBeVisible()
+  await signIn(page, 'nils@worktrack.test', NEW_PASSWORD)
+  await page.getByRole('link', { name: /Notifications/ }).click()
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Your password was reset' })).toContainText('Done by Kiran Shah (EM000002)')
 })
 
 test('a department gets a new head and keeps the old one when the choice is not allowed', async ({ page, request }) => {

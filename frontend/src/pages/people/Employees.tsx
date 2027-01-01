@@ -2,14 +2,16 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { api, data } from '../../api/client'
+import type { components } from '../../api/schema'
 import { useMe } from '../../auth/useMe'
 import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { nameAndId, personName } from '../../work/names'
 import { actionsFor, rolesToGive, type Action, type Employee, type SystemRole } from '../../work/people'
 import { useChange } from '../../work/project'
+import { TemporaryPassword } from './TemporaryPassword'
 import { placeKey, useDepartments, type Place } from './useDepartments'
 
-const LABEL: Record<Action, string> = { role: 'Change role', suspend: 'Suspend', activate: 'Activate', terminate: 'Terminate' }
+const LABEL: Record<Action, string> = { role: 'Change role', password: 'Reset password', suspend: 'Suspend', activate: 'Activate', terminate: 'Terminate' }
 const TONE = { Active: 'completed', Suspended: 'in_progress', Terminated: 'cancelled' }
 
 type Open = { kind: 'action'; action: Action; employee: Employee } | { kind: 'head' } | { kind: 'clear-head' } | { kind: 'by-id' } | null
@@ -82,6 +84,7 @@ export function Employees() {
 
 const TEXT: Record<Action, string> = {
   role: 'The new role applies from their next request.',
+  password: 'Make sure that it is really they who ask: in person, or by calling a number you already have. The old password stops working and they are signed out everywhere.',
   suspend: 'They cannot sign in or use WorkTrack until they are activated again. Their work stays assigned.',
   activate: 'They can sign in again. Someone who was still signed in before the suspension can continue without signing in again.',
   terminate: 'This is final: the account can never be activated again. They disappear from this list, and their history stays.',
@@ -92,14 +95,24 @@ function ActionDialog({ action, employee, onClose }: { action: Action; employee:
   const roles = rolesToGive(me?.role, employee.role)
   const [role, setRole] = useState<SystemRole>(roles[0] ?? 'Staff')
   const empId = employee.empId ?? ''
-  const run = useChange(() => {
+  const [reset, setReset] = useState<components['schemas']['TemporaryPasswordDTO'] | null>(null)
+  const run = useChange(async () => {
+    if (action === 'password') return setReset(await data(api.POST('/employee-action/reset-password/{empId}', { params: { path: { empId } } })))
     const options = { params: { path: { empId } }, parseAs: 'text' as const }
-    if (action === 'role') return api.POST('/employee-action/change-role/{empId}', { ...options, body: { requestedRole: role } })
-    if (action === 'suspend') return api.POST('/employee-action/suspend/{empId}', options)
-    if (action === 'activate') return api.POST('/employee-action/activate/{empId}', options)
-    return api.POST('/employee-action/terminate/{empId}', options)
-  }, onClose)
+    if (action === 'role') await api.POST('/employee-action/change-role/{empId}', { ...options, body: { requestedRole: role } })
+    else if (action === 'suspend') await api.POST('/employee-action/suspend/{empId}', options)
+    else if (action === 'activate') await api.POST('/employee-action/activate/{empId}', options)
+    else await api.POST('/employee-action/terminate/{empId}', options)
+    onClose()
+  })
   const submit = (event: FormEvent) => { event.preventDefault(); run.mutate(undefined) }
+  if (reset) {
+    return (
+      <TemporaryPassword title={`New password for ${personName(employee)}`} empId={reset.empId} workEmail={reset.workEmail} password={reset.temporaryPassword} onClose={onClose}>
+        Tell them in person or by phone. <strong>The temporary password is shown only now.</strong> They choose their own when they sign in, and get a notification that you did this.
+      </TemporaryPassword>
+    )
+  }
   return (
     <Dialog title={`${LABEL[action]}: ${nameAndId(employee)}`} onClose={onClose}>
       <form onSubmit={submit}>

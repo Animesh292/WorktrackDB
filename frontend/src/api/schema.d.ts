@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/employee-action/reset-password/{empId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an employee a new temporary password
+         * @description For a forgotten password. Allowed for the same people as suspending. The old password and every token stop working at once, and the employee must choose a new password at the next sign-in. The temporary password appears only in this answer.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/employee-action/terminate/{empId}": {
         parameters: {
             query?: never;
@@ -1331,6 +1351,11 @@ export interface components {
             /** @description Temporary password, shown only in this response. It must be changed at the first login */
             password?: string;
         };
+        TemporaryPasswordDTO: {
+            empId?: string;
+            workEmail?: string;
+            temporaryPassword?: string;
+        };
         EmployeeProgressDTO: {
             empId?: string;
             firstName?: string;
@@ -2369,6 +2394,32 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                empId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporaryPasswordDTO"];
                 };
             };
             400: components["responses"]["BadRequest"];

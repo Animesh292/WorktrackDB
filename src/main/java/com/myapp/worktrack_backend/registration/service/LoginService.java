@@ -13,6 +13,7 @@ import com.myapp.worktrack_backend.registration.exceptionhandler.LoginNotFound;
 import com.myapp.worktrack_backend.registration.repository.LoginRepo;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -35,9 +36,10 @@ public class LoginService {
         this.attemptLimiter=attemptLimiter;
     }
 
+    @Transactional
     public void changePassword(ChangePasswordRequestDTO request) {
         Employee employee = authenticatedEmployeeDetails.getAuthEmployeeDetails();
-        Login login = loginRepo.findByEmployeeEmployeeId(employee.getEmployeeId())
+        Login login = loginRepo.findByEmployeeIdForUpdate(employee.getEmployeeId())
                 .orElseThrow(() -> new LoginNotFound("Login not found."));
         attemptLimiter.registerAttempt(login.getWorkEmail());
         if (!passwordEncoder.matches(request.currentPassword(), login.getPasswordHash())) {

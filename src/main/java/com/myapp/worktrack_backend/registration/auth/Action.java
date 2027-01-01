@@ -7,4 +7,5 @@ public enum Action {
         reject_registration,
         change_role,
         activate_employee,
+        reset_password,
 }

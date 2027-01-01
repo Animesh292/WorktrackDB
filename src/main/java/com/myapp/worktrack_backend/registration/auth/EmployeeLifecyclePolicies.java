@@ -46,6 +46,13 @@ public class EmployeeLifecyclePolicies {
             throw new AccessDeniedException("Invalid lifecycle transition");
         }
     }
+    /** The same people who may suspend an employee. A suspended account can be reset too, so that no earlier token works after it is activated. */
+    public void resetPassword(Employee targetEmployee) {
+        authorizeEmployeeLifecycleAction(targetEmployee, authEmpDetails.getAuthEmployeeDetails());
+        if("Terminated".equals(targetEmployee.getEmployeeStatus())) {
+            throw new AccessDeniedException("Invalid lifecycle transition");
+        }
+    }
     public void approveRegistration(Registration registration, RegistrationApprovalContext regContext) {
         //get the authenticated actor details
         Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();

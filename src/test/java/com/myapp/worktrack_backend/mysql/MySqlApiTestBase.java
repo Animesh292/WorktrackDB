@@ -99,8 +99,9 @@ abstract class MySqlApiTestBase {
 
     /** The accounts made by employee() have no registration, and so no name, until this is called. */
     protected void named(long id, String first, String last) {
-        jdbc.update("insert into registration(reg_id, first_name, last_name, work_email, sex, phn_num, workspace_id, department_id, experience, birthdate, role, application_status, registration_uuid)"
-                + " values (?,?,?,?,'F','1',1,'D1',1,'1990-01-01','Staff','Approved',?)", 900000 + id, first, last, "named" + id + "@example.com", "named-" + id);
+        jdbc.update("insert into registration(first_name, last_name, work_email, sex, phn_num, workspace_id, department_id, experience, birthdate, role, application_status, registration_uuid)"
+                + " values (?,?,?,'F','1',1,'D1',1,'1990-01-01','Staff','Approved',?)", first, last, "named" + id + "@example.com", "named-" + id);
+        jdbc.update("update employee set reg_id = (select reg_id from registration where registration_uuid = ?) where employee_id = ?", "named-" + id, id);
     }
 
     protected static String emp(long id) {

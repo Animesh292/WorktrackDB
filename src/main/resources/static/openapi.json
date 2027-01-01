@@ -605,6 +605,50 @@
         }
       }
     },
+    "/employee-action/reset-password/{empId}": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "resetPassword",
+        "summary": "Give an employee a new temporary password",
+        "parameters": [
+          {
+            "name": "empId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryPasswordDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "For a forgotten password. Allowed for the same people as suspending. The old password and every token stop working at once, and the employee must choose a new password at the next sign-in. The temporary password appears only in this answer."
+      }
+    },
     "/employee-action/terminate/{empId}": {
       "post": {
         "tags": [
@@ -5265,6 +5309,20 @@
           "password": {
             "type": "string",
             "description": "Temporary password, shown only in this response. It must be changed at the first login"
+          }
+        }
+      },
+      "TemporaryPasswordDTO": {
+        "type": "object",
+        "properties": {
+          "empId": {
+            "type": "string"
+          },
+          "workEmail": {
+            "type": "string"
+          },
+          "temporaryPassword": {
+            "type": "string"
           }
         }
       },

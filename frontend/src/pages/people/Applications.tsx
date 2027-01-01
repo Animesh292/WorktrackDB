@@ -7,6 +7,7 @@ import { useMe } from '../../auth/useMe'
 import { Dialog, ErrorNote, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { rolesToGive, type SystemRole } from '../../work/people'
 import { useChange } from '../../work/project'
+import { TemporaryPassword } from './TemporaryPassword'
 import { placeKey, useDepartments } from './useDepartments'
 
 type Application = components['schemas']['RegistrationSummaryDTO']
@@ -75,18 +76,11 @@ function Approve({ application: a, onClose }: { application: Application; onClos
   }, setCreated)
   const submit = (event: FormEvent) => { event.preventDefault(); approve.mutate(undefined) }
 
-  // The password exists only in this answer, so the dialog does not close with Escape
   if (created) {
     return (
-      <Dialog title={`${a.firstName} ${a.lastName} is now an employee`}>
-        <p>Give these details to the new employee in person or by phone. <strong>The temporary password is shown only now.</strong> They choose their own at the first sign-in.</p>
-        <dl className="details">
-          <dt>Employee id</dt><dd>{created.empId}</dd>
-          <dt>Work email</dt><dd>{created.workEmail}</dd>
-          <dt>Temporary password</dt><dd className="code" data-testid="temporary-password">{created.password}</dd>
-        </dl>
-        <div className="actions"><button type="button" onClick={onClose}>I have noted the password</button></div>
-      </Dialog>
+      <TemporaryPassword title={`${a.firstName} ${a.lastName} is now an employee`} empId={created.empId} workEmail={created.workEmail} password={created.password} onClose={onClose}>
+        Give these details to the new employee in person or by phone. <strong>The temporary password is shown only now.</strong> They choose their own at the first sign-in.
+      </TemporaryPassword>
     )
   }
   return (

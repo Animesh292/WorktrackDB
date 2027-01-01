@@ -1,6 +1,7 @@
 package com.myapp.worktrack_backend.registration.controller;
 
 import com.myapp.worktrack_backend.registration.dto.ChangeRoleRequestDTO;
+import com.myapp.worktrack_backend.registration.dto.TemporaryPasswordDTO;
 import com.myapp.worktrack_backend.registration.service.EmployeeLifecycleService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +32,12 @@ public class EmployeeLifecycleController {
     public ResponseEntity<?> activateEmployee(@PathVariable String empId) {
         employeeLifecycleService.employeeActivation(empId);
         return ResponseEntity.ok("Employee activated successfully");
+    }
+
+    /** Replaces a forgotten password. The answer is the only place where the temporary password appears. */
+    @PostMapping("/reset-password/{empId}")
+    public ResponseEntity<TemporaryPasswordDTO> resetPassword(@PathVariable String empId) {
+        return ResponseEntity.ok(employeeLifecycleService.resetPassword(empId));
     }
 
     /**
