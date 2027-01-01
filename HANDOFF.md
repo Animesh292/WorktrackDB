@@ -35,11 +35,12 @@ Each stage has its own branch, which starts from the one before. The first start
 | Stage | Status | Branch |
 |-------|--------|--------|
 | 1. Sign-in, password change, registration, navigation | In review | `review/frontend-1-foundation` |
-| 2. Projects and members | Next | |
-| 3. Work items and backlog | Open | |
-| 4. Sprints | Open | |
-| 5. Comments, notifications and history | Open | |
-| 6. Dashboards, approvals and employee management | Open | |
+| 2. Visual theme and the start page of each role | In review | `review/frontend-2-theme` |
+| 3. Projects and members | Next | |
+| 4. Work items and backlog | Open | |
+| 5. Sprints | Open | |
+| 6. Comments, notifications and history | Open | |
+| 7. Approvals and employee management | Open | |
 
 ---
 
@@ -668,6 +669,7 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P8-1 | 100 logins per 15 minutes and 20 registrations per hour from one address | High enough for an office behind one address, low enough to stop trying one password on many accounts | The four `WORKTRACK_CLIENT_...` variables |
 | P8-2 | `X-Forwarded-For` is ignored unless `WORKTRACK_FORWARD_HEADERS_STRATEGY=native` is set | Anyone could send that header and avoid the limit | Set the variable once a trusted proxy overwrites the header |
 | F-1 | The sign-in lasts until the browser tab is closed, at most 2 hours | Safer on shared computers | Use `localStorage` in `frontend/src/auth/session.ts` |
+| F-3 | The theme shows work as a line with stations, one fixed colour per status, on ultramarine. There is no dark mode | The owner asked for a look that tells what the product does | Colours are the variables at the top of `frontend/src/styles.css`, the line is `frontend/src/components/Track.tsx` |
 | F-2 | The registration offers Female, Male and Other as gender | The backend stores only the first letter, so free text would be lost | Change the list in `frontend/src/pages/Register.tsx` |
 | P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
 

@@ -12,14 +12,14 @@ test('a visitor is sent to sign in and then to the page they asked for', async (
 })
 
 for (const [email, name, role, text] of [
-  ['asha@worktrack.test', 'Asha Rao', 'Super-Admin', 'you oversee every workspace'],
-  ['kiran@worktrack.test', 'Kiran Shah', 'Admin', 'Engineering'],
-  ['ravi@worktrack.test', 'Ravi Iyer', 'Staff', 'Engineering'],
+  ['asha@worktrack.test', 'Asha Rao', 'Super-Admin', 'Asha Rao, whole organisation'],
+  ['kiran@worktrack.test', 'Kiran Shah', 'Admin', 'Engineering, Bengaluru'],
+  ['ravi@worktrack.test', 'Ravi Iyer', 'Staff', 'Ravi Iyer, Engineering'],
 ] as const) {
   test(`${role} sees their start page, also after a reload`, async ({ page }) => {
     await signIn(page, email)
     for (let i = 0; i < 2; i++) {
-      await expect(page.getByRole('heading', { name: `Welcome, ${name}` })).toBeVisible()
+      await expect(page.getByRole('banner')).toContainText(name)
       await expect(page.getByText(role, { exact: true })).toBeVisible()
       await expect(page.getByText(text)).toBeVisible()
       await page.reload()
@@ -56,12 +56,12 @@ test('a temporary password must be changed before anything else', async ({ page 
   await submit.click()
   await expect(page.getByText('Your password is changed')).toBeVisible()
   await signIn(page, 'noor@worktrack.test', NEW_PASSWORD)
-  await expect(page.getByRole('heading', { name: 'Welcome, Noor Khan' })).toBeVisible()
+  await expect(page.getByRole('banner')).toContainText('Noor Khan')
 })
 
 test('a token that the backend refuses ends the session', async ({ page }) => {
   await signIn(page, 'ravi@worktrack.test')
-  await expect(page.getByRole('heading', { name: 'Welcome, Ravi Iyer' })).toBeVisible()
+  await expect(page.getByRole('banner')).toContainText('Ravi Iyer')
   await page.evaluate(() => sessionStorage.setItem('worktrack.token', 'not-a-token'))
   await page.reload()
   await expect(page.getByText('Your session has ended')).toBeVisible()
@@ -74,17 +74,17 @@ test('the next person does not see the data of the one who signed out', async ({
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL('/login')
   await signIn(page, 'asha@worktrack.test')
-  await expect(page.getByRole('heading', { name: 'Welcome, Asha Rao' })).toBeVisible()
+  await expect(page.getByRole('banner')).toContainText('Asha Rao')
   await expect(page.getByText('Kiran')).toHaveCount(0)
 })
 
 test('an unreachable backend is explained and can be tried again', async ({ page }) => {
   await signIn(page, 'kiran@worktrack.test')
-  await expect(page.getByRole('heading', { name: 'Welcome, Kiran Shah' })).toBeVisible()
+  await expect(page.getByRole('banner')).toContainText('Kiran Shah')
   await page.route(`${BACKEND}/me`, (route) => route.abort())
   await page.reload()
   await expect(page.getByText('cannot be reached')).toBeVisible({ timeout: 15_000 })
   await page.unroute(`${BACKEND}/me`)
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('heading', { name: 'Welcome, Kiran Shah' })).toBeVisible()
+  await expect(page.getByRole('banner')).toContainText('Kiran Shah')
 })

@@ -9,6 +9,7 @@ import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { Register } from './pages/Register'
 import { TrackRegistration } from './pages/TrackRegistration'
+import '@fontsource-variable/archivo/standard.css'
 import './styles.css'
 
 const queries = new QueryClient({
@@ -34,7 +35,7 @@ const router = createBrowserRouter([
     element: <SignedInLayout />,
     children: [
       { path: '/', element: <Home /> },
-      { path: '*', element: <><h1>Page not found</h1><p><Link to="/">Go to the start page</Link></p></> },
+      { path: '*', element: <div className="wide page"><h1>Page not found</h1><p><Link to="/">Go to the start page</Link></p></div> },
     ],
   },
 ])

@@ -41,6 +41,7 @@ They create one database named `worktrack_e2e_<random>`, use only that one, and 
 | `react`, `react-dom` | User interface |
 | `react-router` | One address per page, so that reload, back and notification links work |
 | `@tanstack/react-query` | Loading, caching and refreshing what the backend returns |
+| `@fontsource-variable/archivo` | The typeface (open licence), served with the site, so nothing is loaded from a third party |
 | `openapi-fetch`, `openapi-typescript` | Requests checked against the API description. A wrong path or field name does not compile |
 | `vite`, `vitest`, `@playwright/test`, `mysql2` and types | Building and testing only. Not part of the site |
 
@@ -49,3 +50,4 @@ They create one database named `worktrack_e2e_<random>`, use only that one, and 
 - The token is kept in `sessionStorage`: it survives a reload and ends with the browser tab. A script injected into the page could read it, so never render HTML that came from the API.
 - The pages decide only what to show. The backend checks every request again.
 - Errors are decided by the backend's `code`, in `src/api/errors.ts`. Every 401 except `INVALID_CREDENTIALS` ends the session.
+- The theme: work is a line with stations. `Track` shows real numbers from the dashboards, and every status has one colour (`.tone-…` in `src/styles.css`) on every page. The headline of a start page is the most important fact, see `src/work/status.ts`.
