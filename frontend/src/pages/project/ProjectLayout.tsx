@@ -2,20 +2,21 @@ import { Link, NavLink, Outlet, useParams } from 'react-router'
 import { Hero } from '../../components/Hero'
 import { Track } from '../../components/Track'
 import { ErrorNote } from '../../components/ui'
-import { useProjectQueries, type ProjectContext } from '../../work/project'
+import { useProject, useProjectQueries, type ProjectContext } from '../../work/project'
 import { workLine } from '../../work/status'
 import { Status } from '../Projects'
 
-export function ProjectLayout() {
+/** Loads the project and what the person may do in it, for every page below /projects/:projectId. */
+export function ProjectGate() {
   const projectId = Number(useParams().projectId)
-  const { project, permissions, metrics } = useProjectQueries(projectId)
-  if (!Number.isInteger(projectId) || projectId <= 0) return <Hero place={<Link to="/projects">Projects</Link>} title="Project not found" />
+  const { project, permissions } = useProjectQueries(projectId)
+  const place = <Link to="/projects">Projects</Link>
+  if (!Number.isInteger(projectId) || projectId <= 0) return <Hero place={place} title="Project not found" />
   const error = project.error ?? permissions.error
   if (error || !project.data || !permissions.data) {
     const retry = () => void Promise.all([project.refetch(), permissions.refetch()])
-    return <Hero place={<Link to="/projects">Projects</Link>} title={error ? 'This project cannot be shown' : 'Loading the project…'}><ErrorNote error={error} onRetry={retry} /></Hero>
+    return <Hero place={place} title={error ? 'This project cannot be shown' : 'Loading the project…'}><ErrorNote error={error} onRetry={retry} /></Hero>
   }
-
   const granted = permissions.data
   const context: ProjectContext = {
     projectId,
@@ -23,15 +24,23 @@ export function ProjectLayout() {
     permissions: granted,
     can: (permission) => !granted.readOnly && (granted.permissions?.includes(permission) ?? false),
   }
+  return <Outlet context={context} />
+}
+
+export function ProjectLayout() {
+  const context = useProject()
+  const { project, projectId, permissions } = context
+  const metrics = useProjectQueries(projectId).metrics
   return (
     <>
-      <Hero place={<><Link to="/projects">Projects</Link>, {project.data.projectKey}, {project.data.workspaceName}</>} title={project.data.name ?? ''}>
-        <p className="hero-status"><Status status={project.data.status} />{granted.readOnly && ' This project is closed and can only be read.'}</p>
+      <Hero place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
+        <p className="hero-status"><Status status={project.status} />{permissions.readOnly && ' This project is closed and can only be read.'}</p>
         {metrics.data && <Track label="Work items of this project by status" {...workLine(metrics.data.itemsByStatus)} />}
       </Hero>
       <nav className="tabs" aria-label="Project">
         <div className="wide">
           <NavLink to="." end>Overview</NavLink>
+          <NavLink to="work-items">Work</NavLink>
           <NavLink to="members">Members</NavLink>
         </div>
       </nav>

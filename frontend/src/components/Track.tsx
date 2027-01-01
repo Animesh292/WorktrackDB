@@ -20,3 +20,24 @@ export function Track({ stations, siding, label }: { stations: Station[]; siding
     </ol>
   )
 }
+
+/** One piece of work on the same line: where it has been and where it is. */
+export function Journey({ stations, at, siding }: { stations: { label: string; tone: string }[]; at: number; siding?: { label: string; tone: string; after: number } }) {
+  const here = (current: boolean) => (current ? { 'aria-current': 'step' as const } : {})
+  return (
+    <ol className="track journey" aria-label="Status of this item" style={{ '--stations': stations.length } as React.CSSProperties}>
+      {stations.map((s, i) => (
+        <li key={s.label} {...here(!siding && i === at)} className={`station tone-${s.tone}${i <= at ? ' passed' : ' empty'}${!siding && i === at ? ' here' : ''}${i === stations.length - 1 ? ' terminus' : ''}`} style={{ '--at': i + 1 } as React.CSSProperties}>
+          <span className="stop" />
+          <span className="station-name">{s.label}</span>
+        </li>
+      ))}
+      {siding && (
+        <li {...here(true)} className={`station siding here tone-${siding.tone}`} style={{ '--at': siding.after + 1 } as React.CSSProperties}>
+          <span className="stop" />
+          <span className="station-name">{siding.label}</span>
+        </li>
+      )}
+    </ol>
+  )
+}

@@ -1,0 +1,18 @@
+import { Link } from 'react-router'
+import { shortDate } from '../work/dates'
+import { PRIORITY_LABEL, TYPE_LABEL, type Item } from '../work/item'
+import { STATUS_LABEL } from '../work/status'
+
+export function ItemRow({ item, children }: { item: Item; children?: React.ReactNode }) {
+  return (
+    <li className="item-row">
+      <span className={`status tone-${item.status?.toLowerCase()}`}>{item.status && STATUS_LABEL[item.status]}</span>
+      <div>
+        <Link to={`/projects/${item.projectId}/work-items/${item.id}`}>{item.title}</Link>
+        <span>{[item.itemKey, item.type && TYPE_LABEL[item.type], item.priority && `${PRIORITY_LABEL[item.priority]} priority`, item.estimationPoints != null && `${item.estimationPoints} points`].filter(Boolean).join(', ')}</span>
+      </div>
+      <span className="when">{item.assigneeEmpId ?? 'Unassigned'}{item.dueDate && `, due ${shortDate(item.dueDate)}`}</span>
+      {children}
+    </li>
+  )
+}

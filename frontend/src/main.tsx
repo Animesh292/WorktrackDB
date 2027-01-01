@@ -7,9 +7,11 @@ import { PublicLayout, SignedInLayout } from './components/layouts'
 import { ChangePassword } from './pages/ChangePassword'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
-import { ProjectLayout } from './pages/project/ProjectLayout'
+import { ProjectGate, ProjectLayout } from './pages/project/ProjectLayout'
 import { ProjectMembers } from './pages/project/ProjectMembers'
 import { ProjectOverview } from './pages/project/ProjectOverview'
+import { WorkItemPage } from './pages/project/WorkItemPage'
+import { WorkItems } from './pages/project/WorkItems'
 import { Projects } from './pages/Projects'
 import { Register } from './pages/Register'
 import { TrackRegistration } from './pages/TrackRegistration'
@@ -42,10 +44,18 @@ const router = createBrowserRouter([
       { path: '/projects', element: <Projects /> },
       {
         path: '/projects/:projectId',
-        element: <ProjectLayout />,
+        element: <ProjectGate />,
         children: [
-          { index: true, element: <ProjectOverview /> },
-          { path: 'members', element: <ProjectMembers /> },
+          {
+            element: <ProjectLayout />,
+            children: [
+              { index: true, element: <ProjectOverview /> },
+              { path: 'work-items', element: <WorkItems /> },
+              { path: 'members', element: <ProjectMembers /> },
+            ],
+          },
+          // The notifications of the backend link to this address
+          { path: 'work-items/:itemId', element: <WorkItemPage /> },
         ],
       },
       { path: '*', element: <div className="wide page"><h1>Page not found</h1><p><Link to="/">Go to the start page</Link></p></div> },

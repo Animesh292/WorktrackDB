@@ -37,8 +37,8 @@ Each stage has its own branch, which starts from the one before. The first start
 | 1. Sign-in, password change, registration, navigation | In review | `review/frontend-1-foundation` |
 | 2. Visual theme and the start page of each role | In review | `review/frontend-2-theme` |
 | 3. Projects and members | In review | `review/frontend-3-projects` |
-| 4. Work items and backlog | Next | |
-| 5. Sprints | Open | |
+| 4. Work items | In review | `review/frontend-4-work-items` |
+| 5. Sprints and backlog planning | Next | |
 | 6. Comments, notifications and history | Open | |
 | 7. Approvals and employee management | Open | |
 

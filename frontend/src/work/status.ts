@@ -8,7 +8,7 @@ export const STATUS_LABEL: Record<WorkStatus, string> = {
   BACKLOG: 'Backlog', READY: 'Ready', IN_PROGRESS: 'In progress', IN_REVIEW: 'In review', BLOCKED: 'Blocked', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
 }
 
-const LINE: WorkStatus[] = ['BACKLOG', 'READY', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED']
+export const LINE: WorkStatus[] = ['BACKLOG', 'READY', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED']
 const station = (counts: Counts, status: WorkStatus): Station => ({ label: STATUS_LABEL[status], count: counts?.[status] ?? 0, tone: status.toLowerCase() })
 
 export function workLine(counts: Counts) {

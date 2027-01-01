@@ -1,17 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { signIn } from './fixtures'
+import { open } from './fixtures'
 import { apiAs } from './work'
 
 const row = (page: Page, empId: string) => page.getByRole('region', { name: 'Members' }).getByRole('listitem').filter({ hasText: empId })
 const dialog = (page: Page) => page.getByRole('dialog')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-
-async function open(page: Page, email: string, path: string) {
-  await page.goto('/login')
-  await signIn(page, email)
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  await page.goto(path)
-}
 
 test('an Admin creates, edits, starts and completes a project', async ({ page }) => {
   await open(page, 'kiran@worktrack.test', '/projects')

@@ -31,3 +31,11 @@ export async function projectWithWork(request: APIRequestContext) {
     for (const newStatus of steps) await admin('PATCH', `/projects/${projectId}/work-items/${item.id}/status`, { newStatus })
   }
 }
+
+export async function project(request: APIRequestContext, projectKey: string, name: string, ravi = 'CONTRIBUTOR') {
+  const admin = await apiAs(request, 'kiran@worktrack.test')
+  const { projectId } = await admin('POST', '/projects', { projectKey, name, workspaceId: 1, deptId: 'D1' })
+  await admin('PATCH', `/projects/${projectId}/status`, { newStatus: 'ACTIVE' })
+  await admin('POST', `/projects/${projectId}/members`, { empId: 'EM000004', role: ravi })
+  return { admin, projectId: projectId as number, path: `/projects/${projectId}` }
+}

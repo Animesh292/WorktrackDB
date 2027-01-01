@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { api, data } from '../api/client'
 import type { components } from '../api/schema'
 import { displayName, useMe, type Me } from '../auth/useMe'
@@ -138,7 +139,7 @@ function ItemList({ title, query, none }: { title: string; query: { data?: ItemP
           <li key={item.id}>
             <span className={`dot tone-${item.status?.toLowerCase()}`} aria-hidden="true" />
             <div>
-              <strong>{item.title}</strong>
+              <strong><Link to={`/projects/${item.projectId}/work-items/${item.id}`}>{item.title}</Link></strong>
               <span>{[item.itemKey, item.status && STATUS_LABEL[item.status], item.dueDate && `due ${shortDate(item.dueDate)}`].filter(Boolean).join(', ')}</span>
             </div>
           </li>
