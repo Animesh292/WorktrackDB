@@ -42,7 +42,8 @@ Each stage has its own branch, which starts from the one before. The first start
 | 6. Comments, notifications and history | In review | `review/frontend-6-collaboration` |
 | 7. Approvals and employee management | In review | `review/frontend-7-people` |
 | 8. Names of colleagues, and defects found in the end-to-end check | In review | `review/frontend-8-names`, with a small addition to the API |
-| 9. Password reset by an administrator | In review | `review/frontend-9-password-reset`, contains everything |
+| 9. Password reset by an administrator | In review | `review/frontend-9-password-reset`, contains stages 1 to 9 |
+| 10. Files to run everything on a Windows PC | In review | `review/local-setup`, contains everything |
 
 All 74 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), `GET /dashboards/staff/activity` and `GET /dashboards/department/.../activity` and `.../sprints` (the same facts are on the project pages), and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
 
@@ -267,6 +268,8 @@ The joins for foreign keys and checks bind both sides to the selected schema and
 ---
 
 ## ENVIRONMENT SETUP
+
+**To run everything on a Windows PC with a new local database**, follow [scripts/local/README.md](scripts/local/README.md). The files were run on a new MySQL 8.0.46 (Linux, `lower_case_table_names=1`), and `start-backend.cmd` only in Wine with stand-ins for PowerShell and Maven. They were not run on Windows or in MySQL Workbench.
 
 Java 17 or later and MySQL 8.0.
 
