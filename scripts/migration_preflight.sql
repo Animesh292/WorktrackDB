@@ -242,6 +242,8 @@ SET @expected = CAST('[
 [9, "INDEX", "registration", "uq_registration_pending_email", "UNIQUE (pending_email)"]
 ]' AS JSON);
 
+-- Both sides of each join are bound to @schema and compared in utf8mb4_bin, so a second database whose name differs only
+-- in letter case can never contribute a row. A foreign key into another database is shown as database.table.
 SET @actual = (SELECT JSON_ARRAYAGG(JSON_ARRAY(k, t, n, d)) FROM (
   SELECT 'TABLE' AS k, IF(@@lower_case_table_names = 0, table_name, LOWER(table_name)) AS t, '' AS n, IF(table_type = 'BASE TABLE', engine, table_type) AS d
   FROM information_schema.tables WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
@@ -260,18 +262,26 @@ SET @actual = (SELECT JSON_ARRAYAGG(JSON_ARRAY(k, t, n, d)) FROM (
   FROM information_schema.statistics WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema GROUP BY table_name, index_name
   UNION ALL
   SELECT 'FOREIGN KEY', IF(@@lower_case_table_names = 0, r.table_name, LOWER(r.table_name)), LOWER(r.constraint_name), CONCAT(
-    '(', GROUP_CONCAT(LOWER(c.column_name) ORDER BY c.ordinal_position SEPARATOR ', '), ') -> ', IF(@@lower_case_table_names = 0, r.referenced_table_name, LOWER(r.referenced_table_name)),
+    '(', GROUP_CONCAT(LOWER(c.column_name) ORDER BY c.ordinal_position SEPARATOR ', '), ') -> ',
+    IF(IF(@@lower_case_table_names = 0, CONVERT(r.unique_constraint_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema, LOWER(CONVERT(r.unique_constraint_schema USING utf8mb4) COLLATE utf8mb4_bin) = LOWER(@schema)), '', CONCAT(r.unique_constraint_schema, '.')),
+    IF(@@lower_case_table_names = 0, r.referenced_table_name, LOWER(r.referenced_table_name)),
     ' (', GROUP_CONCAT(LOWER(c.referenced_column_name) ORDER BY c.ordinal_position SEPARATOR ', '), ')',
     ' ON DELETE ', MAX(r.delete_rule), ' ON UPDATE ', MAX(r.update_rule))
   FROM information_schema.referential_constraints r
-  JOIN information_schema.key_column_usage c ON c.constraint_schema = r.constraint_schema
-    AND c.constraint_name = r.constraint_name AND c.table_name = r.table_name
-  WHERE CONVERT(r.constraint_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema GROUP BY r.table_name, r.constraint_name, r.referenced_table_name
+  JOIN information_schema.key_column_usage c ON CONVERT(c.constraint_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
+    AND CONVERT(c.table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
+    AND CONVERT(c.table_name USING utf8mb4) COLLATE utf8mb4_bin = CONVERT(r.table_name USING utf8mb4) COLLATE utf8mb4_bin
+    AND CONVERT(c.constraint_name USING utf8mb4) COLLATE utf8mb4_bin = CONVERT(r.constraint_name USING utf8mb4) COLLATE utf8mb4_bin
+    AND c.referenced_table_name IS NOT NULL -- not a unique index with the same name
+  WHERE CONVERT(r.constraint_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
+  GROUP BY r.table_name, r.constraint_name, r.unique_constraint_schema, r.referenced_table_name
   UNION ALL
   SELECT 'CHECK', IF(@@lower_case_table_names = 0, t.table_name, LOWER(t.table_name)), LOWER(t.constraint_name), c.check_clause
   FROM information_schema.table_constraints t
-  JOIN information_schema.check_constraints c ON c.constraint_schema = t.constraint_schema AND c.constraint_name = t.constraint_name
-  WHERE CONVERT(t.table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema AND t.constraint_type = 'CHECK'
+  JOIN information_schema.check_constraints c ON CONVERT(c.constraint_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
+    AND CONVERT(c.constraint_name USING utf8mb4) COLLATE utf8mb4_bin = CONVERT(t.constraint_name USING utf8mb4) COLLATE utf8mb4_bin
+  WHERE CONVERT(t.table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
+    AND CONVERT(t.constraint_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema AND t.constraint_type = 'CHECK'
   UNION ALL
   SELECT 'TRIGGER', IF(@@lower_case_table_names = 0, event_object_table, LOWER(event_object_table)), LOWER(trigger_name), CONCAT(action_timing, ' ', event_manipulation)
   FROM information_schema.triggers WHERE CONVERT(trigger_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
@@ -351,7 +361,7 @@ SELECT '3 DIFFERENCES' AS section, c.* FROM (
   FROM JSON_TABLE(@actual, '$[*]' COLUMNS (k VARCHAR(20) PATH '$[0]', t VARCHAR(64) PATH '$[1]', n VARCHAR(64) PATH '$[2]', d TEXT PATH '$[3]')) a
   LEFT JOIN JSON_TABLE(@expected, '$[*]' COLUMNS (k VARCHAR(20) PATH '$[1]', t VARCHAR(64) PATH '$[2]', n VARCHAR(64) PATH '$[3]')) e
     ON a.k = e.k AND a.t = e.t AND a.n = e.n
-  WHERE e.k IS NULL AND NOT (LOWER(a.t) MEMBER OF (COALESCE(CAST(LOWER(CAST(@histories AS CHAR)) AS JSON), JSON_ARRAY())))
+  WHERE e.k IS NULL AND NOT (a.t MEMBER OF (COALESCE(CAST(IF(@@lower_case_table_names = 0, CAST(@histories AS CHAR), LOWER(CAST(@histories AS CHAR))) AS JSON), JSON_ARRAY())))
     AND (a.k = 'TABLE' OR a.t IN (SELECT e3.t FROM JSON_TABLE(@expected, '$[*]' COLUMNS (t VARCHAR(64) PATH '$[2]')) e3))
   UNION ALL
   SELECT '-', 'MIXED COLLATIONS', 'DATABASE', '-', '-', 'one collation', GROUP_CONCAT(DISTINCT collation_name ORDER BY collation_name SEPARATOR ', ')
