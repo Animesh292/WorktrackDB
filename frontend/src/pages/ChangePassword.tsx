@@ -34,7 +34,7 @@ export function ChangePassword() {
   }
 
   function signOut() {
-    session.end()
+    session.end('signed-out')
     queries.clear()
   }
 

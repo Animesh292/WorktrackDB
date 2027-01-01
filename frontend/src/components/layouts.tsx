@@ -44,11 +44,12 @@ export function SignedInLayout() {
   const location = useLocation()
   const queries = useQueryClient()
 
-  if (!token) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+  // After an expired session the person continues where they were. After signing out, the next person starts on their own start page.
+  if (!token) return <Navigate to="/login" replace state={session.notice() === 'signed-out' ? null : { from: location.pathname + location.search }} />
   if (me.error instanceof ApiError && me.error.code === 'PASSWORD_CHANGE_REQUIRED') return <Navigate to="/change-password" replace />
 
   function signOut() {
-    session.end()
+    session.end('signed-out')
     queries.clear()
   }
 

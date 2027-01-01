@@ -53,7 +53,18 @@ Limits that come from the API, not from the frontend:
 - A department head must be an active Admin of the same workspace, and nobody can be approved into a department without a head. A new workspace therefore needs its first Admin through the database.
 - There is no password reset for someone who forgot it.
 
-Not tested: Firefox and Safari, a real phone, and a production web server with HTTPS.
+Checked on 2027-01-01 with the real backend and MySQL 8.0.46:
+
+- 58 browser tests in Chromium, with the backend running on Java 17. `e2e/permissions.spec.ts` compares, for OWNER, MANAGER, CONTRIBUTOR, VIEWER and a Super-Admin, every offered step of an item and every button of a project with what the API accepts. They agree.
+- The main journeys of an applicant, Staff, Admin and Super-Admin in Firefox 162.0.2 and in WebKitGTK 2.52.6, which has Safari's engine, also in a 400 px wide window. This was done by a script outside the repository.
+
+Defects found by this and corrected:
+
+- After signing out, the next person who signed in landed on the page that the previous one had open.
+- In Safari's engine, "Back" after signing out could restore the previous page from memory, still signed in.
+- The history named a sprint by its internal number. It is now a link to the sprint.
+
+Not tested: Safari itself on a Mac or iPhone, a real phone, and a production web server with HTTPS.
 
 ---
 
@@ -431,7 +442,7 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 
 | Command | Surefire "Tests run" | Passed | Skipped | Failed | Errors |
 |---------|----|----|----|----|----|
-| `mvn -o package -DforkCount=3 -DreuseForks=true`, MySQL set | 433 | 433 | 0 | 0 | 0 |
+| `mvn -o package -DforkCount=3 -DreuseForks=true`, MySQL set | 434 | 434 | 0 | 0 | 0 |
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
@@ -499,7 +510,7 @@ Phase 2 shows fewer tests than `review/phase1-migrations-frozen`, because that b
 
 Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
-Not tested: a Java 17 runtime, any existing WorkTrack database, a real reverse proxy, and the frontend. On macOS most of `FilterChainHttpTest` is skipped, because it needs more loopback addresses.
+All 434 tests also pass on a Java 17.0.21 runtime. Not tested: any existing WorkTrack database and a real reverse proxy. On macOS most of `FilterChainHttpTest` is skipped, because it needs more loopback addresses.
 
 ---
 

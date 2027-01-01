@@ -2,7 +2,7 @@
 const KEY = 'worktrack.token'
 
 /** Why the last session ended, for the sign-in page. */
-export type Notice = 'password-changed' | 'expired' | null
+export type Notice = 'password-changed' | 'expired' | 'signed-out' | null
 
 const listeners = new Set<() => void>()
 let token: string | null = read()
@@ -38,3 +38,10 @@ export const session = {
     return () => void listeners.delete(listener)
   },
 }
+
+// "Back" can restore a whole earlier page from the browser's memory, with the token and the data of someone who has signed out since.
+globalThis.addEventListener?.('pageshow', (event) => {
+  if (!(event as PageTransitionEvent).persisted || read() === token) return
+  document.documentElement.hidden = true
+  location.replace('/login')
+})

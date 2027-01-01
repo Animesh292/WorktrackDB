@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { changesOf, EMPTY_ITEM, nextSteps } from './item'
+import { changesOf, EMPTY_ITEM } from './item'
+import { nextSteps } from './steps'
 import type { Permission } from './project'
 import type { WorkStatus } from './status'
 

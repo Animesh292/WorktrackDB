@@ -37,13 +37,13 @@ export function changesIn(entry: Entry): Change[] {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].map((key) => ({ field: FIELDS[key] ?? sentence(key), from: show(before[key]), to: show(after[key]) }))
 }
 
-/** A notification ends with the raw name of a status or role, such as "APP-1 is now IN_REVIEW". */
+/** A notification ends with the raw name of a status or role, such as "APP-1 is now IN_REVIEW". A sprint is often called "Sprint 1", which gives "Sprint Sprint 1". */
 export function notificationTitle(title: string | undefined): string {
-  return (title ?? '').replace(/( is now | as )([A-Z_]+)$/, (all, words: string, value: string) => (LABELS[value] ? words + LABELS[value].toLowerCase() : all))
+  return (title ?? '').replace(/\bsprint (?=sprint\b)/i, '').replace(/( is now | as )([A-Z_]+)$/, (all, words: string, value: string) => (LABELS[value] ? words + LABELS[value].toLowerCase() : all))
 }
 
-/** Without the raw status names, which the change below the sentence shows in words. */
+/** Without the raw status names, which the change below the sentence shows in words, and without the internal number of a sprint, which becomes a link. */
 export function summary(entry: Entry): string {
-  const text = (entry.description ?? '').replace(/ from [A-Z_]+ to [A-Z_]+$/, '')
-  return entry.action === 'MEMBER_ADDED' ? notificationTitle(text) : text
+  const text = (entry.description ?? '').replace(/ from [A-Z_]+ to [A-Z_]+$/, '').replace(entry.action === 'ITEM_SPRINT_CHANGED' ? / to sprint \d+$/ : /$^/, '')
+  return entry.action === 'MEMBER_ADDED' || entry.entityType === 'SPRINT' ? notificationTitle(text) : text
 }

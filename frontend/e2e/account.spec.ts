@@ -71,11 +71,22 @@ test('a token that the backend refuses ends the session', async ({ page }) => {
 test('the next person does not see the data of the one who signed out', async ({ page }) => {
   await signIn(page, 'kiran@worktrack.test')
   await expect(page.getByText('Kiran Shah').first()).toBeVisible()
+  await page.goto('/people/employees')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL('/login')
   await signIn(page, 'asha@worktrack.test')
+  await expect(page).toHaveURL('/')
   await expect(page.getByRole('banner')).toContainText('Asha Rao')
   await expect(page.getByText('Kiran')).toHaveCount(0)
+})
+
+test('a page that "Back" restores from memory after signing out is not shown', async ({ page }) => {
+  await signIn(page, 'kiran@worktrack.test')
+  await expect(page.getByRole('banner')).toContainText('Kiran Shah')
+  // Chromium keeps no page in memory under automation, so this is what Safari does, step by step
+  await page.evaluate(() => { sessionStorage.clear(); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })) })
+  await expect(page).toHaveURL('/login')
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
 
 test('an unreachable backend is explained and can be tried again', async ({ page }) => {

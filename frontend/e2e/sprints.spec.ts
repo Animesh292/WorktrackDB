@@ -49,6 +49,8 @@ test('a sprint is planned, started, completed, and the rest moves to the next on
   await expect(items(page)).toContainText(['Unfinished work'])
   await page.getByRole('link', { name: 'Unfinished work' }).click()
   await expect(page.getByRole('link', { name: 'Sprint 2' })).toBeVisible()
+  await page.getByRole('link', { name: 'a sprint' }).first().click()
+  await expect(page).toHaveURL(`${path}/sprints/${next.id}`)
 })
 
 test('a second sprint cannot start and a sprint can be cancelled', async ({ page, request }) => {

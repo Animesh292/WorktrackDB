@@ -1,4 +1,5 @@
 import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { changesIn, summary, type Entry } from '../work/activity'
 import { useNames } from '../work/names'
 import { parseTime, timeAgo } from '../work/time'
@@ -24,7 +25,7 @@ export function ActivityList({ projectId, queryKey, load }: { projectId: number;
       <ol className="history" aria-label="History">
         {entries.map((entry) => (
           <li key={entry.id}>
-            <p>{names.inText(summary(entry))}</p>
+            <p>{names.inText(summary(entry))}{entry.action === 'ITEM_SPRINT_CHANGED' && entry.newValue && <> to <Link to={`/projects/${projectId}/sprints/${entry.newValue}`}>a sprint</Link></>}</p>
             {changesIn(entry).map((c) => <p key={c.field} className="change">{c.field}: <del>{c.from}</del> to <ins>{c.to}</ins></p>)}
             {entry.timestamp && <time dateTime={parseTime(entry.timestamp).toISOString()}>{timeAgo(entry.timestamp)}</time>}
           </li>
