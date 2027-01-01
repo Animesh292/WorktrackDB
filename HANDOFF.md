@@ -451,7 +451,7 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
-**`review/frontend-10-dashboard`, which adds 9 more:** the first command gives 463 run, 463 passed, 0 skipped, 0 failed, 0 errors on JDK 21. The frontend gives 57 unit tests and 61 browser tests, all passed.
+**`review/frontend-10-dashboard`, which adds 9 more:** the first command gives 463 run, 463 passed, 0 skipped, 0 failed, 0 errors on JDK 21. The frontend gives 58 unit tests and 62 browser tests, all passed.
 
 **`review/frontend-9-password-reset`, which adds 20 more:** the first command gives 454 run, 454 passed, 0 skipped, 0 failed, 0 errors on JDK 21.
 

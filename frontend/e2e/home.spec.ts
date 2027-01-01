@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { BACKEND } from './addresses'
 import { signIn } from './fixtures'
 import { apiAs, projectWithWork } from './work'
 
@@ -90,7 +91,20 @@ test('every page fits a phone', async ({ page }) => {
 test('the project counts finished items, also without estimates', async ({ page }) => {
   await signIn(page, 'leo@worktrack.test')
   await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Projects')
   await page.getByRole('link', { name: 'Customer app' }).click()
   await expect(page.getByText('2 of 9 work items')).toBeVisible()
   await expect(stations(page, 'Work items of this project by status')).toHaveText(LINE)
+})
+
+test('a backend without the dashboard is explained, and nothing looks like a real zero', async ({ page }) => {
+  await page.route(`${BACKEND}/portfolio/**`, (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 404, json: { code: 'NOT_FOUND', message: 'Not Found' }, headers: { 'Access-Control-Allow-Origin': '*' } }))
+  await signIn(page, 'mira@worktrack.test')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('The figures could not be loaded')
+  await expect(page.getByRole('alert').first()).toContainText('Restart the backend')
+  await expect(kpi(page, 'Running projects')).toContainText('–')
+  await expect(page.locator('.kpis')).not.toContainText('0')
+  await page.unroute(`${BACKEND}/portfolio/**`)
+  await page.getByRole('button', { name: 'Try again' }).first().click()
+  await expect(kpi(page, 'Running projects').locator('.sr-only')).toHaveText('1')
 })

@@ -20,6 +20,8 @@ export class ApiError extends Error {
 export function toApiError(status: number, body: unknown, retryAfter: string | null): ApiError {
   const error = (typeof body === 'object' && body !== null ? body : {}) as Partial<ApiErrorBody>
   let message = error.message ?? 'The server could not answer. Please try again.'
+  // Only an address that the backend does not have gives this code. Missing projects or people have their own
+  if (status === 404 && error.code === 'NOT_FOUND') message = 'The backend does not know this request. It is probably an older version than this page. Restart the backend and try again.'
   const seconds = Number(retryAfter)
   if (status === 429 && seconds > 0) {
     const minutes = Math.ceil(seconds / 60)

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { ApiError, endsSession, errorMessage, toApiError } from './errors'
 
 describe('toApiError', () => {
+  it('explains a backend that is older than the page, but not a missing project', () => {
+    expect(toApiError(404, { code: 'NOT_FOUND', message: 'Not Found' }, null).message).toContain('Restart the backend')
+    expect(toApiError(404, { code: 'PROJECT_NOT_FOUND', message: 'Project not found' }, null).message).toBe('Project not found')
+  })
+
   it('keeps the code, the message and the field errors of the backend', () => {
     const error = toApiError(400, { code: 'VALIDATION_FAILED', message: 'Request validation failed', fieldErrors: { name: 'must not be blank' } }, null)
     expect(error).toMatchObject({ status: 400, code: 'VALIDATION_FAILED', message: 'Request validation failed', fieldErrors: { name: 'must not be blank' } })

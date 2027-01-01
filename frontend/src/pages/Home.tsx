@@ -87,15 +87,15 @@ function LeaderHome({ me }: { me: Me }) {
       </Hero>
       <div className="wide board">
         <div className="kpis">
-          <Kpi name="Running projects" value={active} note={s && `${s.projectsByStatus?.DRAFT ?? 0} in draft, ${s.projectsByStatus?.COMPLETED ?? 0} completed`} to={`/projects${query(scope, { status: 'ACTIVE' })}`} />
-          <Kpi name="Need attention" value={attention} alarm={attention > 0} note={s && `${s.projectsByHealth?.LATE ?? 0} late, ${s.projectsByHealth?.BEHIND ?? 0} behind plan`} to={`/projects${query(scope, { health: NEEDS_ATTENTION })}`} />
-          <Kpi name="Work finished" value={percent(items.COMPLETED, total)} suffix="%" note={s && `${items.COMPLETED ?? 0} of ${total} items`} bar={percent(items.COMPLETED, total)} />
-          <Kpi name="Blocked or overdue" value={(items.BLOCKED ?? 0) + (s?.overdueItems ?? 0)} alarm={Boolean(items.BLOCKED || s?.overdueItems)} note={s && `${items.BLOCKED ?? 0} blocked, ${s.overdueItems ?? 0} overdue`} to="#work" />
-          <Kpi name="Finished this week" value={thisWeek} note={s && `${lastWeek} last week`} />
+          <Kpi name="Running projects" value={s && active} note={s && `${s.projectsByStatus?.DRAFT ?? 0} in draft, ${s.projectsByStatus?.COMPLETED ?? 0} completed`} to={`/projects${query(scope, { status: 'ACTIVE' })}`} />
+          <Kpi name="Need attention" value={s && attention} alarm={attention > 0} note={s && `${s.projectsByHealth?.LATE ?? 0} late, ${s.projectsByHealth?.BEHIND ?? 0} behind plan`} to={`/projects${query(scope, { health: NEEDS_ATTENTION })}`} />
+          <Kpi name="Work finished" value={s && percent(items.COMPLETED, total)} suffix="%" note={s && `${items.COMPLETED ?? 0} of ${total} items`} bar={percent(items.COMPLETED, total)} />
+          <Kpi name="Blocked or overdue" value={s && (items.BLOCKED ?? 0) + (s.overdueItems ?? 0)} alarm={Boolean(items.BLOCKED || s?.overdueItems)} note={s && `${items.BLOCKED ?? 0} blocked, ${s.overdueItems ?? 0} overdue`} to="#work" />
+          <Kpi name="Finished this week" value={s && thisWeek} note={s && `${lastWeek} last week`} />
         </div>
         <ProjectsPanel scope={scope} attention={attention} ready={Boolean(s)} />
         <HealthPanel summary={s} scope={scope} />
-        <FlowPanel summary={s} />
+        <FlowPanel summary={s} failed={summary.isError} />
         {chosen || !everywhere ? <PeoplePanel places={chosen ? [chosen] : places} /> : <DepartmentsPanel />}
         <WorkPanel scope={scope} work="ALL" />
         <AuditPanel scope={scope} title="Audit log" more={`/audit-log${query(scope)}`} />
@@ -125,17 +125,17 @@ function StaffHome({ me }: { me: Me }) {
       </Hero>
       <div className="wide board">
         <div className="kpis">
-          <Kpi name="Your open work" value={open} note={b && `${mine.IN_PROGRESS ?? 0} in progress`} to="#work" />
-          <Kpi name="Blocked or overdue" value={(b?.myBlockedItemsCount ?? 0) + (b?.myOverdueItemsCount ?? 0)} alarm={Boolean(b?.myBlockedItemsCount || b?.myOverdueItemsCount)} note={b && `${b.myBlockedItemsCount ?? 0} blocked, ${b.myOverdueItemsCount ?? 0} overdue`} to="#work" />
-          <Kpi name="In the current sprint" value={b?.myActiveSprintItemsCount ?? 0} note={b && 'Assigned to you'} />
-          <Kpi name="Waiting for your review" value={b?.myPendingReviewsCount ?? 0} note={b && `${b.myReportedItemsCount ?? 0} reported by you`} />
-          <Kpi name="You finished" value={percent(mine.COMPLETED, total)} suffix="%" note={b && `${mine.COMPLETED ?? 0} of ${total} items`} bar={percent(mine.COMPLETED, total)} />
+          <Kpi name="Your open work" value={b && open} note={b && `${mine.IN_PROGRESS ?? 0} in progress`} to="#work" />
+          <Kpi name="Blocked or overdue" value={b && (b.myBlockedItemsCount ?? 0) + (b.myOverdueItemsCount ?? 0)} alarm={Boolean(b?.myBlockedItemsCount || b?.myOverdueItemsCount)} note={b && `${b.myBlockedItemsCount ?? 0} blocked, ${b.myOverdueItemsCount ?? 0} overdue`} to="#work" />
+          <Kpi name="In the current sprint" value={b && (b.myActiveSprintItemsCount ?? 0)} note={b && 'Assigned to you'} />
+          <Kpi name="Waiting for your review" value={b && (b.myPendingReviewsCount ?? 0)} note={b && `${b.myReportedItemsCount ?? 0} reported by you`} />
+          <Kpi name="You finished" value={b && percent(mine.COMPLETED, total)} suffix="%" note={b && `${mine.COMPLETED ?? 0} of ${total} items`} bar={percent(mine.COMPLETED, total)} />
         </div>
         <WorkPanel scope={{}} work="ASSIGNED" />
         <AuditPanel scope={{}} title="Latest in your projects" more={null} />
         <ProjectsPanel scope={{}} attention={attention} ready={Boolean(s)} />
         <HealthPanel summary={s} scope={{}} />
-        <FlowPanel summary={s} full />
+        <FlowPanel summary={s} failed={summary.isError} full />
       </div>
     </div>
   )
@@ -143,11 +143,15 @@ function StaffHome({ me }: { me: Me }) {
 
 // ── Parts ─────────────────────────────────────────────────────────────────────
 
-function Kpi({ name, value, suffix, note, to, alarm, bar }: { name: string; value: number; suffix?: string; note?: string; to?: string; alarm?: boolean; bar?: number }) {
+/** A figure that is not loaded is unknown, which is not the same as 0. */
+const Figure = ({ value, suffix }: { value?: number; suffix?: string }) =>
+  value === undefined ? <><span aria-hidden="true">–</span><span className="sr-only">Not loaded</span></> : <CountUp value={value} suffix={suffix} />
+
+function Kpi({ name, value, suffix, note, to, alarm, bar }: { name: string; value?: number; suffix?: string; note?: string; to?: string; alarm?: boolean; bar?: number }) {
   const body = (
     <>
       <span className="kpi-name">{name}</span>
-      <span className="kpi-value"><CountUp value={value} suffix={suffix} /></span>
+      <span className="kpi-value"><Figure value={value} suffix={suffix} /></span>
       {bar !== undefined && <span className="bar" aria-hidden="true"><i style={{ width: `${bar}%` }} /></span>}
       <span className="kpi-note">{note ?? '\u00a0'}</span>
     </>
@@ -219,11 +223,11 @@ function HealthPanel({ summary, scope }: { summary?: Summary; scope: Scope }) {
     <Panel title="Project health" size="side">
       <div className="ring">
         {total > 0 && <Suspense fallback={null}><HealthRing counts={counts} /></Suspense>}
-        <p><strong><CountUp value={total} /></strong>running</p>
+        <p><strong><Figure value={summary && total} /></strong>running</p>
       </div>
       <ul className="legend">
         {HEALTHS.map((h) => (
-          <li key={h}><Link to={`/projects${query(scope, { health: h })}`} title={HEALTH[h].meaning}><i className="health-dot" style={{ background: HEALTH[h].color }} />{HEALTH[h].label}<strong>{counts[h] ?? 0}</strong></Link></li>
+          <li key={h}><Link to={`/projects${query(scope, { health: h })}`} title={HEALTH[h].meaning}><i className="health-dot" style={{ background: HEALTH[h].color }} />{HEALTH[h].label}<strong>{summary ? counts[h] ?? 0 : <Figure />}</strong></Link></li>
         ))}
       </ul>
       <details className="chart-table">
@@ -234,12 +238,13 @@ function HealthPanel({ summary, scope }: { summary?: Summary; scope: Scope }) {
   )
 }
 
-function FlowPanel({ summary, full }: { summary?: Summary; full?: boolean }) {
+function FlowPanel({ summary, failed, full }: { summary?: Summary; failed: boolean; full?: boolean }) {
   const weeks = summary?.weeks ?? []
   const any = weeks.some((w) => w.created || w.completed)
   return (
     <Panel title="Work added and finished" size={full ? 'full' : 'main'} tools={<p className="series"><span><i className="series-finished" />Finished</span><span><i className="series-added" />Added</span></p>}>
       <div className="panel-body flow">
+        {!summary && <p className="empty-state">{failed ? 'The figures could not be loaded.' : 'Loading…'}</p>}
         {summary && !any && <p className="empty-state"><strong>No work in the last 12 weeks</strong>The chart fills as work items are added and finished.</p>}
         {any && <Suspense fallback={<Loading />}><div aria-hidden="true"><FlowChart weeks={weeks} /></div></Suspense>}
         {any && (
@@ -260,7 +265,7 @@ function Bars({ rows, unit }: { rows: { key: string; name: string; value: number
     <ul className="bars">
       {rows.map((r) => (
         <li key={r.key}>
-          <p>{r.to ? <Link to={r.to}>{r.name}</Link> : <span>{r.name}</span>}<strong>{r.value} {unit}</strong></p>
+          <p>{r.to ? <Link to={r.to}>{r.name}</Link> : <span>{r.name}</span>}<strong>{r.value} {unit === 'projects' && r.value === 1 ? 'project' : unit}</strong></p>
           <span className="bar" aria-hidden="true"><i style={{ width: `${(r.value / max) * 100}%` }} /></span>
           <small className={r.stuck ? 'alarm' : ''}>{r.stuck ? `${r.stuck} blocked or overdue` : 'Nothing stuck'}</small>
         </li>
