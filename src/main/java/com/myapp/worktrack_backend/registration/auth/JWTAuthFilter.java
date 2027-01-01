@@ -51,7 +51,8 @@ public class JWTAuthFilter extends OncePerRequestFilter {
                     return;
                 }
                 Optional<Login> login = loginRepo.findByEmployeeEmployeeId(employee.getEmployeeId());
-                if (login.isPresent() && jwtService.isPasswordOutdated(token, login.get().getPasswordHash())) {
+                //an employee without a login record has no password a token could have been issued for
+                if (login.isEmpty() || jwtService.isPasswordOutdated(token, login.get().getPasswordHash())) {
                     SecurityErrorWriter.write(request, response, HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid or expired token");
                     return;
                 }

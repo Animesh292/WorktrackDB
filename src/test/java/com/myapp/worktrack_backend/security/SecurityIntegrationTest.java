@@ -170,11 +170,32 @@ class SecurityIntegrationTest {
 
         when(jwtService.validateAndExtract("change.password.token")).thenReturn("101");
         when(empRepo.findById(101L)).thenReturn(Optional.of(activeEmployee));
+        when(loginRepo.findByEmployeeEmployeeId(101L)).thenReturn(Optional.of(passwordChangeRequiredLogin));
 
         jwtAuthFilter.doFilter(request, response, filterChain);
 
         verify(filterChain).doFilter(request, response);
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void doFilter_missingLoginRecord_rejectsWith401OnEveryPath() throws ServletException, IOException {
+        when(jwtService.validateAndExtract("orphan.jwt.token")).thenReturn("101");
+        when(empRepo.findById(101L)).thenReturn(Optional.of(activeEmployee));
+        when(loginRepo.findByEmployeeEmployeeId(101L)).thenReturn(Optional.empty());
+
+        for (String path : new String[]{"/projects", "/login/change-password"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            request.addHeader("Authorization", "Bearer orphan.jwt.token");
+            request.setServletPath(path);
+
+            jwtAuthFilter.doFilter(request, response, filterChain);
+
+            assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus(), path);
+            verify(filterChain, never()).doFilter(request, response);
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+        }
     }
 
     @Test

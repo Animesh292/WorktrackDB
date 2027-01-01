@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -23,14 +24,20 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -70,6 +77,7 @@ class MySqlApiIntegrationTest {
 
     @BeforeEach
     void seed() {
+        passwordHash = encoder.encode(PASSWORD);
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 0");
         for (String t : List.of("in_app_notifications", "activity_logs", "work_item_comments", "work_items", "sprints",
                 "project_members", "project", "permanent_super_admin", "login", "emp_workspace", "registration", "department", "employee", "workspace")) {
@@ -92,8 +100,11 @@ class MySqlApiIntegrationTest {
         jdbc.update("update department set dept_head_employee_id = ? where w_id = 1", ADMIN_D1);
     }
 
+    private String passwordHash; // BCrypt is slow on purpose, so one hash serves every seeded login
+
     private void employee(long id, String role, int workspace, String dept) {
         jdbc.update("insert into employee(employee_id, emp_id, reg_id, role, employee_status) values (?,?,?,?,'Active')", id, emp(id), 900000 + id, role);
+        jdbc.update("insert into login(password_hash, employee_id, work_email, must_change_password) values (?,?,?,false)", passwordHash, id, "seed" + id + "@example.com");
         if (dept != null) {
             jdbc.update("insert into emp_workspace(emp_id, work_id, dept_id) values (?,?,?)", emp(id), workspace, dept);
         }
@@ -120,12 +131,16 @@ class MySqlApiIntegrationTest {
     }
 
     private Reply as(long actor, String method, String path, String body) {
-        List<String> hash = jdbc.queryForList("select password_hash from login where employee_id = ?", String.class, actor);
-        return send(method, path, jwt.generateToken(actor, hash.isEmpty() ? "" : hash.get(0)), body);
+        return send(method, path, token(actor), body);
+    }
+
+    private String token(long employee) {
+        List<String> hash = jdbc.queryForList("select password_hash from login where employee_id = ?", String.class, employee);
+        return jwt.generateToken(employee, hash.isEmpty() ? "" : hash.get(0));
     }
 
     private void account(long employee, String email) {
-        jdbc.update("insert into login(password_hash, employee_id, work_email, must_change_password) values (?,?,?,false)", encoder.encode(PASSWORD), employee, email);
+        jdbc.update("update login set work_email = ? where employee_id = ?", email, employee);
     }
 
     private Reply login(String email, String password) {
@@ -256,6 +271,22 @@ class MySqlApiIntegrationTest {
         assertEquals(200, send("GET", "/notifications", other, null).status());
     }
 
+    @Test
+    void tokenIsRejectedWhenTheLoginRecordIsMissing() {
+        account(STAFF_D1, "orphan@example.com");
+        String token = login("orphan@example.com", PASSWORD).json().get("token").asString();
+        assertEquals(200, send("GET", "/notifications", token, null).status());
+
+        assertEquals(1, jdbc.update("delete from login where employee_id = ?", STAFF_D1));
+
+        String change = JSON.createObjectNode().put("currentPassword", PASSWORD).put("newPassword", PASSWORD).toString();
+        for (Reply r : List.of(send("GET", "/notifications", token, null), send("POST", "/login/change-password", token, change))) {
+            assertEquals(401, r.status(), r.toString());
+            assertEquals("INVALID_TOKEN", r.code());
+        }
+        assertEquals("Active", status(STAFF_D1));
+    }
+
     // ── Sign-in limit ─────────────────────────────────────────────────────────
 
     @Test
@@ -309,14 +340,14 @@ class MySqlApiIntegrationTest {
             "2,Staff,D2,202", "2,Admin,D1,202", "2,Super-Admin,D1,403", "1,Super-Admin,D1,202"})
     void approvalMatrix(long actor, String role, String dept, int expected) {
         assertEquals(expected, approve(actor, registered("m@example.com"), role, dept).status());
-        assertEquals(expected == 202 ? 1 : 0, count("select count(*) from login"));
+        assertEquals(expected == 202 ? 1 : 0, count("select count(*) from login where employee_id > 10"));
     }
 
     @ParameterizedTest
     @CsvSource({"4,403", "7,403", "3,202", "2,202", "1,202"})
     void rejectionMatrix(long actor, int expected) {
         assertEquals(expected, as(actor, "POST", "/admin/reject/" + registered("m@example.com"), null).status());
-        assertEquals(0, count("select count(*) from login"));
+        assertEquals(0, count("select count(*) from login where employee_id > 10"));
         assertEquals(10, count("select count(*) from employee"));
     }
 
@@ -344,7 +375,7 @@ class MySqlApiIntegrationTest {
         List<Reply> replies = together(List.of(call, call, call, call));
         assertEquals(1, having(replies, 202), replies.toString());
         assertEquals(3, having(replies, 409), replies.toString());
-        assertEquals(1, count("select count(*) from login"));
+        assertEquals(1, count("select count(*) from login where employee_id > 10"));
     }
 
     @Test
@@ -465,6 +496,83 @@ class MySqlApiIntegrationTest {
         assertEquals(403, as(PSA, "POST", "/employee-action/change-role/" + emp(PSA2), "{\"requestedRole\":\"Super-Admin\"}").status());
     }
 
+    @ParameterizedTest
+    @CsvSource({"4,5", "9,4", "3,7", "3,2", "2,10", "2,1", "1,8"})
+    void unauthorizedActorsCannotProbeTheStatusOfAnEmployee(long actor, long target) {
+        Set<String> answers = new HashSet<>();
+        for (String state : List.of("Active", "Suspended", "Terminated")) {
+            jdbc.update("update employee set employee_status = ? where employee_id = ?", state, target);
+            for (String action : List.of("suspend", "activate", "terminate")) {
+                Reply r = as(actor, "POST", "/employee-action/" + action + "/" + emp(target), null);
+                answers.add(r.status() + " " + r.code() + " " + r.json().get("message").asString());
+                assertEquals(state, status(target));
+            }
+        }
+        assertEquals(1, answers.size(), answers.toString());
+        assertTrue(answers.iterator().next().startsWith("403 ACCESS_DENIED"), answers.toString());
+    }
+
+    @Test
+    void authorizedActorsStillLearnWhyATransitionIsInvalid() {
+        for (String[] c : new String[][]{{"Suspended", "suspend"}, {"Terminated", "suspend"}, {"Active", "activate"}, {"Terminated", "activate"}, {"Terminated", "terminate"}}) {
+            jdbc.update("update employee set employee_status = ? where employee_id = ?", c[0], STAFF_D1);
+            Reply r = as(ADMIN_D1, "POST", "/employee-action/" + c[1] + "/" + emp(STAFF_D1), null);
+            assertEquals(403, r.status());
+            assertEquals("Invalid lifecycle transition", r.json().get("message").asString());
+        }
+    }
+
+    @Test
+    void unauthorizedActorsCannotProbeTheStateOfARegistration() {
+        Set<String> answers = new HashSet<>();
+        String uuid = registered("probe@example.com");
+        for (String state : List.of("Pending", "Approved", "Rejected")) {
+            jdbc.update("update registration set application_status = ? where registration_uuid = ?", state, uuid);
+            for (Reply r : List.of(approve(STAFF_D1, uuid, "Staff", "D1"), as(STAFF_D1, "POST", "/admin/reject/" + uuid, null))) {
+                answers.add(r.status() + " " + r.code() + " " + r.json().get("message").asString());
+            }
+        }
+        assertEquals(1, answers.size(), answers.toString());
+        assertEquals(409, approve(ADMIN_D1, uuid, "Staff", "D1").status());
+        assertEquals(409, as(ADMIN_D1, "POST", "/admin/reject/" + uuid, null).status());
+    }
+
+    /** Runs the exact statements documented in HANDOFF.md. */
+    @Test
+    void documentedRecoveryRestoresASuspendedPermanentSuperAdminWithoutRevivingOldTokens() throws Exception {
+        account(PSA2, "psa2@example.com");
+        String stolen = login("psa2@example.com", PASSWORD).json().get("token").asString();
+        jdbc.update("update employee set employee_status = 'Suspended' where employee_id = ?", PSA2);
+        assertEquals("ACCOUNT_INACTIVE", send("GET", "/notifications", stolen, null).code());
+
+        // the danger: changing only the status makes the old token work again
+        jdbc.update("update employee set employee_status = 'Active' where employee_id = ?", PSA2);
+        assertEquals(200, send("GET", "/notifications", stolen, null).status());
+        jdbc.update("update employee set employee_status = 'Suspended' where employee_id = ?", PSA2);
+
+        String temporary = "Recovery-temp-1";
+        String handoff = Files.readString(Path.of("HANDOFF.md")).replace("\r", "");
+        String section = handoff.substring(handoff.indexOf("**A. Suspended account.**"));
+        String sql = section.substring(section.indexOf("```sql\n") + 7, section.indexOf("\n```\n"))
+                .lines().map(line -> line.replaceFirst("\\s*-- .*", "")).collect(Collectors.joining("\n"))
+                .replace("<emp id>", emp(PSA2)).replace("<bcrypt hash>", encoder.encode(temporary));
+        jdbc.execute((ConnectionCallback<Void>) c -> {
+            try (Statement s = c.createStatement()) {
+                for (String statement : sql.split(";\n?")) {
+                    s.execute(statement);
+                }
+            }
+            return null;
+        });
+
+        assertEquals("Active", status(PSA2));
+        assertEquals("INVALID_TOKEN", send("GET", "/notifications", stolen, null).code());
+        assertEquals(401, login("psa2@example.com", PASSWORD).status());
+        Reply again = login("psa2@example.com", temporary);
+        assertEquals(200, again.status());
+        assertTrue(again.json().get("mustChangePassword").asBoolean());
+    }
+
     @Test
     void parallelActivationCannotUndoATermination() throws Exception {
         for (int round = 0; round < 10; round++) {
@@ -569,7 +677,7 @@ class MySqlApiIntegrationTest {
 
     @Test
     void loginRevealsAccountStatusOnlyToSomeoneWithThePassword() {
-        jdbc.update("insert into login(password_hash, employee_id, work_email, must_change_password) values (?,?,'s@example.com',false)", encoder.encode(PASSWORD), STAFF_D1);
+        account(STAFF_D1, "s@example.com");
         jdbc.update("update employee set employee_status = 'Suspended' where employee_id = ?", STAFF_D1);
         String body = "{\"work_email\":\"%s\",\"password\":\"%s\"}";
         Reply wrong = send("POST", "/login", null, body.formatted("s@example.com", "wrong"));

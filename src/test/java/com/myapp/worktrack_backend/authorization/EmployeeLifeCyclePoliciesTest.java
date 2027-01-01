@@ -6,18 +6,26 @@ import com.myapp.worktrack_backend.registration.auth.RegistrationApprovalContext
 import com.myapp.worktrack_backend.registration.entity.Employee;
 import com.myapp.worktrack_backend.registration.entity.PermanentSuperAdmin;
 import com.myapp.worktrack_backend.registration.entity.Registration;
+import com.myapp.worktrack_backend.registration.exceptionhandler.InvalidRegistrationStateException;
 import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo;
 import com.myapp.worktrack_backend.registration.repository.PermanentSuperAdminRepo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
@@ -165,7 +173,9 @@ public class EmployeeLifeCyclePoliciesTest {
         target.setEmployeeStatus("Active");
         target.setEmpId("EM00004");
 
-        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.activateEmployee(target));
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.activateEmployee(target));
+        assertEquals("Invalid lifecycle transition", e.getMessage());
     }
 
     @Test
@@ -179,7 +189,9 @@ public class EmployeeLifeCyclePoliciesTest {
         target.setEmployeeStatus("Terminated");
         target.setEmpId("EM00004");
 
-        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.activateEmployee(target));
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.activateEmployee(target));
+        assertEquals("Invalid lifecycle transition", e.getMessage());
     }
 
     @Test
@@ -190,7 +202,9 @@ public class EmployeeLifeCyclePoliciesTest {
         target.setEmployeeStatus("Suspended");
         target.setRole("Admin");
 
-        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.suspendEmployee(target));
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.suspendEmployee(target));
+        assertEquals("Invalid lifecycle transition", e.getMessage());
     }
 
     @Test
@@ -201,7 +215,9 @@ public class EmployeeLifeCyclePoliciesTest {
         target.setEmployeeStatus("Terminated");
         target.setRole("Admin");
 
-        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.suspendEmployee(target));
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Super-Admin"));
+        AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.suspendEmployee(target));
+        assertEquals("Invalid lifecycle transition", e.getMessage());
     }
 
     @Test
@@ -277,7 +293,12 @@ public class EmployeeLifeCyclePoliciesTest {
         applicant.setWorkEmail("xylo@example.com");
         applicant.setBirthdate(LocalDate.parse("2021-12-11"));
 
-        assertThrows(AccessDeniedException.class, () -> employeeLifecyclePolicies.rejectRegistration(applicant, null));
+        applicant.setWorkspaceId(1);
+        applicant.setDepartmentId("ENG01");
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(actor);
+        when(employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment("EM0005", 1, "ENG01")).thenReturn(1L);
+
+        assertThrows(InvalidRegistrationStateException.class, () -> employeeLifecyclePolicies.rejectRegistration(applicant, null));
     }
 
     @Test
@@ -486,5 +507,48 @@ public class EmployeeLifeCyclePoliciesTest {
         assertDoesNotThrow(() -> employeeLifecyclePolicies.activateEmployee(suspended));
         assertDoesNotThrow(() -> employeeLifecyclePolicies.terminateEmployee(employee(2L, "Super-Admin")));
         assertDoesNotThrow(() -> employeeLifecyclePolicies.changeRole(employee(2L, "Super-Admin"), "Admin"));
+    }
+
+    // ── The target's state is revealed only to an authorized actor ──
+
+    private String denial(org.junit.jupiter.api.function.Executable action) {
+        return assertThrows(AccessDeniedException.class, action).getMessage();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Staff,Staff", "Admin,Staff", "Admin,Admin", "Admin,Super-Admin", "Super-Admin,Super-Admin"})
+    void unauthorizedActorGetsTheSameDenialForEveryEmployeeState(String actorRole, String targetRole) {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, actorRole)); // never in scope, never permanent
+        Set<String> messages = new HashSet<>();
+        for (String status : List.of("Active", "Suspended", "Terminated")) {
+            Employee target = employee(2L, targetRole);
+            target.setEmployeeStatus(status);
+            messages.add(denial(() -> employeeLifecyclePolicies.suspendEmployee(target)));
+            messages.add(denial(() -> employeeLifecyclePolicies.activateEmployee(target)));
+            messages.add(denial(() -> employeeLifecyclePolicies.terminateEmployee(target)));
+        }
+        assertEquals(1, messages.size(), messages.toString());
+        assertFalse(messages.contains("Invalid lifecycle transition"));
+    }
+
+    @Test
+    void unauthorizedActorGetsTheSameDenialForEveryRegistrationState() {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Staff"));
+        Set<String> messages = new HashSet<>();
+        for (String status : List.of("Pending", "Approved", "Rejected")) {
+            Registration registration = new Registration();
+            registration.setApplicationStatus(status);
+            registration.setRole("Staff");
+            messages.add(denial(() -> employeeLifecyclePolicies.approveRegistration(registration, new RegistrationApprovalContext("Staff", "D1", 1))));
+            messages.add(denial(() -> employeeLifecyclePolicies.rejectRegistration(registration, null)));
+        }
+        assertEquals(1, messages.size(), messages.toString());
+    }
+
+    @Test
+    void staffCannotProbeRolesThroughRoleChanges() {
+        when(authenticatedEmployeeDetails.getAuthEmployeeDetails()).thenReturn(employee(1L, "Staff"));
+        assertEquals(denial(() -> employeeLifecyclePolicies.changeRole(employee(2L, "Admin"), "Admin")),
+                denial(() -> employeeLifecyclePolicies.changeRole(employee(2L, "Staff"), "Admin")));
     }
 }

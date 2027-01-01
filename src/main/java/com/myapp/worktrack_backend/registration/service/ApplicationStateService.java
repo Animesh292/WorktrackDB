@@ -47,13 +47,10 @@ public class ApplicationStateService {
         Registration regisRec = registrepo.findByRegistrationUUIDForUpdate(registUUID)
                 .orElseThrow(() -> new RegistrationNumberNotFoundException("Registration Not found!"));
 
-        if(!"Pending".equals(regisRec.getApplicationStatus())) {
-            throw new InvalidRegistrationStateException("Invalid Registration state");
-        }
         //change the DTO to record to pass for authorization.
         RegistrationApprovalContext regAppCont = new RegistrationApprovalContext(approvalRequestDTO.getRole(), approvalRequestDTO.getDepartmentId(), approvalRequestDTO.getWorkspaceId());
 
-        //perform the authorization and state check
+        //perform the authorization, then the state check
         authorizationService.authorize(Action.approve_registration, regisRec, null, regAppCont);
 
         //Before employee creation and authorization successfully check for other validation.
@@ -168,10 +165,7 @@ public class ApplicationStateService {
         Registration regRec = registrepo.findByRegistrationUUIDForUpdate(registrationUUID)
                 .orElseThrow(() -> new RegistrationNumberNotFoundException("Registration Not found."));
 
-        if(!"Pending".equals(regRec.getApplicationStatus())) {
-            throw new InvalidRegistrationStateException("Invalid Registration state");
-        }
-
+        //authorization first, then the state check
         authorizationService.authorize(Action.reject_registration, regRec, null, null);
         regRec.setApplicationStatus("Rejected");
         registrepo.save(regRec);

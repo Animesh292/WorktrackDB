@@ -9,7 +9,8 @@
 --   mysql -u <account> -p --table <database> < scripts/migration_preflight.sql > preflight_<database>.txt
 --
 -- It reads information_schema and the Flyway history only, never business data, inside a READ ONLY transaction.
--- The account needs SELECT and TRIGGER on the whole database; otherwise the verdict is CANNOT CONFIRM.
+-- The account needs SELECT and TRIGGER, either global or granted on exactly this database name. Otherwise the
+-- verdict is CANNOT CONFIRM. Privileges received through a role or a wildcard grant do not count.
 --
 -- The expected definitions were read from MySQL 8.0 after running the migrations with the proposed V1-V6 and V8
 -- corrections. MySqlPreflightTest fails if they no longer match the migrations.
@@ -267,8 +268,8 @@ SET @actual = (SELECT JSON_ARRAYAGG(JSON_ARRAY(k, t, n, d)) FROM (
 
 SET @actual = COALESCE(@actual, JSON_ARRAY());
 
--- Found by its columns, so that a history table with another name is not missed
-SET @history = (SELECT MIN(table_name) FROM (
+-- Found by their columns, so that a history table with another name is not missed
+SET @histories = (SELECT JSON_ARRAYAGG(table_name) FROM (
   SELECT table_name FROM information_schema.columns
   WHERE table_schema = DATABASE() AND LOWER(column_name) IN ('installed_rank', 'script', 'checksum', 'success')
   GROUP BY table_name HAVING COUNT(*) = 4) h);
@@ -277,22 +278,32 @@ SET @worktrack_tables = (SELECT COUNT(*) FROM JSON_TABLE(@actual, '$[*]' COLUMNS
   WHERE a.k = 'TABLE' AND a.t IN (SELECT e.t FROM JSON_TABLE(@expected, '$[*]' COLUMNS (t VARCHAR(64) PATH '$[2]')) e));
 SET @all_tables = (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE());
 
--- Without these privileges information_schema hides objects and the database would look empty
+-- Without these privileges information_schema hides objects and the database would look empty. Only grants on
+-- this exact name count: in a grant "_" and "%" are wildcards, and a grant on a similar name proves nothing here.
+-- MySQL applies only the most specific of several matching grants, so a second, differently written grant that also
+-- matches (@competing) makes the exact one unreliable and is never evidence itself.
+-- Global grants do not count while partial_revokes is on, because one database can be excluded from them.
 SET @grantee = CONCAT('''', SUBSTRING_INDEX(CURRENT_USER(), '@', 1), '''@''', SUBSTRING_INDEX(CURRENT_USER(), '@', -1), '''');
+SET @competing = (SELECT COUNT(*) FROM information_schema.schema_privileges
+  WHERE CONVERT(grantee USING utf8mb4) COLLATE utf8mb4_bin = @grantee
+    AND CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin <> CONVERT(DATABASE() USING utf8mb4)
+    AND CONVERT(DATABASE() USING utf8mb4) LIKE CONVERT(table_schema USING utf8mb4));
 SET @privileges = (SELECT COUNT(DISTINCT p) FROM (
-  SELECT privilege_type AS p FROM information_schema.user_privileges WHERE CONVERT(grantee USING utf8mb4) = @grantee
+  SELECT privilege_type AS p FROM information_schema.user_privileges
+  WHERE CONVERT(grantee USING utf8mb4) COLLATE utf8mb4_bin = @grantee AND @@GLOBAL.partial_revokes = 0
   UNION ALL
   SELECT privilege_type FROM information_schema.schema_privileges
-  WHERE CONVERT(grantee USING utf8mb4) = @grantee AND CONVERT(DATABASE() USING utf8mb4) LIKE CONVERT(table_schema USING utf8mb4)) g
+  WHERE CONVERT(grantee USING utf8mb4) COLLATE utf8mb4_bin = @grantee
+    AND CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = CONVERT(DATABASE() USING utf8mb4) AND @competing = 0) g
   WHERE p IN ('SELECT', 'TRIGGER'));
 
 -- 1. Verdict. Only EMPTY supports correcting V1-V6 and V8 in place, and only if every environment reports it
 SELECT '1 VERDICT' AS section, DATABASE() AS database_name, VERSION() AS server_version, CURRENT_USER() AS account, CASE
   WHEN DATABASE() IS NULL THEN 'CANNOT CONFIRM: no database is selected'
-  WHEN @history IS NOT NULL THEN 'BLOCKED: Flyway history exists. Keep the applied files, add forward-only migrations'
+  WHEN @histories IS NOT NULL THEN 'BLOCKED: Flyway history exists. Keep the applied files, add forward-only migrations'
   WHEN @worktrack_tables > 0 THEN 'BLOCKED: WorkTrack tables exist without Flyway history. See sections 2 and 3'
-  WHEN @privileges < 2 THEN 'CANNOT CONFIRM: the account needs SELECT and TRIGGER on this database'
   WHEN @all_tables > 0 THEN 'BLOCKED: the database holds other tables. See section 3'
+  WHEN @privileges < 2 THEN 'CANNOT CONFIRM: the account needs SELECT and TRIGGER, global or granted on exactly this database name'
   ELSE 'EMPTY: no trace of any migration' END AS verdict;
 
 -- 2. Each migration against the database
@@ -321,19 +332,22 @@ SELECT '3 DIFFERENCES' AS section, c.* FROM (
   FROM JSON_TABLE(@actual, '$[*]' COLUMNS (k VARCHAR(20) PATH '$[0]', t VARCHAR(64) PATH '$[1]', n VARCHAR(64) PATH '$[2]', d TEXT PATH '$[3]')) a
   LEFT JOIN JSON_TABLE(@expected, '$[*]' COLUMNS (k VARCHAR(20) PATH '$[1]', t VARCHAR(64) PATH '$[2]', n VARCHAR(64) PATH '$[3]')) e
     ON a.k = e.k AND a.t = e.t AND a.n = e.n
-  WHERE e.k IS NULL AND NOT (a.t <=> LOWER(@history))
+  WHERE e.k IS NULL AND NOT (a.t MEMBER OF (COALESCE(CAST(LOWER(CAST(@histories AS CHAR)) AS JSON), JSON_ARRAY())))
     AND (a.k = 'TABLE' OR a.t IN (SELECT e3.t FROM JSON_TABLE(@expected, '$[*]' COLUMNS (t VARCHAR(64) PATH '$[2]')) e3))
   UNION ALL
   SELECT '-', 'MIXED COLLATIONS', 'DATABASE', '-', '-', 'one collation', GROUP_CONCAT(DISTINCT collation_name ORDER BY collation_name SEPARATOR ', ')
   FROM information_schema.columns
-  WHERE table_schema = DATABASE() AND collation_name IS NOT NULL AND NOT (table_name <=> @history)
+  WHERE table_schema = DATABASE() AND collation_name IS NOT NULL AND NOT (CONVERT(table_name USING utf8mb4) MEMBER OF (COALESCE(CAST(@histories AS JSON), JSON_ARRAY())))
   HAVING COUNT(DISTINCT collation_name) > 1
 ) c ORDER BY migration, table_name, kind, object_name;
 
 -- 4. Flyway history of this database, including failed attempts
-SET @history_query = IF(@history IS NULL,
-  'SELECT ''4 FLYWAY HISTORY'' AS section, ''no history table'' AS result',
-  CONCAT('SELECT ''4 FLYWAY HISTORY'' AS section, installed_rank, version, script, checksum, installed_on, success FROM `', REPLACE(@history, '`', '``'), '` ORDER BY installed_rank'));
+SET SESSION group_concat_max_len = 100000;
+SET @history_query = COALESCE((SELECT CONCAT(GROUP_CONCAT(CONCAT(
+    'SELECT ''4 FLYWAY HISTORY'' AS section, ', QUOTE(h.t), ' AS history_table, installed_rank, version, script, checksum, installed_on, success FROM `', REPLACE(h.t, '`', '``'), '`')
+    SEPARATOR ' UNION ALL '), ' ORDER BY history_table, installed_rank')
+  FROM JSON_TABLE(@histories, '$[*]' COLUMNS (t VARCHAR(64) PATH '$')) h),
+  'SELECT ''4 FLYWAY HISTORY'' AS section, ''no history table'' AS result');
 PREPARE history_query FROM @history_query;
 EXECUTE history_query;
 DEALLOCATE PREPARE history_query;

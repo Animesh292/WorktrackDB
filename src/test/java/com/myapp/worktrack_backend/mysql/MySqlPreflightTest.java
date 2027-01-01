@@ -10,16 +10,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapperResultSetExtractor;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import javax.sql.DataSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -41,12 +44,20 @@ class MySqlPreflightTest {
 
     /** Runs the script as a client would and returns its result sets by the first digit of their section. */
     private Map<Character, List<Map<String, Object>>> preflight() throws Exception {
+        return preflight(dataSource);
+    }
+
+    private static List<String> statements() throws Exception {
         String sql = Files.readString(Path.of("scripts/migration_preflight.sql")).replace("\r", "").lines()
                 .filter(line -> !line.startsWith("--")).collect(Collectors.joining("\n"));
+        return Arrays.stream(sql.split(";\n")).filter(s -> !s.isBlank()).toList();
+    }
+
+    private static Map<Character, List<Map<String, Object>>> preflight(DataSource dataSource) throws Exception {
         Map<Character, List<Map<String, Object>>> sections = new HashMap<>();
         try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
-            for (String statement : sql.split(";\n")) {
-                if (!statement.isBlank() && s.execute(statement)) {
+            for (String statement : statements()) {
+                if (s.execute(statement)) {
                     try (ResultSet rs = s.getResultSet()) {
                         for (Map<String, Object> row : new RowMapperResultSetExtractor<>(new ColumnMapRowMapper()).extractData(rs)) {
                             sections.computeIfAbsent(row.get("section").toString().charAt(0), k -> new ArrayList<>()).add(row);
@@ -137,5 +148,59 @@ class MySqlPreflightTest {
     void databaseWithOnlyOtherTablesIsNotCalledEmpty() throws Exception {
         jdbc.execute("CREATE TABLE unrelated (id INT)");
         assertTrue(verdict(preflight()).startsWith("BLOCKED: the database holds other tables"));
+    }
+
+    /** In a grant "_" matches any character, so a grant on similar_a looks as if it covered similarxa. */
+    @Test
+    void privilegesOnASimilarlyNamedDatabaseNeverProveThatThisOneIsEmpty() throws Exception {
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String selected = "worktrackit" + id + "xdb", similar = "worktrackit" + id + "_db", user = "wt_" + id, password = UUID.randomUUID() + "-Aa1";
+        try {
+            jdbc.execute("CREATE DATABASE " + selected);
+            jdbc.execute("CREATE DATABASE " + similar);
+            jdbc.execute("CREATE TABLE " + selected + ".hidden (id INT)");
+            jdbc.execute("CREATE USER '" + user + "'@'%' IDENTIFIED BY '" + password + "'");
+            jdbc.execute("GRANT SELECT, TRIGGER ON `" + similar + "`.* TO '" + user + "'@'%'");
+            jdbc.execute("GRANT EVENT ON `" + selected + "`.* TO '" + user + "'@'%'"); // may open the database but not see its tables
+
+            var limited = new DriverManagerDataSource(db.urlOf(selected), user, password);
+            assertEquals(0, new JdbcTemplate(limited).queryForObject("select count(*) from information_schema.tables where table_schema = database()", Integer.class), "the table is hidden");
+            assertTrue(verdict(preflight(limited)).startsWith("CANNOT CONFIRM"), verdict(preflight(limited)));
+
+            // the database that the grant names exactly is confirmed
+            assertTrue(verdict(preflight(new DriverManagerDataSource(db.urlOf(similar), user, password))).startsWith("EMPTY"));
+
+            // unless a more specific grant overrides that one and hides the tables again
+            jdbc.execute("CREATE TABLE " + similar + ".hidden (id INT)");
+            String escaped = "`" + similar.replace("_", "\\_") + "`.*";
+            jdbc.execute("GRANT EVENT ON " + escaped + " TO '" + user + "'@'%'");
+            assertTrue(verdict(preflight(new DriverManagerDataSource(db.urlOf(similar), user, password))).startsWith("CANNOT CONFIRM"));
+
+            // and so is the selected one, once it is granted exactly: the table becomes visible
+            jdbc.execute("GRANT SELECT, TRIGGER ON `" + selected + "`.* TO '" + user + "'@'%'");
+            assertTrue(verdict(preflight(limited)).startsWith("BLOCKED: the database holds other tables"));
+        } finally {
+            jdbc.execute("DROP USER IF EXISTS '" + user + "'@'%'");
+            jdbc.execute("DROP DATABASE IF EXISTS " + selected);
+            jdbc.execute("DROP DATABASE IF EXISTS " + similar);
+        }
+    }
+
+    @Test
+    void scriptContainsOnlyReadingStatements() throws Exception {
+        for (String statement : statements()) {
+            assertTrue(statement.strip().matches("(?s)(SELECT |SET NAMES |SET SESSION group_concat_max_len |SET @(?!@)|START TRANSACTION READ ONLY|PREPARE |EXECUTE |DEALLOCATE |COMMIT).*"), statement);
+        }
+        assertEquals("START TRANSACTION READ ONLY", statements().get(1).strip());
+    }
+
+    @Test
+    void everyHistoryTableIsListed() throws Exception {
+        migrateTo(2);
+        jdbc.execute("CREATE TABLE second_history LIKE flyway_schema_history");
+        jdbc.execute("INSERT INTO second_history SELECT * FROM flyway_schema_history");
+        var report = preflight();
+        assertEquals(4, report.get('4').size());
+        assertEquals(List.of(), differences(report));
     }
 }

@@ -28,14 +28,15 @@
 
 ## REVIEW BRANCHES
 
-Both start from `ffca0e8` and neither is merged. Do not merge them or run any migration before the review is approved.
+All start from `ffca0e8` and none is merged. Do not merge them or run any migration before the review is approved.
 
 | Branch | Content |
 |--------|---------|
 | `review/phase1-code` | All Phase 1 code, tests, V9, the preflight script and this document. V1 to V8 are untouched |
-| `review/phase1-migrations` | Only the proposed in-place corrections to V1-V6 and V8 |
+| `review/phase1-migrations` | Option A: only the in-place corrections to V1-V6 and V8 |
+| `review/phase1-migrations-frozen` | Option B, recommended: `review/phase1-code` plus one commit that leaves V1 to V8 as published. See "Migration strategy" |
 
-Each branch alone cannot build a MySQL database, so the MySQL tests need both. See "Tests".
+`review/phase1-code` and `review/phase1-migrations` cannot build a MySQL database alone, so their MySQL tests need both. See "Tests".
 
 ---
 
@@ -48,6 +49,37 @@ The handoff used to say Flyway V1-V8 were complete. They had never run:
 - V8 alters `sprint`; the table is `sprints`.
 
 Correcting V1-V6 and V8 in place is approved **only if no environment has applied them**. Until that is confirmed the files are unchanged, and **a new MySQL database cannot be built from them**. If any environment has applied them, keep their checksums and add forward-only migrations instead.
+
+The in-place corrections solve only the case where every environment is untouched. The next section is the recommended alternative for all cases.
+
+### Migration strategy
+
+**Recommendation: freeze V1 to V8 as published and add one Flyway baseline migration, `B8__complete_schema.sql`.** It is prepared and tested separately. The owner has not chosen it yet. It is published separately as `review/phase1-migrations-frozen`. It replaces the in-place corrections; never apply both.
+
+Why a later migration is not enough: Flyway runs versions in order, so a new database stops at V1 and never reaches a V10 that would repair it. The same happens to a database baselined below V6. A B8 file is different. On an empty database Flyway runs it *instead of* V1 to V8, then V9 and everything later. On a database with history it is ignored. No published file changes, so no checksum changes.
+
+| Environment (preflight result) | Route |
+|--------------------------------|-------|
+| New installation, or `EMPTY` | Enable Flyway. It runs B8, then V9 |
+| Tables without history, V1 to V8 `COMPLETE`, no differences | Baseline at 8, then V9 runs |
+| Partial objects, with or without history | Complete the schema first, then baseline at 8 |
+| History with V1 to V8 all successful | Needs changed files or another database product, because the published files cannot do this on MySQL. Compare the checksums, keep the files that were used, and continue with V9 only after the preflight shows no differences |
+| History with failed rows, or a baseline below 8 | Cannot continue with this history. Complete the schema, then start a new history table with baseline 8. The old table stays unchanged as evidence |
+
+Procedure for every existing database. Each step that writes needs the owner's approval for that database.
+
+1. Back up the database and prove that the backup restores.
+2. Restore it as a copy, and do steps 3 to 7 on the copy first.
+3. Run the preflight and keep its output.
+4. Only if objects are missing: run `mysql -u <account> -p --force <copy> < B8__complete_schema.sql 2> errors.txt`. Its statements only add objects. Every error must be one of 1050, 1060, 1061 or 1826 ("already exists"). Anything else means stop, for example 1452 (rows that break a foreign key) or 1062 (duplicate rows, such as two active sprints): correct the data with the owner first.
+5. Run the preflight again. V1 to V8 must be `COMPLETE` with no row in section 3. `DIFFERENT` and `UNEXPECTED` objects are never fixed automatically. Write and review a statement for each one.
+6. Run the four data checks under "Environment setup".
+7. Start the application once with `WORKTRACK_FLYWAY_ENABLED=true`, `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true`, `WORKTRACK_FLYWAY_BASELINE_VERSION=8`. If a history table already exists, also set `WORKTRACK_FLYWAY_TABLE=worktrack_schema_history`, and keep that setting for this database permanently. Flyway records the baseline and runs V9. Then set `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` back to `false`.
+8. Check the application and the row counts on the copy, then repeat on the real database in a maintenance window. To go back, restore the backup: MySQL cannot roll back DDL.
+
+If the data is not needed, the simplest route is a new, empty database beside the old one. Leave the old one alone until the owner decides to remove it.
+
+From then on all environments share V9, V10 and later, and every new migration is tested on MySQL before it is published.
 
 ### Gate for the in-place corrections
 
@@ -63,11 +95,11 @@ mysql -u <account> -p --table <database> < scripts/migration_preflight.sql > pre
 | `BLOCKED: Flyway history exists` | A migration ran, or failed while running | No in-place correction. Keep the files and add forward-only migrations |
 | `BLOCKED: WorkTrack tables exist without Flyway history` | Schema built by hand, by Hibernate, or left by a failed migration | No in-place correction until the owner decides for this database from sections 2 and 3 |
 | `BLOCKED: the database holds other tables` | Something else lives there | Find out what it is first |
-| `CANNOT CONFIRM` | No database selected, or the account cannot see everything | Repeat with an account that has SELECT and TRIGGER on the whole database |
+| `CANNOT CONFIRM` | No database selected, or it is not proven that the account sees everything | Repeat with an account that has SELECT and TRIGGER globally, or granted on exactly this database name and by no other matching grant |
 
 How to run it:
 
-1. Use MySQL 8.0 and an account with SELECT and TRIGGER on the whole database. On a local server `root` works.
+1. Use MySQL 8.0 and an account with SELECT and TRIGGER, global or granted on exactly this database name. On a local server `root` works. Grants on similar names, wildcard grants and roles do not count, because MySQL then may hide tables. While `partial_revokes` is on, only the exact grant counts.
 2. On Windows use Command Prompt, because PowerShell does not support `<`. Example for a database named `worktrack_db`: `mysql -u root -p --table worktrack_db < scripts\migration_preflight.sql > preflight_worktrack_db.txt`
 3. Repeat it for every database in section 5 of the output and for every other server.
 4. Keep the output files with the review. They contain structure and Flyway history only, no business data.
@@ -141,18 +173,25 @@ No Permanent Super-Admin can suspend, activate, terminate or change the role of 
 
 Before any of the cases below: get the owner's written approval, have a second person review the statements, back up the database, and record who did it, when and why. These changes do not appear in the activity history. Run each block in one session and check the row counts before COMMIT. If a count differs, run ROLLBACK. Keep at least two active Permanent Super-Admins, so that one locked account never stops the work.
 
-**A. Suspended account.** Only a Suspended Super-Admin with a permanent record is changed.
+**A. Suspended account.** Changing only the status is not safe. A suspension does not end tokens, it only blocks them, so a token issued before it works again as soon as the account is Active, for up to 2 hours after it was issued. The statements below therefore set a new temporary password in the same transaction, before the status. That ends every earlier token and the old password for good.
+
+After a security-related suspension, first find out how the account was compromised and secure the person's email and device. If `WORKTRACK_JWT_SECRET` may have leaked, replace it and restart every instance: a password reset does not help against someone who can sign tokens and read the database. Replacing it signs everyone out. Generate a new random temporary password, store only its BCrypt hash, and give it to the person in a separate, verified channel.
 
 ```sql
 START TRANSACTION;
 SELECT e.emp_id, e.role, e.employee_status FROM employee e
 JOIN permanent_super_admin p ON p.employee_id = e.employee_id
 WHERE e.emp_id = '<emp id>' FOR UPDATE;          -- expect 1 row: Super-Admin, Suspended
+UPDATE login l JOIN employee e ON e.employee_id = l.employee_id
+SET l.password_hash = '<bcrypt hash>', l.must_change_password = TRUE
+WHERE e.emp_id = '<emp id>' AND e.employee_status = 'Suspended';  -- expect 1 row changed: ends all earlier tokens
 UPDATE employee e JOIN permanent_super_admin p ON p.employee_id = e.employee_id
 SET e.employee_status = 'Active'
 WHERE e.emp_id = '<emp id>' AND e.role = 'Super-Admin' AND e.employee_status = 'Suspended';  -- expect 1 row changed
 COMMIT;
 ```
+
+Then check that a request with an old token returns 401 `INVALID_TOKEN`, not 200. `MySqlApiIntegrationTest` runs exactly these statements.
 
 **B. Lost or leaked password.** Store a BCrypt hash of a temporary password, never the password. All earlier tokens stop working at once and the person must choose a new password.
 
@@ -189,7 +228,9 @@ COMMIT;
 - Every request compares it with the current hash in the database. After any password change, also to the same password or directly in the database, all earlier tokens of that account get 401 `INVALID_TOKEN` at once. Other accounts are not affected.
 - This includes the token used for the change. `POST /login/change-password` still returns 204 and the client must sign in again.
 - Tokens issued before this version have no fingerprint and are rejected, so everyone signs in once more after the deployment.
+- A token is also rejected when the employee has no login record.
 - Status and role are also read from the database on every request, so a suspension or role change applies at once.
+- A suspension blocks tokens but does not end them. If the account becomes Active again within 2 hours, a token issued before the suspension works again. After a security-related suspension reset the password first, see "Permanent Super-Admin recovery".
 - Limitation: there is no logout on the server. A token that is merely discarded stays valid until it expires or the password changes.
 - No database change was needed.
 
@@ -213,7 +254,7 @@ What is scheduled against these is in "Production readiness".
 
 ## TESTS
 
-H2 does not prove that migrations, constraints or locking work on MySQL, so the tests in `src/test/java/.../mysql` run against a real server when `WORKTRACK_TEST_MYSQL_URL` is set, and are reported as skipped otherwise. They create databases named `worktrack_it_<random>` and drop those same ones at the end. **Use a throwaway server**, never one that holds data you need. The account must be allowed to create and drop databases.
+H2 does not prove that migrations, constraints or locking work on MySQL, so the tests in `src/test/java/.../mysql` run against a real server when `WORKTRACK_TEST_MYSQL_URL` is set, and are reported as skipped otherwise. They create databases named `worktrack_it_<random>` or `worktrackit<random>` and one user named `wt_<random>`, and remove exactly those at the end. **Use a throwaway server**, never one that holds data you need. The account must be allowed to create and drop databases and users, and to grant privileges.
 
 They need the corrected migrations. Combine both review branches in a local checkout, without committing:
 
@@ -245,17 +286,27 @@ One class: add `-Dtest=MySqlApiIntegrationTest`.
 
 Results on 2027-01-01 with MySQL 8.0.46 and JDK 21, compiled for Java 17:
 
-| Code | Command | Run | Failed | Errors | Skipped |
-|------|---------|-----|--------|--------|---------|
-| Both branches combined, with `WORKTRACK_TEST_MYSQL_URL` set | `mvn -o package` | 217 | 0 | 0 | 0 |
-| `review/phase1-code` alone, without MySQL | `mvn -o test` | 173 | 0 | 0 | 38 |
+| Code | Command | Surefire "Tests run" | Executed | Skipped | Failed | Errors |
+|------|---------|----|----|----|----|----|
+| `review/phase1-code` with the files of `review/phase1-migrations`, MySQL set | `mvn -o package` | 239 | 239 | 0 | 0 | 0 |
+| `review/phase1-code` alone, MySQL not set | `mvn -o test` | 189 | 143 | 46 | 0 | 0 |
+| `review/phase1-code` plus the commit of `review/phase1-migrations-frozen`, MySQL set | `mvn -o package` | 244 | 244 | 0 | 0 | 0 |
+| `review/phase1-migrations` alone, MySQL not set | `mvn -o test` | 120 | 120 | 0 | 0 | 0 |
 
-The second total is lower because parameterized cases are not expanded when they are skipped. `-o` only means that Maven used already downloaded dependencies.
+`-o` only means that Maven used already downloaded dependencies.
 
-| MySQL test class | Tests | Covers |
+**How to read the numbers.** Surefire's "Tests run" includes the skipped ones, so executed = tests run - skipped. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. Earlier reports used the same command on older code:
+
+| Report | Tests run | Skipped | Executed | What changed |
+|--------|----|----|----|----|
+| First Phase 1 report | 149 | 26 | 123 | 120 original and 3 new unit tests; 26 MySQL test methods (22 API, 4 migration) |
+| Second revision | 173 | 38 | 135 | 12 unit tests added (6 policy, 4 login limit, 2 token); 12 MySQL methods added (7 API, 5 preflight) |
+| Independent review findings | 189 | 46 | 143 | 8 unit tests added (7 policy, 1 filter); 8 MySQL methods added (5 API, 3 preflight) |
+
+| MySQL test class | Cases | Covers |
 |------------------|-------|--------|
-| `MySqlApiIntegrationTest` | 73 | Real HTTP, tokens, authorization matrices, concurrency, login limit, token invalidation |
-| `MySqlPreflightTest` | 5 | Preflight on empty, migrated, half-migrated and altered databases |
+| `MySqlApiIntegrationTest` | 84 | Real HTTP, tokens, authorization matrices, state disclosure, recovery procedure, concurrency, login limit |
+| `MySqlPreflightTest` | 8 | Preflight on empty, migrated, half-migrated and altered databases, and misleading grants |
 | `MySqlMigrationTest` | 4 | V1 to V9 from empty and from a V1 baseline, and the two uniqueness rules |
 
 With `review/phase1-code` alone and MySQL set, these classes fail, because V1 to V6 and V8 are still the originals. That is expected.
@@ -275,6 +326,7 @@ Not ready for production until every row is done. Nothing below may be dropped w
 | Login limit shared between instances | Scheduled: Phase 8, **required before running more than one instance**. Counts are in memory, so each instance has its own and a restart clears them |
 | Rate limit per client address, for login and registration | Scheduled: Phase 8, **required before production**. Stops one password being tried on many accounts. Needs the production proxy layout, so that clients behind a proxy are not counted as one |
 | Login answers faster for an unknown email than for a known one | Scheduled: Phase 8, **required before production**. Timing can reveal which emails have accounts |
+| Tokens issued before a suspension stay invalid after activation through the API | Open, needs the owner's decision. Today only a password change ends them |
 | Migration gate passed on every environment | Open. See "Migration status" |
 
 Details and limitations are in "Authentication behavior".
@@ -297,7 +349,9 @@ Details and limitations are in "Authentication behavior".
 
 - Every error now has the same JSON body: `timestamp`, `status`, `code`, `message`, `path`, `fieldErrors`. Most used to be plain text or an empty 401.
 - Inactive workspace or department, full department, and missing or ineligible HOD now return 409 (they were 403 or 404).
-- Approving a registration that is no longer Pending returns 409 (it was 403).
+- Approving a registration that is no longer Pending returns 409 (it was 403). Someone without authority over it gets 403 whatever its state.
+- Suspending, activating or terminating without authority returns the same 403 whatever the state of the employee. An authorized actor still gets 403 "Invalid lifecycle transition" for an invalid change.
+- A token of an employee without a login record returns 401 `INVALID_TOKEN`.
 - A required password change returns 403 with code `PASSWORD_CHANGE_REQUIRED`.
 - After `POST /login/change-password` (still 204) the token used for it stops working. The client must sign in again with the new password. Tokens issued before this release stop working once.
 - `POST /login` and `POST /login/change-password` can return 429 with code `TOO_MANY_LOGIN_ATTEMPTS` and a `Retry-After` header in seconds.

@@ -27,7 +27,11 @@ final class ScratchMySqlDatabase {
     }
 
     String url() {
-        return serverUrl() + name + "?useSSL=false&allowPublicKeyRetrieval=true";
+        return urlOf(name);
+    }
+
+    String urlOf(String database) {
+        return serverUrl() + database + "?useSSL=false&allowPublicKeyRetrieval=true";
     }
 
     static String username() {

@@ -2,6 +2,7 @@ package com.myapp.worktrack_backend.registration.auth;
 
 import com.myapp.worktrack_backend.registration.entity.Employee;
 import com.myapp.worktrack_backend.registration.entity.Registration;
+import com.myapp.worktrack_backend.registration.exceptionhandler.InvalidRegistrationStateException;
 import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo;
 import com.myapp.worktrack_backend.registration.repository.PermanentSuperAdminRepo;
 import org.springframework.security.access.AccessDeniedException;
@@ -19,46 +20,52 @@ public class EmployeeLifecyclePolicies {
         this.permanentSuperAdminRepo=permanentSuperAdminRepo;
         this.employeeWorkspaceRepo=employeeWorkspaceRepo;
     }
+    // In every method below the actor is authorized first. Only an authorized actor may learn from the
+    // error that the target's current state does not allow the action.
     public void suspendEmployee(Employee targetEmployee) {
         //get Actor Role this also validates whether they are active internally
+        Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
+        //check the roles are genuine or not for both
+        authorizeEmployeeLifecycleAction(targetEmployee, actorEmployee);
         if(!"Active".equals(targetEmployee.getEmployeeStatus())) {
             throw new AccessDeniedException("Invalid lifecycle transition");
         }
-        Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
-        //check the roles are genuine or not for both
-       authorizeEmployeeLifecycleAction(targetEmployee, actorEmployee);
     }
 
     public void activateEmployee(Employee targetEmployee) {
+        Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
+        authorizeEmployeeLifecycleAction(targetEmployee, actorEmployee);
         if(!"Suspended".equals(targetEmployee.getEmployeeStatus())) {
             throw new AccessDeniedException("Invalid lifecycle transition");
         }
-        Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
-        authorizeEmployeeLifecycleAction(targetEmployee, actorEmployee);
     }
     public void terminateEmployee(Employee targetEmployee) {
-
+        Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
+        authorizeEmployeeLifecycleAction(targetEmployee, actorEmployee);
         if("Terminated".equals(targetEmployee.getEmployeeStatus())) {
             throw new AccessDeniedException("Invalid lifecycle transition");
         }
-        Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
-        authorizeEmployeeLifecycleAction(targetEmployee, actorEmployee);
     }
     public void approveRegistration(Registration registration, RegistrationApprovalContext regContext) {
-        //state validation check only if the registration is pending it can be approved
-        if(!"Pending".equals(registration.getApplicationStatus())) {
-            throw new AccessDeniedException("Action denied application already approved");
-        }
-
         //get the authenticated actor details
         Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
         //once we get the authenticated actor details we'll check the authorizaion pass in our helper method
         authorizeRegistration(registration, actorEmployee, regContext);
+        //state validation check only if the registration is pending it can be approved
+        assertPending(registration);
     }
     public void rejectRegistration(Registration registration, RegistrationApprovalContext regContext) {
+        authorizeRejection(registration);
+        assertPending(registration);
+    }
+
+    private void assertPending(Registration registration) {
         if(!"Pending".equals(registration.getApplicationStatus())) {
-            throw new AccessDeniedException("Invalid state to perform action");
+            throw new InvalidRegistrationStateException("Invalid Registration state");
         }
+    }
+
+    private void authorizeRejection(Registration registration) {
         Employee actorEmployee = authEmpDetails.getAuthEmployeeDetails();
         if ("Staff".equals(actorEmployee.getRole())) {
             throw new AccessDeniedException("Insufficient permission to perform this action");
@@ -103,6 +110,9 @@ public class EmployeeLifecyclePolicies {
     public void changeRole(Employee targetEmployee, String requestedRole) {
         //chekc the authEmp Details -> checks if active internally
         Employee actorDetails = authEmpDetails.getAuthEmployeeDetails();
+        if("Staff".equals(actorDetails.getRole())) {
+            throw new AccessDeniedException("Access denied for action");
+        }
 
         //chcek if roles are valid actor, target and requestedRole
         String[] roles = {"Staff", "Admin", "Super-Admin"};
@@ -129,9 +139,6 @@ public class EmployeeLifecyclePolicies {
         }
 
         //core businees policy rules
-        if("Staff".equals(actorDetails.getRole())) {
-            throw new AccessDeniedException("Access denied for action");
-        }
         String targetEmployeeRole = targetEmployee.getRole(); // shuld be staff, admin
         if(!"Super-Admin".equals(targetEmployee.getRole())) {
             //same role not possible since we already checked.
