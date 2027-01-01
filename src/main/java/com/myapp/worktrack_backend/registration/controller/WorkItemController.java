@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.controller;
 
+import com.myapp.worktrack_backend.registration.service.WorkItemFilter;
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.service.WorkItemService;
 import jakarta.validation.Valid;
@@ -44,15 +45,19 @@ public class WorkItemController {
     @GetMapping("/work-items")
     public ResponseEntity<Page<WorkItemResponseDTO>> getWorkItems(
             @PathVariable Long projectId,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
             @RequestParam(required = false) String assigneeEmpId,
+            @RequestParam(required = false) Boolean unassigned,
+            @RequestParam(required = false) String reporterEmpId,
             @RequestParam(required = false) Long sprintId,
             @RequestParam(required = false) Long parentId,
+            @RequestParam(required = false) Boolean overdue,
             @PageableDefault(size = 20) Pageable pageable) {
         Page<WorkItemResponseDTO> response = workItemService.getWorkItems(
-                projectId, type, status, priority, assigneeEmpId, sprintId, parentId, pageable);
+                projectId, new WorkItemFilter(q, type, status, priority, assigneeEmpId, unassigned, reporterEmpId, sprintId, parentId, overdue), pageable);
         return ResponseEntity.ok(response);
     }
 

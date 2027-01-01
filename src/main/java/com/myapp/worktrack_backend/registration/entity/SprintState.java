@@ -26,6 +26,10 @@ public enum SprintState {
             CANCELLED, EnumSet.noneOf(SprintState.class)
     );
 
+    public boolean isClosed() {
+        return this == COMPLETED || this == CANCELLED;
+    }
+
     public boolean canTransitionTo(SprintState next) {
         if (this == next) {
             return true;

@@ -1,5 +1,10 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import org.springframework.transaction.annotation.Isolation;
+import java.util.Set;
+import java.util.Objects;
+import java.time.LocalDate;
+import com.myapp.worktrack_backend.registration.event.Changes;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.entity.*;
@@ -14,14 +19,12 @@ import com.myapp.worktrack_backend.registration.repository.EmployeeWorkspaceRepo
 import com.myapp.worktrack_backend.registration.repository.ProjectRepo;
 import com.myapp.worktrack_backend.registration.repository.SprintRepo;
 import com.myapp.worktrack_backend.registration.repository.WorkItemRepo;
-import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -34,6 +37,7 @@ public class WorkItemService {
     private final ProjectPermissionService projectPermissionService;
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final SprintRepo sprintRepo;
+    private final ProjectActivity activity;
 
     public WorkItemService(WorkItemRepo workItemRepo,
                            ProjectRepo projectRepo,
@@ -41,7 +45,8 @@ public class WorkItemService {
                            EmployeeWorkspaceRepo employeeWorkspaceRepo,
                            ProjectPermissionService projectPermissionService,
                            AuthenticatedEmployeeDetails authEmpDetails,
-                           SprintRepo sprintRepo) {
+                           SprintRepo sprintRepo,
+                           ProjectActivity activity) {
         this.workItemRepo = workItemRepo;
         this.projectRepo = projectRepo;
         this.employeeRepo = employeeRepo;
@@ -49,16 +54,19 @@ public class WorkItemService {
         this.projectPermissionService = projectPermissionService;
         this.authEmpDetails = authEmpDetails;
         this.sprintRepo = sprintRepo;
+        this.activity = activity;
     }
 
     // ── CREATE ────────────────────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public WorkItemResponseDTO createWorkItem(Long projectId, CreateWorkItemRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.CREATE_WORK_ITEMS);
+        projectPermissionService.lockOpenProject(project); // also makes the next item number unique
+        validateDates(request.startDate(), request.dueDate());
 
         WorkItemType type = WorkItemType.valueOf(request.type());
         WorkItem parent = null;
@@ -102,7 +110,13 @@ public class WorkItemService {
         workItem.setStartDate(request.startDate());
         workItem.setDueDate(request.dueDate());
 
-        return WorkItemResponseDTO.fromEntity(workItemRepo.save(workItem));
+        WorkItem saved = workItemRepo.save(workItem);
+        activity.record(projectId, ProjectActivity.WORK_ITEM, saved.getId(), "ITEM_CREATED", actor,
+                actor.getEmpId() + " created " + itemKey, null, itemKey);
+        if (assignee != null) {
+            recordAssignment(actor, saved, null, assignee);
+        }
+        return WorkItemResponseDTO.fromEntity(saved);
     }
 
     // ── READ ──────────────────────────────────────────────────────────────────
@@ -121,51 +135,13 @@ public class WorkItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<WorkItemResponseDTO> getWorkItems(Long projectId,
-                                                  String type,
-                                                  String status,
-                                                  String priority,
-                                                  String assigneeEmpId,
-                                                  Long sprintId,
-                                                  Long parentId,
-                                                  Pageable pageable) {
+    public Page<WorkItemResponseDTO> getWorkItems(Long projectId, WorkItemFilter filter, Pageable pageable) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
-
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
 
-        // Parsed here, not inside the specification, so that an unknown value is reported as invalid input
-        WorkItemType typeFilter = type == null || type.isBlank() ? null : WorkItemType.valueOf(type);
-        WorkItemStatus statusFilter = status == null || status.isBlank() ? null : WorkItemStatus.valueOf(status);
-        WorkItemPriority priorityFilter = priority == null || priority.isBlank() ? null : WorkItemPriority.valueOf(priority);
-
-        Specification<WorkItem> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("project").get("projectId"), projectId));
-
-            if (typeFilter != null) {
-                predicates.add(cb.equal(root.get("type"), typeFilter));
-            }
-            if (statusFilter != null) {
-                predicates.add(cb.equal(root.get("status"), statusFilter));
-            }
-            if (priorityFilter != null) {
-                predicates.add(cb.equal(root.get("priority"), priorityFilter));
-            }
-            if (assigneeEmpId != null && !assigneeEmpId.isBlank()) {
-                predicates.add(cb.equal(root.get("assignee").get("empId"), assigneeEmpId));
-            }
-            if (sprintId != null) {
-                predicates.add(cb.equal(root.get("sprintId"), sprintId));
-            }
-            if (parentId != null) {
-                predicates.add(cb.equal(root.get("parent").get("id"), parentId));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        return workItemRepo.findAll(spec, pageable).map(WorkItemResponseDTO::fromEntity);
+        Specification<WorkItem> inProject = (root, query, cb) -> cb.equal(root.get("project").get("projectId"), projectId);
+        return workItemRepo.findAll(inProject.and(filter.toSpecification()), pageable).map(WorkItemResponseDTO::fromEntity);
     }
 
     @Transactional(readOnly = true)
@@ -197,91 +173,129 @@ public class WorkItemService {
 
     // ── UPDATE ────────────────────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public WorkItemResponseDTO updateWorkItem(Long projectId, Long itemId, UpdateWorkItemRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
-        WorkItem item = workItemRepo.findByIdAndProjectProjectId(itemId, projectId)
-                .orElseThrow(() -> new WorkItemNotFoundException("Work item not found with id: " + itemId));
+        WorkItem item = lockForChange(actor, project, itemId, ProjectPermission.UPDATE_OWN_WORK_ITEMS);
 
-        // Check ownership vs any update
-        boolean isOwner = actor.getEmpId().equalsIgnoreCase(item.getReporterEmpId())
-                || (item.getAssignee() != null && actor.getEmpId().equalsIgnoreCase(item.getAssignee().getEmpId()));
-
-        if (isOwner) {
-            projectPermissionService.assertPermission(actor, project, ProjectPermission.UPDATE_OWN_WORK_ITEMS);
-        } else {
-            projectPermissionService.assertPermission(actor, project, ProjectPermission.UPDATE_ANY_WORK_ITEMS);
-        }
-
-        if (request.title() != null && !request.title().isBlank()) {
-            item.setTitle(request.title());
-        }
-        if (request.description() != null) {
-            item.setDescription(request.description());
-        }
-        if (request.priority() != null && !request.priority().isBlank()) {
-            item.setPriority(WorkItemPriority.valueOf(request.priority()));
-        }
-        if (request.estimationPoints() != null) {
-            item.setEstimationPoints(request.estimationPoints());
-        }
+        Set<String> clear = request.clear() == null ? Set.of() : request.clear();
+        String title = request.title() != null && !request.title().isBlank() ? request.title() : item.getTitle();
+        String description = value("description", request.description(), item.getDescription(), clear);
+        WorkItemPriority priority = request.priority() != null && !request.priority().isBlank() ?
+                WorkItemPriority.valueOf(request.priority()) : item.getPriority();
+        Integer points = value("estimationPoints", request.estimationPoints(), item.getEstimationPoints(), clear);
+        String criteria = value("acceptanceCriteria", request.acceptanceCriteria(), item.getAcceptanceCriteria(), clear);
+        LocalDate start = value("startDate", request.startDate(), item.getStartDate(), clear);
+        LocalDate due = value("dueDate", request.dueDate(), item.getDueDate(), clear);
+        WorkItem newParent = clear.contains("parentId") ? null : item.getParent();
         if (request.parentId() != null) {
-            WorkItem newParent = workItemRepo.findByIdAndProjectProjectId(request.parentId(), projectId)
+            newParent = workItemRepo.findByIdAndProjectProjectId(request.parentId(), projectId)
                     .orElseThrow(() -> new WorkItemNotFoundException("Parent work item not found with id: " + request.parentId()));
             validateHierarchy(item.getType(), newParent, item.getId());
-            item.setParent(newParent);
-        }
-        if (request.acceptanceCriteria() != null) {
-            item.setAcceptanceCriteria(request.acceptanceCriteria());
-        }
-        if (request.startDate() != null) {
-            item.setStartDate(request.startDate());
-        }
-        if (request.dueDate() != null) {
-            item.setDueDate(request.dueDate());
         }
 
-        return WorkItemResponseDTO.fromEntity(workItemRepo.save(item));
+        Changes dates = new Changes().add("startDate", item.getStartDate(), start).add("dueDate", item.getDueDate(), due);
+        if (!dates.isEmpty()) {
+            validateDates(start, due);
+        }
+        Changes changes = new Changes()
+                .add("title", item.getTitle(), title)
+                .add("description", item.getDescription(), description)
+                .add("priority", item.getPriority(), priority)
+                .add("estimationPoints", item.getEstimationPoints(), points)
+                .add("parent", item.getParent() == null ? null : item.getParent().getItemKey(), newParent == null ? null : newParent.getItemKey())
+                .add("acceptanceCriteria", item.getAcceptanceCriteria(), criteria)
+                .add("startDate", item.getStartDate(), start)
+                .add("dueDate", item.getDueDate(), due);
+
+        item.setTitle(title);
+        item.setDescription(description);
+        item.setPriority(priority);
+        item.setEstimationPoints(points);
+        item.setParent(newParent);
+        item.setAcceptanceCriteria(criteria);
+        item.setStartDate(start);
+        item.setDueDate(due);
+        WorkItem saved = workItemRepo.save(item);
+        activity.recordEdit(projectId, ProjectActivity.WORK_ITEM, itemId, "ITEM_UPDATED", actor, item.getItemKey(), changes);
+        return WorkItemResponseDTO.fromEntity(saved);
     }
 
-    @Transactional
+    private static <T> T value(String field, T requested, T current, Set<String> clear) {
+        if (requested != null) {
+            return requested;
+        }
+        return clear.contains(field) ? null : current;
+    }
+
+    /**
+     * The assignee moves an item up to IN_REVIEW. Completing it, or reopening a completed one, needs REVIEW_WORK.
+     * Cancelling, and everything on other people's items, needs UPDATE_ANY_WORK_ITEMS.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public WorkItemResponseDTO updateStatus(Long projectId, Long itemId, ChangeWorkItemStatusRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
-        WorkItem item = workItemRepo.findByIdAndProjectProjectId(itemId, projectId)
-                .orElseThrow(() -> new WorkItemNotFoundException("Work item not found with id: " + itemId));
+        WorkItem item = lockForChange(actor, project, itemId, ProjectPermission.CHANGE_WORK_ITEM_STATUS);
 
-        projectPermissionService.assertPermission(actor, project, ProjectPermission.CHANGE_WORK_ITEM_STATUS);
-
+        WorkItemStatus oldStatus = item.getStatus();
         WorkItemStatus nextStatus = WorkItemStatus.valueOf(request.newStatus());
-        if (!item.getStatus().canTransitionTo(nextStatus)) {
+        if (oldStatus == nextStatus) {
+            return WorkItemResponseDTO.fromEntity(item);
+        }
+        if (oldStatus == WorkItemStatus.COMPLETED || nextStatus == WorkItemStatus.COMPLETED) {
+            projectPermissionService.assertPermission(actor, project, ProjectPermission.REVIEW_WORK);
+        }
+        if (oldStatus == WorkItemStatus.CANCELLED || nextStatus == WorkItemStatus.CANCELLED) {
+            projectPermissionService.assertPermission(actor, project, ProjectPermission.UPDATE_ANY_WORK_ITEMS);
+        }
+        if (!oldStatus.canTransitionTo(nextStatus)) {
             throw new InvalidWorkItemStatusTransitionException(String.format(
-                    "Invalid status transition from '%s' to '%s'", item.getStatus(), nextStatus
+                    "Invalid status transition from '%s' to '%s'", oldStatus, nextStatus
             ));
         }
 
         item.setStatus(nextStatus);
-        return WorkItemResponseDTO.fromEntity(workItemRepo.save(item));
+        if (oldStatus.isFinished() && !nextStatus.isFinished() && item.getSprintId() != null
+                && sprintRepo.findById(item.getSprintId()).map(s -> s.getState().isClosed()).orElse(false)) {
+            item.setSprintId(null); // reopened work is planned again, its old sprint is over
+        }
+        WorkItem saved = workItemRepo.save(item);
+        activity.record(projectId, ProjectActivity.WORK_ITEM, itemId, "ITEM_STATUS_CHANGED", actor,
+                actor.getEmpId() + " moved " + item.getItemKey() + " from " + oldStatus + " to " + nextStatus, oldStatus.name(), nextStatus.name());
+        return WorkItemResponseDTO.fromEntity(saved);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public WorkItemResponseDTO assignWorkItem(Long projectId, Long itemId, AssignWorkItemRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
-        WorkItem item = workItemRepo.findByIdAndProjectProjectId(itemId, projectId)
-                .orElseThrow(() -> new WorkItemNotFoundException("Work item not found with id: " + itemId));
-
         projectPermissionService.assertPermission(actor, project, ProjectPermission.ASSIGN_WORK_ITEMS);
+        projectPermissionService.lockOpenProject(project);
+        WorkItem item = getItemOrThrow(projectId, itemId);
 
-        if (request.assigneeEmpId() == null || request.assigneeEmpId().isBlank()) {
-            item.setAssignee(null);
-        } else {
-            Employee assignee = resolveAndValidateAssignee(request.assigneeEmpId(), project);
-            item.setAssignee(assignee);
+        Employee oldAssignee = item.getAssignee();
+        Employee newAssignee = request.assigneeEmpId() == null || request.assigneeEmpId().isBlank() ? null
+                : resolveAndValidateAssignee(request.assigneeEmpId(), project);
+        if (Objects.equals(empId(oldAssignee), empId(newAssignee))) {
+            return WorkItemResponseDTO.fromEntity(item);
         }
 
-        return WorkItemResponseDTO.fromEntity(workItemRepo.save(item));
+        item.setAssignee(newAssignee);
+        WorkItem saved = workItemRepo.save(item);
+        recordAssignment(actor, saved, oldAssignee, newAssignee);
+        return WorkItemResponseDTO.fromEntity(saved);
+    }
+
+    /** Takes open items from someone who can no longer work on them. Call with the project locked. */
+    public void unassignOpenItems(Employee actor, Project project, Employee formerAssignee) {
+        for (WorkItem item : workItemRepo.findByProjectProjectIdAndAssigneeEmployeeIdAndStatusNotIn(
+                project.getProjectId(), formerAssignee.getEmployeeId(), List.of(WorkItemStatus.COMPLETED, WorkItemStatus.CANCELLED))) {
+            item.setAssignee(null);
+            workItemRepo.save(item);
+            recordAssignment(actor, item, formerAssignee, null);
+        }
     }
 
     // ── VALIDATION & HELPERS ──────────────────────────────────────────────────
@@ -292,11 +306,46 @@ public class WorkItemService {
     }
 
     /** Creating an item directly in a sprint follows the same rules as adding an existing item to it. */
+    /**
+     * Without UPDATE_ANY_WORK_ITEMS only the assignee may change an item. Having reported it is not enough.
+     * The permission is checked before the project is locked and the item is read.
+     */
+    private WorkItem lockForChange(Employee actor, Project project, Long itemId, ProjectPermission ownItemPermission) {
+        projectPermissionService.assertPermission(actor, project, ownItemPermission);
+        projectPermissionService.lockOpenProject(project);
+        WorkItem item = getItemOrThrow(project.getProjectId(), itemId);
+        if (!actor.getEmpId().equals(empId(item.getAssignee()))) {
+            projectPermissionService.assertPermission(actor, project, ProjectPermission.UPDATE_ANY_WORK_ITEMS);
+        }
+        return item;
+    }
+
+    private WorkItem getItemOrThrow(Long projectId, Long itemId) {
+        return workItemRepo.findByIdAndProjectProjectId(itemId, projectId)
+                .orElseThrow(() -> new WorkItemNotFoundException("Work item not found with id: " + itemId));
+    }
+
+    private void recordAssignment(Employee actor, WorkItem item, Employee from, Employee to) {
+        activity.record(item.getProject().getProjectId(), ProjectActivity.WORK_ITEM, item.getId(), "ITEM_ASSIGNED", actor,
+                to == null ? actor.getEmpId() + " unassigned " + item.getItemKey() : actor.getEmpId() + " assigned " + item.getItemKey() + " to " + to.getEmpId(),
+                empId(from), empId(to));
+    }
+
+    private static String empId(Employee employee) {
+        return employee == null ? null : employee.getEmpId();
+    }
+
+    private static void validateDates(LocalDate start, LocalDate due) {
+        if (start != null && due != null && due.isBefore(start)) {
+            throw new IllegalArgumentException("Due date must be on or after the start date");
+        }
+    }
+
     private void validateSprintPlacement(Employee actor, Project project, Long sprintId) {
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
         Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, project.getProjectId())
                 .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
-        if (sprint.getState() == SprintState.COMPLETED || sprint.getState() == SprintState.CANCELLED) {
+        if (sprint.getState().isClosed()) {
             throw new IllegalArgumentException("Cannot add work items to a completed or cancelled sprint");
         }
     }
@@ -321,7 +370,7 @@ public class WorkItemService {
                     empId, project.getWorkspace().getWId(), project.getDeptId()
             ));
         }
-
+        projectPermissionService.assertCanWorkOnItems(assignee, project);
         return assignee;
     }
 

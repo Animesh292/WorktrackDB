@@ -39,6 +39,7 @@ public class ProjectMemberService {
     private final ProjectPermissionService projectPermissionService;
     private final AuthenticatedEmployeeDetails authEmpDetails;
     private final ProjectActivity activity;
+    private final WorkItemService workItemService;
 
     public ProjectMemberService(ProjectMemberRepo projectMemberRepo,
                                 ProjectRepo projectRepo,
@@ -46,7 +47,8 @@ public class ProjectMemberService {
                                 EmployeeWorkspaceRepo employeeWorkspaceRepo,
                                 ProjectPermissionService projectPermissionService,
                                 AuthenticatedEmployeeDetails authEmpDetails,
-                                ProjectActivity activity) {
+                                ProjectActivity activity,
+                                WorkItemService workItemService) {
         this.projectMemberRepo = projectMemberRepo;
         this.projectRepo = projectRepo;
         this.employeeRepo = employeeRepo;
@@ -54,6 +56,7 @@ public class ProjectMemberService {
         this.projectPermissionService = projectPermissionService;
         this.authEmpDetails = authEmpDetails;
         this.activity = activity;
+        this.workItemService = workItemService;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -133,6 +136,7 @@ public class ProjectMemberService {
         member.setStatus("REMOVED");
         ProjectMember saved = projectMemberRepo.save(member);
         record(actor, saved, "MEMBER_REMOVED", actor.getEmpId() + " removed " + member.getEmployee().getEmpId(), String.valueOf(member.getRole()), null);
+        releaseItems(actor, project, member);
         return ProjectMemberResponseDTO.fromEntity(saved);
     }
 
@@ -167,7 +171,9 @@ public class ProjectMemberService {
         if (newRole == ProjectMemberRole.OWNER) {
             assertEligible(member.getEmployee(), project);
         }
-        return ProjectMemberResponseDTO.fromEntity(changeRole(actor, member, newRole));
+        ProjectMember saved = changeRole(actor, member, newRole);
+        releaseItems(actor, project, saved);
+        return ProjectMemberResponseDTO.fromEntity(saved);
     }
 
     /** Makes one member OWNER and gives the previous OWNER another role, both or neither. */
@@ -196,6 +202,7 @@ public class ProjectMemberService {
             changeRole(actor, next, ProjectMemberRole.OWNER);
         }
         changeRole(actor, current, previousOwnerRole);
+        releaseItems(actor, project, current);
         return List.of(ProjectMemberResponseDTO.fromEntity(next), ProjectMemberResponseDTO.fromEntity(current));
     }
 
@@ -221,6 +228,13 @@ public class ProjectMemberService {
         record(actor, saved, "MEMBER_ROLE_CHANGED", actor.getEmpId() + " changed the role of " + member.getEmployee().getEmpId()
                 + " from " + oldRole + " to " + newRole, String.valueOf(oldRole), newRole.name());
         return saved;
+    }
+
+    /** Someone who left the project or became VIEWER cannot work on items any more, so their open items become unassigned. */
+    private void releaseItems(Employee actor, Project project, ProjectMember member) {
+        if (!projectPermissionService.hasPermission(member.getEmployee(), project, ProjectPermission.UPDATE_OWN_WORK_ITEMS)) {
+            workItemService.unassignOpenItems(actor, project, member.getEmployee());
+        }
     }
 
     private void record(Employee actor, ProjectMember member, String action, String description, String oldRole, String newRole) {

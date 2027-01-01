@@ -121,6 +121,13 @@ public class ProjectPermissionService {
         }
     }
 
+    /** An assignee must be able to open the project and work on the item. */
+    public void assertCanWorkOnItems(Employee assignee, Project project) {
+        if (!hasPermission(assignee, project, ProjectPermission.UPDATE_OWN_WORK_ITEMS)) {
+            throw new IllegalArgumentException("Employee '" + assignee.getEmpId() + "' must be a project member with a role of CONTRIBUTOR or higher");
+        }
+    }
+
     public MyProjectPermissionsDTO myPermissions(Employee actor, Project project) {
         assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
         boolean oversight = hasOversight(actor, project);

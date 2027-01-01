@@ -40,6 +40,8 @@ class WorkItemServiceTest {
     @Mock private EmployeeWorkspaceRepo employeeWorkspaceRepo;
     @Mock private ProjectPermissionService projectPermissionService;
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
+    @Mock private com.myapp.worktrack_backend.registration.repository.SprintRepo sprintRepo;
+    @Mock private com.myapp.worktrack_backend.registration.service.ProjectActivity activity;
 
     @InjectMocks
     private WorkItemService workItemService;
@@ -228,14 +230,15 @@ class WorkItemServiceTest {
     }
 
     @Test
-    void updateWorkItem_byReporter_success() {
+    void updateWorkItem_byAssignee_success() {
         when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actor);
         when(projectRepo.findById(10L)).thenReturn(Optional.of(project));
 
         WorkItem item = new WorkItem();
         item.setId(100L);
         item.setProject(project);
-        item.setReporterEmpId("EM000001");
+        item.setReporterEmpId("EM000002");
+        item.setAssignee(actor);
         item.setTitle("Old Title");
         item.setType(WorkItemType.WORK_ITEM);
         item.setStatus(WorkItemStatus.BACKLOG);
@@ -252,6 +255,27 @@ class WorkItemServiceTest {
         assertEquals("CRITICAL", response.priority());
         assertEquals(8, response.estimationPoints());
         verify(projectPermissionService).assertPermission(actor, project, ProjectPermission.UPDATE_OWN_WORK_ITEMS);
+        verify(projectPermissionService, never()).assertPermission(actor, project, ProjectPermission.UPDATE_ANY_WORK_ITEMS);
+    }
+
+    // Owner decision D7: reporting an item does not allow changing it, only being assigned to it does
+    @Test
+    void updateWorkItem_byReporterWhoIsNotAssigned_denied() {
+        when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actor);
+        when(projectRepo.findById(10L)).thenReturn(Optional.of(project));
+        WorkItem item = new WorkItem();
+        item.setId(100L);
+        item.setProject(project);
+        item.setReporterEmpId("EM000001");
+        item.setTitle("Old Title");
+        when(workItemRepo.findByIdAndProjectProjectId(100L, 10L)).thenReturn(Optional.of(item));
+        lenient().doThrow(new AccessDeniedException("Denied"))
+                .when(projectPermissionService).assertPermission(actor, project, ProjectPermission.UPDATE_ANY_WORK_ITEMS);
+
+        UpdateWorkItemRequestDTO request = new UpdateWorkItemRequestDTO("New Title", null, null, null, null, null, null, null);
+        assertThrows(AccessDeniedException.class, () -> workItemService.updateWorkItem(10L, 100L, request));
+        assertEquals("Old Title", item.getTitle());
+        verify(workItemRepo, never()).save(any());
     }
 
     @Test

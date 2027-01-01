@@ -19,7 +19,7 @@
 | 1 — Foundation | In review | See "Migration status" below |
 | 2 — Projects | In review | None known. Work items, sprints and comments of closed projects become read-only in Phases 4 to 6 |
 | 3 — Membership | In review | None known |
-| 4 — WorkItems | Partial | Numbering under load returns 409, CONTRIBUTOR limits, review approval, text search |
+| 4 — WorkItems | In review | None known |
 | 5 — Sprints | Partial | Completing, cancelling and filling a sprint take no lock; sprint report |
 | 6 — Collaboration | Partial | Only comments write activity and notifications |
 | 7 — Dashboards | Partial | Pending reviews, item lists, team activity |
@@ -38,6 +38,7 @@ None is merged. Do not merge them or run any migration before the review is appr
 | `review/phase1-migrations-frozen` | Option B, **chosen by the owner**: `review/phase1-code` plus one commit that leaves V1 to V8 as published. See "Migration strategy" |
 | `review/phase2-projects` | Phase 2, on top of option B |
 | `review/phase3-membership` | Phase 3, on top of Phase 2 |
+| `review/phase4-work-items` | Phase 4, on top of Phase 3 |
 
 `review/phase1-code` and `review/phase1-migrations` cannot build a MySQL database alone, so their MySQL tests need both. See "Tests".
 
@@ -304,6 +305,7 @@ Later phases, always with MySQL set and `mvn -o package`, from Phase 3 on with `
 |--------|----|----|----|----|
 | `review/phase2-projects` | 260 | 260 | 0 | 0 |
 | `review/phase3-membership` | 290 | 290 | 0 | 0 |
+| `review/phase4-work-items` | 317 | 317 | 0 | 0 |
 
 **How to read the numbers.** Surefire's "Tests run" includes the skipped ones, so executed = tests run - skipped. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. Earlier reports used the same command on older code:
 
@@ -352,7 +354,7 @@ Details and limitations are in "Authentication behavior".
 | Permanent Super-Admin | Cannot be suspended, activated, terminated or given another role by another one. Recovery is described in "Permanent Super-Admin recovery". A leftover permanent record grants nothing without the Active status and Super-Admin role, and blocks promotion to Super-Admin | Implemented |
 | Re-registration | Allowed after rejection; history kept; one Pending registration and one account per email | Implemented |
 | Project OWNER | Granted or removed by an OWNER, scoped Admin or Super-Admin. Last active OWNER protected, atomic transfer, recorded in activity | Implemented in Phase 3 |
-| CONTRIBUTOR | Changes only items assigned to them and submits for review. Completion needs an authorized reviewer | Phase 4 |
+| CONTRIBUTOR | Changes only items assigned to them and submits for review. Completion needs an authorized reviewer | Implemented in Phase 4 |
 | Completed and cancelled projects | Read-only, history stays visible | Project details and membership in Phase 2, the rest in Phases 4, 5 and 6 |
 
 ## API CHANGES IN PHASE 1 (for the frontend)
@@ -399,6 +401,30 @@ Permission matrix. An Admin in the project's department and every Super-Admin ha
 | Assign work items, manage backlog and sprints, review work | Yes | Yes | No | No |
 | Change project status | No | No | No | No |
 
+## API CHANGES IN PHASE 4 (for the frontend)
+
+- A CONTRIBUTOR edits and moves only items assigned to them. Having reported an item is no longer enough. Everyone else's items give 403.
+- Completing an item, or reopening a completed one, needs the review permission: OWNER, MANAGER, Admin in scope or Super-Admin. The assignee moves it to `IN_REVIEW`. Cancelling needs OWNER, MANAGER or higher.
+- An assignee must be an active project member with role CONTRIBUTOR or higher, or an Admin of the department. Anyone else gives 400.
+- When a member leaves the project or becomes VIEWER, their open items become unassigned. Finished items keep their assignee.
+- Creating items at the same moment no longer fails with 409. Numbers are unique and without gaps.
+- `GET /projects/{id}/work-items` has new filters: `q` searches title, key and description, and there are `unassigned=true`, `reporterEmpId` and `overdue=true`.
+- `PUT /projects/{id}/work-items/{itemId}` has a new field `clear`, a list of fields to empty: `description`, `estimationPoints`, `parentId`, `acceptanceCriteria`, `startDate`, `dueDate`. Null still means "leave unchanged".
+- The due date must not be before the start date. Description and acceptance criteria are limited to 16,000 characters.
+- Reopening an item whose sprint is closed moves it back to the backlog.
+- Every change in a closed project returns 409 `PROJECT_CLOSED`.
+- The activity history contains `ITEM_CREATED`, `ITEM_UPDATED`, `ITEM_STATUS_CHANGED` and `ITEM_ASSIGNED`.
+
+---
+
+## ORIGINAL TESTS CHANGED IN PHASES 2 TO 8
+
+Only where a confirmed rule changed the behavior. New constructor parameters also needed new mocks in some test classes, without touching their assertions.
+
+| Test | Change | Reason |
+|------|--------|--------|
+| `WorkItemServiceTest.updateWorkItem_byReporter_success` | Now uses the assignee. A new test checks that a reporter who is not assigned is refused | Owner's rule for CONTRIBUTOR |
+
 ---
 
 ## DECISIONS TO CONFIRM
@@ -414,6 +440,12 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P3-1 | A MANAGER may still add, remove and appoint other MANAGERs | The confirmed rules restrict only OWNER, and this worked before | In `ProjectMemberService` call `assertCanManageOwners` for MANAGER as well |
 | P3-2 | The last-owner rule also holds for Admins and Super-Admins. They transfer the ownership instead | "The last active OWNER cannot be removed" was given without exceptions | Skip `assertNotLastOwner` for them |
 | P3-3 | A suspended or terminated owner does not count as the remaining owner. Suspending the only owner is still possible; an Admin then transfers the ownership | Otherwise a project could be left with nobody able to act as owner | Remove the employee status from `countOtherActiveOwners` |
+| P4-1 | A reviewer may complete an item assigned to themselves | The rule asks for an authorized reviewer, not for a second person | In `WorkItemService.updateStatus` refuse COMPLETED when the actor is the assignee |
+| P4-2 | A reviewer may complete an item straight from IN_PROGRESS. The allowed steps are unchanged | It worked before, and only reviewers can do it now | Remove COMPLETED from the IN_PROGRESS line in `WorkItemStatus` |
+| P4-3 | A CONTRIBUTOR cannot assign items, not even to themselves, and cannot edit an unassigned item they just created | Literal reading of "only items assigned to them" | Give CONTRIBUTOR `ASSIGN_WORK_ITEMS`, or allow the reporter in `WorkItemService.lockForChange` |
+| P4-4 | Assignees must be project members. Before, anyone in the department was accepted, even without access to the project | The assignee could not open the item | Remove `assertCanWorkOnItems` from `resolveAndValidateAssignee` |
+| P4-5 | Open items of someone who leaves are unassigned. Each one is in the history with the former assignee | Otherwise nobody notices that the work has stopped | Remove the `releaseItems` calls in `ProjectMemberService` |
+| P4-6 | A parent can be completed while children are open | No rule was given | Check `findByParentId` in `updateStatus` |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 

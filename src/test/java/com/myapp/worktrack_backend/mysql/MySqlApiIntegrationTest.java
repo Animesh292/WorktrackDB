@@ -451,7 +451,7 @@ class MySqlApiIntegrationTest extends MySqlApiTestBase {
         long itemB = item(ADMIN_D2, b, null).json().get("id").asLong();
         assertEquals(201, as(ADMIN_D2, "POST", "/projects/" + b + "/work-items/" + itemB + "/comments", "{\"content\":\"confidential\"}").status());
 
-        assertEquals(1, as(ADMIN_D2, "GET", "/projects/" + b + "/activity/WORK_ITEM/" + itemB, null).json().get("content").size());
+        assertEquals(2, as(ADMIN_D2, "GET", "/projects/" + b + "/activity/WORK_ITEM/" + itemB, null).json().get("content").size(), "created, commented");
         assertEquals(0, as(STAFF_D1, "GET", "/projects/" + a + "/activity/WORK_ITEM/" + itemB, null).json().get("content").size());
         Reply denied = as(STAFF_D1, "GET", "/projects/" + b + "/metrics", null);
         assertEquals(403, denied.status());

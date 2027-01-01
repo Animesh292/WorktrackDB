@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class ProjectActivity {
     public static final String PROJECT = "PROJECT";
     public static final String PROJECT_MEMBER = "PROJECT_MEMBER";
+    public static final String WORK_ITEM = "WORK_ITEM";
 
     private final ApplicationEventPublisher events;
 

@@ -35,6 +35,10 @@ public enum WorkItemStatus {
             CANCELLED, EnumSet.of(BACKLOG)
     );
 
+    public boolean isFinished() {
+        return this == COMPLETED || this == CANCELLED;
+    }
+
     public boolean canTransitionTo(WorkItemStatus next) {
         if (this == next) {
             return true;

@@ -43,6 +43,7 @@ class ProjectMemberServiceTest {
     @Mock private ProjectPermissionService projectPermissionService;
     @Mock private AuthenticatedEmployeeDetails authEmpDetails;
     @Mock private com.myapp.worktrack_backend.registration.service.ProjectActivity activity;
+    @Mock private com.myapp.worktrack_backend.registration.service.WorkItemService workItemService;
 
     @InjectMocks
     private ProjectMemberService projectMemberService;

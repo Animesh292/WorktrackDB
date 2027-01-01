@@ -29,6 +29,8 @@ public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecific
 
     List<WorkItem> findByParentId(Long parentId);
 
+    List<WorkItem> findByProjectProjectIdAndAssigneeEmployeeIdAndStatusNotIn(Long projectId, Long employeeId, List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
+
     @Query("SELECT coalesce(max(w.itemNumber), 0) FROM WorkItem w WHERE w.project.projectId = :projectId")
     int findMaxItemNumberByProjectId(@Param("projectId") Long projectId);
 
