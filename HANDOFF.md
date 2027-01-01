@@ -6,9 +6,10 @@
 
 ## ⚡ HOW TO RESUME IN A NEW SESSION
 1. Read this section, then `WorkTrack_Claude_Code_V1_Master_Prompt.md` for the requirements.
-2. The step trackers further down are history, and their endpoint lists are older than `openapi.json`. Their "Done" marks mean the code was written, not that it was verified on MySQL.
+2. The step trackers further down are history, their test counts too, and their endpoint lists are older than `openapi.json`. Their "Done" marks mean the code was written, not that it was verified on MySQL.
 3. On 2027-01-01 the owner approved building Phases 2 to 8 in order and pushing each tested phase to its own review branch. Merging, deploying and touching existing databases are not approved.
-4. Choices made without the owner are listed under "Decisions to confirm", with how to reverse each one.
+4. Next step: the frontend. Use `review/phase8-handoff` with a new, empty database and follow `docs/FRONTEND_INTEGRATION.md`.
+5. Choices made without the owner are listed under "Decisions to confirm", with how to reverse each one.
 
 ---
 
@@ -238,6 +239,7 @@ Java 17 or later and MySQL 8.0.
 | `WORKTRACK_CLIENT_MAX_LOGINS`, `WORKTRACK_CLIENT_LOGIN_WINDOW` | No | Login requests per client address. Default `100` in `PT15M` |
 | `WORKTRACK_CLIENT_MAX_REGISTRATIONS`, `WORKTRACK_CLIENT_REGISTRATION_WINDOW` | No | Registrations per client address. Default `20` in `PT1H` |
 | `WORKTRACK_FORWARD_HEADERS_STRATEGY` | No | Default `none`. `native` only behind a reverse proxy that overwrites `X-Forwarded-For`. Without it everyone behind the proxy counts as one address |
+| `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES` | With `native` | Regular expression for the address of the proxy. By default Tomcat accepts forwarded addresses from every private network address |
 | `WORKTRACK_CORS_ORIGINS` | No | Comma-separated frontend origins. Default `http://localhost:5173` |
 | `WORKTRACK_FLYWAY_ENABLED` | No | Default `false`. Starting the app never migrates a database unless this is `true` |
 | `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` | No | Default `false`. Only for the one adoption start in cases 2b to 5 of "Migration strategy" |
@@ -357,6 +359,7 @@ COMMIT;
 - A correct password clears the count. Wrong current passwords in `POST /login/change-password` count as well.
 - An attempt is counted before the password is checked, so parallel guesses cannot exceed the limit. Unknown emails are limited too.
 - Besides that, one client address gets 100 login requests in 15 minutes and 20 registrations in an hour, then 429 `TOO_MANY_REQUESTS` with `Retry-After`. An IPv6 /64 network counts as one address.
+- Order of the filters: CORS, address limit, JWT. Both own filters are beans, and Spring Boot would also register them with Tomcat. `SpringSecurity` switches that off with a disabled `FilterRegistrationBean` for each, so they run only in the security chain. Do the same for any new filter bean that is added to the chain.
 - An unknown email costs the same BCrypt check as a known one, so the time of the answer does not reveal which emails have accounts.
 
 Limitations:
@@ -395,40 +398,79 @@ One class: add `-Dtest=MySqlApiIntegrationTest`.
 
 Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 12.4.0:
 
-| Command | Surefire "Tests run" | Executed | Skipped | Failed | Errors |
+**`review/phase8-handoff`, which contains everything:**
+
+| Command | Surefire "Tests run" | Passed | Skipped | Failed | Errors |
 |---------|----|----|----|----|----|
-| `mvn -o package`, MySQL set | 283 | 283 | 0 | 0 | 0 |
-| `mvn -o test`, MySQL not set | 214 | 143 | 71 | 0 | 0 |
-| `mvn -o test -Dtest=MySql*Test`, MySQL with `lower_case_table_names=1` as on Windows | 140 | 130 | 10 | 0 | 0 |
+| `mvn -o package -DforkCount=3 -DreuseForks=true`, MySQL set | 433 | 433 | 0 | 0 | 0 |
+| `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
+| `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
-`-o` only means that Maven used already downloaded dependencies. Surefire's "Tests run" includes the skipped ones. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. The ten letter case cases cannot run with `lower_case_table_names=1`, because such a server has no two names that differ only in case.
+`-o` only means that Maven used already downloaded dependencies. `-DforkCount=3` runs classes in parallel. Surefire's "Tests run" includes the skipped ones. Without MySQL a skipped parameterized test counts once, with MySQL every case counts, so 269 cases appear as 144. The ten letter case cases cannot run with `lower_case_table_names=1`, because such a server has no two names that differ only in case.
 
-The figures above are from `review/phase1-migrations-frozen`. Later phases, always with MySQL set and `mvn -o package`, from Phase 3 on with `-DforkCount=3` to run classes in parallel. Option B is included, so no branches need to be combined:
+Classes that need MySQL, 269 cases:
 
-| Branch | Tests run | Executed | Skipped | Failed |
-|--------|----|----|----|----|
-| `review/phase2-projects` | 260 | 260 | 0 | 0 |
-| `review/phase3-membership` | 290 | 290 | 0 | 0 |
-| `review/phase4-work-items` | 317 | 317 | 0 | 0 |
-| `review/phase5-sprints` | 366 | 366 | 0 | 0 |
-| `review/phase6-collaboration` | 382 | 382 | 0 | 0 |
-| `review/phase7-dashboards` | 400 | 400 | 0 | 0 |
-| `review/phase8-handoff` | 419 | 419 | 0 | 0 |
-| The same, MySQL not set | 294 | 152 | 142 | 0 |
-| The same, only `*MySql*Test`, `lower_case_table_names=1` | 267 | 257 | 10 | 0 |
-
-| MySQL test class | Cases | Covers |
-|------------------|-------|--------|
+| Class | Cases | Covers |
+|-------|-------|--------|
 | `MySqlApiIntegrationTest` | 84 | Real HTTP, tokens, authorization matrices, state disclosure, recovery procedure, concurrency, login limit |
 | `MySqlPreflightTest` | 34 | Preflight on empty, migrated, half-migrated and altered databases, two databases and two tables that differ only in letter case, and every kind of sufficient or insufficient grant |
+| `MembershipApiMySqlTest` | 30 | Project roles, OWNER rules, last owner, ownership transfer, parallel changes |
+| `WorkItemApiMySqlTest` | 26 | Who may edit, assign, move and complete items, hierarchy, filters, parallel creation |
 | `MySqlAdoptionTest` | 19 | The six cases of "Migration strategy" with real application starts, each followed by two more starts that must change nothing |
+| `DashboardApiMySqlTest` | 18 | Figures and lists per role, and what each role must not see |
+| `SprintApiMySqlTest` | 17 | Planning, starting, closing and cancelling sprints, reports, parallel closing |
+| `CollaborationApiMySqlTest` | 16 | Comments, mentions, notifications and history, and who receives or sees them |
+| `ProjectApiMySqlTest` | 16 | Project lifecycle, read-only closed projects, rollback with the history |
+| `ReadRoutesApiMySqlTest` | 4 | `GET /me`, sprint, backlog and membership reading, department head removal, health |
 | `MySqlMigrationTest` | 3 | The two uniqueness rules and the migrations on MySQL |
+| `FilterChainApiMySqlTest` | 2 | Address limits with real accounts: successful requests count once, tokens keep working |
+
+Classes that run without MySQL, 164 cases:
+
+| Class | Cases | Covers |
+|-------|-------|--------|
+| `EmployeeLifeCyclePoliciesTest` | 35 | Rules for suspending, activating, terminating, approving and changing roles |
+| `WorkItemServiceTest` | 17 | Work item rules |
+| `ProjectServiceTest` | 15 | Project rules |
+| `SprintServiceTest` | 14 | Sprint rules |
+| `ProjectMemberServiceTest` | 13 | Membership rules |
+| `CollaborationServiceTest` | 11 | Comment, notification and history rules |
+| `FilterChainHttpTest` | 9 | Real HTTP: both filters only in the security chain and run once, order CORS, limit, JWT, exact limits, 429 body and `Retry-After`, forged `X-Forwarded-For` |
+| `SecurityIntegrationTest` | 9 | JWT filter: missing, invalid, inactive and password-change cases |
+| `DashboardServiceTest` | 7 | Dashboard rules |
+| `ProjectPermissionServiceTest` | 6 | Permission matrix |
+| `IsPrimeNumberTest` | 5 | Not related to WorkTrack, was there before |
+| `LoginAttemptLimiterTest` | 4 | Counting and window of the limiter |
+| `OpenApiContractTest` | 4 | `openapi.json` against routes, bodies, fields and public access |
+| `ClientRateLimitFilterTest` | 3 | Address limit filter on its own, IPv6 networks |
+| `DatabaseIntegrityConstraintTest` | 3 | Database constraints on H2 |
+| `JWTServiceTest` | 2 | Creating and checking tokens |
+| `TrustedProxyHttpTest` | 2 | Real HTTP behind a trusted proxy: clients counted separately, forged values ignored |
+| `SprintConcurrencyIntegrationTest` | 1 | Two parallel sprint starts on H2 |
+| `StaffDashboardMetricsIntegrationTest` | 1 | Staff figures on H2 |
+| `UnknownAccountTimingTest` | 1 | An unknown email costs the same password check |
+| `UntrustedProxyHttpTest` | 1 | Real HTTP: forwarded address from an untrusted sender is ignored |
+| `WorktrackBackendApplicationTests` | 1 | The application starts |
+
+Earlier branches, with MySQL set. None had a failed or skipped test:
+
+| Branch | Tests run |
+|--------|----|
+| `review/phase1-migrations-frozen` | 283 |
+| `review/phase2-projects` | 260 |
+| `review/phase3-membership` | 290 |
+| `review/phase4-work-items` | 317 |
+| `review/phase5-sprints` | 366 |
+| `review/phase6-collaboration` | 382 |
+| `review/phase7-dashboards` | 400 |
+
+Phase 2 shows fewer tests than `review/phase1-migrations-frozen`, because that branch received more preflight and adoption tests later.
 
 `OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 72 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
 
 Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
-Not tested: a Java 17 runtime, any existing WorkTrack database, and the frontend.
+Not tested: a Java 17 runtime, any existing WorkTrack database, a real reverse proxy, and the frontend. On macOS most of `FilterChainHttpTest` is skipped, because it needs more loopback addresses.
 
 ---
 
@@ -441,7 +483,7 @@ Not ready for production until every row is done. Nothing below may be dropped w
 | A password change ends every earlier token of that account at once | Done in Phase 1. Tokens carry a keyed fingerprint of the password hash, checked on every request |
 | Login rate limit per account | Done in Phase 1. 10 attempts per 15 minutes, then 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After`. Also covers the current password in a password change |
 | Login limit shared between instances | Open, **required before running more than one instance**. It needs a new table (V10) or a shared cache, which is the owner's choice. Counts are in memory, so each instance has its own and a restart clears them |
-| Rate limit per client address, for login and registration | Done in Phase 8. Behind a proxy set `WORKTRACK_FORWARD_HEADERS_STRATEGY`, otherwise all clients count as one |
+| Rate limit per client address, for login and registration | Done in Phase 8. Behind a proxy set `WORKTRACK_FORWARD_HEADERS_STRATEGY` and `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`, otherwise all clients count as one |
 | Login answers faster for an unknown email than for a known one | Done in Phase 8 |
 | Tokens issued before a suspension stay invalid after activation through the API | Open, needs the owner's decision. Today only a password change ends them |
 | Health check for a load balancer | Open. `GET /check-health/Health` needs a token, so use a TCP check or decide to make it public |
