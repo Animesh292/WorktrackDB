@@ -10,6 +10,8 @@ import { Login } from './pages/Login'
 import { ProjectGate, ProjectLayout } from './pages/project/ProjectLayout'
 import { ProjectMembers } from './pages/project/ProjectMembers'
 import { ProjectOverview } from './pages/project/ProjectOverview'
+import { SprintPage } from './pages/project/SprintPage'
+import { Sprints } from './pages/project/Sprints'
 import { WorkItemPage } from './pages/project/WorkItemPage'
 import { WorkItems } from './pages/project/WorkItems'
 import { Projects } from './pages/Projects'
@@ -51,9 +53,11 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <ProjectOverview /> },
               { path: 'work-items', element: <WorkItems /> },
+              { path: 'sprints', element: <Sprints /> },
               { path: 'members', element: <ProjectMembers /> },
             ],
           },
+          { path: 'sprints/:sprintId', element: <SprintPage /> },
           // The notifications of the backend link to this address
           { path: 'work-items/:itemId', element: <WorkItemPage /> },
         ],

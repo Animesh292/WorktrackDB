@@ -41,6 +41,7 @@ export function ProjectLayout() {
         <div className="wide">
           <NavLink to="." end>Overview</NavLink>
           <NavLink to="work-items">Work</NavLink>
+          <NavLink to="sprints">Sprints</NavLink>
           <NavLink to="members">Members</NavLink>
         </div>
       </nav>

@@ -147,6 +147,17 @@ form.filters .field:first-child { flex-basis: 16rem; }
 .journey .siding .stop { margin-top: 0; }
 .hero .actions { margin-top: 2rem; }
 .overview section + section { margin-top: 2rem; }
+.progress { height: 1rem; margin: 2rem 0 1rem; border-radius: 99px; background: var(--brand-deep); overflow: hidden; }
+.progress span { display: block; height: 100%; border-radius: 99px; background: #4fdca8; }
+.sprint-items:not(:first-child) { margin-top: 2.5rem; }
+.current-sprint { display: block; margin-bottom: 1.5rem; padding: 1.25rem 1.4rem; border-radius: 12px; background: var(--brand); color: #fff; text-decoration: none; }
+.current-sprint:hover { background: var(--brand-deep); }
+.current-sprint strong { display: block; font-size: 1.35rem; font-weight: 650; font-stretch: 112%; }
+.choices { max-height: 45vh; overflow-y: auto; margin: 0; padding: 0; border: 0; }
+.choices legend { padding: 0; color: var(--muted); }
+.choices label { display: flex; align-items: baseline; gap: .75rem; margin: 0; padding: .7rem 0; border-top: 1px solid var(--line); font-size: 1rem; font-weight: 500; }
+.choices input { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--brand); }
+.choices small { color: var(--muted); font-size: .9rem; }
 .overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 3rem; }
 .prose { margin: 0; max-width: 65ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem 1.5rem; margin: 0; }

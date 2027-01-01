@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { api, data } from '../../api/client'
 import { Dialog, ErrorNote } from '../../components/ui'
 import { longDate } from '../../work/dates'
@@ -48,7 +49,7 @@ export function ProjectOverview() {
           <dl className="details">
             {m && <><dt>Completed</dt><dd>{m.itemsByStatus?.COMPLETED ?? 0} of {m.totalWorkItems} work items</dd></>}
             {Boolean(m?.totalEstimationPoints) && m && <><dt>Points</dt><dd>{m.completedEstimationPoints} of {m.totalEstimationPoints}</dd></>}
-            {m && <><dt>Active sprint</dt><dd>{m.activeSprintName ?? 'None'}</dd></>}
+            {m && <><dt>Active sprint</dt><dd>{m.activeSprintId ? <Link to={`/projects/${projectId}/sprints/${m.activeSprintId}`}>{m.activeSprintName}</Link> : 'None'}</dd></>}
             <dt>Start</dt><dd>{project.startDate ? longDate(project.startDate) : 'Not set'}</dd>
             <dt>Target end</dt><dd>{project.targetEndDate ? longDate(project.targetEndDate) : 'Not set'}</dd>
             {project.actualCompletionDate && <><dt>Completed on</dt><dd>{longDate(project.actualCompletionDate)}</dd></>}

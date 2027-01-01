@@ -28,6 +28,12 @@ function ItemPage({ itemId }: { itemId: number }) {
   const valid = Number.isInteger(itemId) && itemId > 0
   const item = useQuery({ queryKey: ['work', projectId, 'item', itemId], queryFn: () => data(api.GET('/projects/{projectId}/work-items/{itemId}', { params: { path } })), enabled: valid })
   const children = useQuery({ queryKey: ['work', projectId, 'children', itemId], queryFn: () => data(api.GET('/projects/{projectId}/work-items/{itemId}/children', { params: { path } })), enabled: valid })
+  const sprintId = item.data?.sprintId
+  const sprint = useQuery({
+    queryKey: ['project', projectId, 'sprint-name', sprintId],
+    queryFn: () => data(api.GET('/projects/{projectId}/sprints/{sprintId}', { params: { path: { projectId, sprintId: sprintId! } } })),
+    enabled: Boolean(sprintId),
+  })
   const [dialog, setDialog] = useState<'edit' | 'assign' | 'child' | 'cancel' | null>(null)
   const move = useChange(
     (newStatus: WorkStatus) => data(api.PATCH('/projects/{projectId}/work-items/{itemId}/status', { params: { path }, body: { newStatus } })),
@@ -88,6 +94,7 @@ function ItemPage({ itemId }: { itemId: number }) {
             {it.startDate && <><dt>Start</dt><dd>{longDate(it.startDate)}</dd></>}
             <dt>Due</dt><dd>{it.dueDate ? longDate(it.dueDate) : 'Not set'}</dd>
             {it.parentId && <><dt>Belongs to</dt><dd><Link to={`/projects/${projectId}/work-items/${it.parentId}`}>{it.parentKey} {it.parentTitle}</Link></dd></>}
+            <dt>Sprint</dt><dd>{sprintId ? <Link to={`/projects/${projectId}/sprints/${sprintId}`}>{sprint.data?.name ?? 'Open the sprint'}</Link> : 'None'}</dd>
             <dt>Reported by</dt><dd>{it.reporterEmpId}</dd>
           </dl>
         </section>
