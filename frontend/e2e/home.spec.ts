@@ -45,3 +45,11 @@ test('every page fits a phone', async ({ page }) => {
     await expect(page).toHaveURL('/login')
   }
 })
+
+test('the project counts finished items, also without estimates', async ({ page }) => {
+  await signIn(page, 'ravi@worktrack.test')
+  await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  await page.getByRole('link', { name: 'Customer app' }).click()
+  await expect(page.getByText('2 of 9 work items')).toBeVisible()
+  await expect(stations(page, 'Work items of this project by status')).toHaveText(LINE)
+})

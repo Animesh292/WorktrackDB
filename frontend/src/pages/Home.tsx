@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, data } from '../api/client'
 import type { components } from '../api/schema'
 import { displayName, useMe, type Me } from '../auth/useMe'
+import { Hero } from '../components/Hero'
 import { Track } from '../components/Track'
 import { ErrorNote, Loading } from '../components/ui'
+import { shortDate } from '../work/dates'
 import { headline, movement, projectLine, STATUS_LABEL, workLine } from '../work/status'
 
 type Item = components['schemas']['WorkItemResponseDTO']
@@ -19,18 +20,6 @@ export function Home() {
     return departments.length ? departments.map((d) => <DepartmentHome key={`${d.workspaceId}-${d.deptId}`} department={d} />) : <NoDepartment me={me} />
   }
   return <StaffHome me={me} />
-}
-
-function Hero({ place, title, children }: { place: string; title: string; children?: ReactNode }) {
-  return (
-    <section className="hero">
-      <div className="wide">
-        <p className="place">{place}</p>
-        <h1>{title}</h1>
-        {children}
-      </div>
-    </section>
-  )
 }
 
 function NoDepartment({ me }: { me: Me }) {
@@ -158,9 +147,4 @@ function ItemList({ title, query, none }: { title: string; query: { data?: ItemP
       {more > 0 && <p className="hint">And {more} more.</p>}
     </section>
   )
-}
-
-/** A date without a time must not move to the day before in time zones behind UTC. */
-function shortDate(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }

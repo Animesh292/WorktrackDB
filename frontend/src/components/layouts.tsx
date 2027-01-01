@@ -44,6 +44,7 @@ export function SignedInLayout() {
         <NavLink to="/" className="brand"><Mark />WorkTrack</NavLink>
         <nav aria-label="Main">
           <NavLink to="/" end>Home</NavLink>
+          <NavLink to="/projects">Projects</NavLink>
           <NavLink to="/change-password">Password</NavLink>
         </nav>
         <div className="who">

@@ -1,4 +1,5 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { useSearchParams } from 'react-router'
 import { errorMessage } from '../api/errors'
 
 type Shared = { label: string; error?: string; hint?: string }
@@ -46,4 +47,56 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
 
 export function Loading() {
   return <p className="loading" role="status">Loading…</p>
+}
+
+export function TextField({ label, error, hint, ...area }: Shared & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId()
+  return (
+    <FieldFrame id={id} label={label} error={error} hint={hint}>
+      <textarea id={id} rows={4} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? `${id}-note` : undefined} {...area} />
+    </FieldFrame>
+  )
+}
+
+/** The browser's own dialog: it keeps the focus inside and closes with Escape. */
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+  return (
+    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </dialog>
+  )
+}
+
+/** The page number is part of the address, so that reload and back keep the place. */
+export function usePage() {
+  const [params] = useSearchParams()
+  const page = Number(params.get('page') ?? 1)
+  return Number.isInteger(page) && page > 0 ? page - 1 : 0
+}
+
+export function Pager({ data }: { data: { number?: number; totalPages?: number } }) {
+  const [params, setParams] = useSearchParams()
+  const page = data.number ?? 0
+  const pages = data.totalPages ?? 1
+  if (pages < 2 && page === 0) return null
+  const go = (next: number) => {
+    const copy = new URLSearchParams(params)
+    copy.set('page', String(next + 1))
+    setParams(copy)
+  }
+  return (
+    <nav className="pager" aria-label="Pages">
+      <button type="button" className="button-quiet" disabled={page === 0} onClick={() => go(Math.min(page, pages) - 1)}>Previous</button>
+      <span>Page {page + 1} of {pages}</span>
+      <button type="button" className="button-quiet" disabled={page + 1 >= pages} onClick={() => go(page + 1)}>Next</button>
+    </nav>
+  )
 }

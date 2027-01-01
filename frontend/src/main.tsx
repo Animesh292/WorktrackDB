@@ -7,6 +7,10 @@ import { PublicLayout, SignedInLayout } from './components/layouts'
 import { ChangePassword } from './pages/ChangePassword'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
+import { ProjectLayout } from './pages/project/ProjectLayout'
+import { ProjectMembers } from './pages/project/ProjectMembers'
+import { ProjectOverview } from './pages/project/ProjectOverview'
+import { Projects } from './pages/Projects'
 import { Register } from './pages/Register'
 import { TrackRegistration } from './pages/TrackRegistration'
 import '@fontsource-variable/archivo/standard.css'
@@ -35,6 +39,15 @@ const router = createBrowserRouter([
     element: <SignedInLayout />,
     children: [
       { path: '/', element: <Home /> },
+      { path: '/projects', element: <Projects /> },
+      {
+        path: '/projects/:projectId',
+        element: <ProjectLayout />,
+        children: [
+          { index: true, element: <ProjectOverview /> },
+          { path: 'members', element: <ProjectMembers /> },
+        ],
+      },
       { path: '*', element: <div className="wide page"><h1>Page not found</h1><p><Link to="/">Go to the start page</Link></p></div> },
     ],
   },
