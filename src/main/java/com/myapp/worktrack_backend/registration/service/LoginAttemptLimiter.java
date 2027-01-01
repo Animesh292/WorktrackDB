@@ -36,7 +36,7 @@ public class LoginAttemptLimiter {
         this(maxAttempts, window, Clock.systemUTC());
     }
 
-    LoginAttemptLimiter(int maxAttempts, Duration window, Clock clock) {
+    public LoginAttemptLimiter(int maxAttempts, Duration window, Clock clock) {
         if (maxAttempts < 1 || window.isNegative() || window.isZero()) {
             throw new IllegalArgumentException("Login attempt limit and window must be positive");
         }

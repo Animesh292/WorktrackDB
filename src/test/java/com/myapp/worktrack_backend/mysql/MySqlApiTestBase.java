@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.mysql;
 
+import com.myapp.worktrack_backend.openapi.ApiContract;
 import com.myapp.worktrack_backend.registration.auth.JWTService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -110,7 +111,9 @@ abstract class MySqlApiTestBase {
         try {
             HttpResponse<String> r = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
             String text = r.body();
-            return new Reply(r.statusCode(), text.startsWith("{") || text.startsWith("[") ? JSON.readTree(text) : JSON.createObjectNode().put("text", text));
+            Reply reply = new Reply(r.statusCode(), text.startsWith("{") || text.startsWith("[") ? JSON.readTree(text) : JSON.createObjectNode().put("text", text));
+            ApiContract.check(method, path, reply.status(), reply.json());
+            return reply;
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

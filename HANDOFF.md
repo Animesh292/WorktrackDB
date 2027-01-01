@@ -1,12 +1,12 @@
 # WORKTRACK BACKEND — LIVING HANDOFF DOCUMENT
 > **Last updated:** 2027-01-01
-> **Current state:** Phase 1 is done and waiting for review. Phases 2 to 8 are being completed one after the other, each on its own review branch. Nothing is merged or deployed, and no migration has run on any existing database.
+> **Current state:** Phases 1 to 8 are built and tested, each on its own review branch. Nothing is merged or deployed, and no migration has run on any existing database. See "Production readiness" for what is open.
 
 ---
 
 ## ⚡ HOW TO RESUME IN A NEW SESSION
 1. Read this section, then `WorkTrack_Claude_Code_V1_Master_Prompt.md` for the requirements.
-2. The step trackers further down are history. Their "Done" marks mean the code was written, not that it was verified on MySQL.
+2. The step trackers further down are history, and their endpoint lists are older than `openapi.json`. Their "Done" marks mean the code was written, not that it was verified on MySQL.
 3. On 2027-01-01 the owner approved building Phases 2 to 8 in order and pushing each tested phase to its own review branch. Merging, deploying and touching existing databases are not approved.
 4. Choices made without the owner are listed under "Decisions to confirm", with how to reverse each one.
 
@@ -23,7 +23,7 @@
 | 5 — Sprints | In review | None known |
 | 6 — Collaboration | In review | Attachments are not built. The specification asks for approval first |
 | 7 — Dashboards | In review | Employees appear by employee id only, as everywhere in the API |
-| 8 — API handoff | Partial | `openapi.json` describes 19 of 58 business operations |
+| 8 — API handoff | In review | The login limits are per instance, see "Production readiness" |
 
 ---
 
@@ -42,6 +42,7 @@ None is merged. Do not merge them or run any migration before the review is appr
 | `review/phase5-sprints` | Phase 5, on top of Phase 4, with the migration corrections |
 | `review/phase6-collaboration` | Phase 6, on top of Phase 5 |
 | `review/phase7-dashboards` | Phase 7, on top of Phase 6 |
+| `review/phase8-handoff` | Phase 8, on top of Phase 7, with the last preflight correction. Contains everything |
 
 `review/phase1-code` alone cannot build a MySQL database, so its MySQL tests fail there. They pass on `review/phase1-migrations-frozen`.
 
@@ -234,6 +235,9 @@ Java 17 or later and MySQL 8.0.
 | `WORKTRACK_JWT_SECRET` | Yes | Signing secret, at least 32 bytes |
 | `WORKTRACK_LOGIN_MAX_ATTEMPTS` | No | Password attempts per account within the window. Default `10` |
 | `WORKTRACK_LOGIN_WINDOW` | No | Length of that window, ISO-8601. Default `PT15M` |
+| `WORKTRACK_CLIENT_MAX_LOGINS`, `WORKTRACK_CLIENT_LOGIN_WINDOW` | No | Login requests per client address. Default `100` in `PT15M` |
+| `WORKTRACK_CLIENT_MAX_REGISTRATIONS`, `WORKTRACK_CLIENT_REGISTRATION_WINDOW` | No | Registrations per client address. Default `20` in `PT1H` |
+| `WORKTRACK_FORWARD_HEADERS_STRATEGY` | No | Default `none`. `native` only behind a reverse proxy that overwrites `X-Forwarded-For`. Without it everyone behind the proxy counts as one address |
 | `WORKTRACK_CORS_ORIGINS` | No | Comma-separated frontend origins. Default `http://localhost:5173` |
 | `WORKTRACK_FLYWAY_ENABLED` | No | Default `false`. Starting the app never migrates a database unless this is `true` |
 | `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` | No | Default `false`. Only for the one adoption start in cases 2b to 5 of "Migration strategy" |
@@ -352,14 +356,14 @@ COMMIT;
 - Each account gets 10 password attempts in 15 minutes, counted from the first one. Further attempts get 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After` in seconds, also with the right password, until the window ends. Set it with `WORKTRACK_LOGIN_MAX_ATTEMPTS` and `WORKTRACK_LOGIN_WINDOW`.
 - A correct password clears the count. Wrong current passwords in `POST /login/change-password` count as well.
 - An attempt is counted before the password is checked, so parallel guesses cannot exceed the limit. Unknown emails are limited too.
+- Besides that, one client address gets 100 login requests in 15 minutes and 20 registrations in an hour, then 429 `TOO_MANY_REQUESTS` with `Retry-After`. An IPv6 /64 network counts as one address.
+- An unknown email costs the same BCrypt check as a known one, so the time of the answer does not reveal which emails have accounts.
 
 Limitations:
 
 - Counts are in memory. Each application instance has its own, and a restart clears them.
 - At most 100,000 emails are tracked. Beyond that the oldest count is dropped.
-- There is no limit per client address, so one password can still be tried on many accounts.
 - Someone who knows an email can keep that account from signing in for up to 15 minutes at a time. Sessions that are already signed in continue.
-- Login still answers faster for unknown emails.
 
 What is scheduled against these is in "Production readiness".
 
@@ -409,7 +413,9 @@ The figures above are from `review/phase1-migrations-frozen`. Later phases, alwa
 | `review/phase5-sprints` | 366 | 366 | 0 | 0 |
 | `review/phase6-collaboration` | 382 | 382 | 0 | 0 |
 | `review/phase7-dashboards` | 400 | 400 | 0 | 0 |
-
+| `review/phase8-handoff` | 419 | 419 | 0 | 0 |
+| The same, MySQL not set | 294 | 152 | 142 | 0 |
+| The same, only `*MySql*Test`, `lower_case_table_names=1` | 267 | 257 | 10 | 0 |
 
 | MySQL test class | Cases | Covers |
 |------------------|-------|--------|
@@ -417,6 +423,8 @@ The figures above are from `review/phase1-migrations-frozen`. Later phases, alwa
 | `MySqlPreflightTest` | 34 | Preflight on empty, migrated, half-migrated and altered databases, two databases and two tables that differ only in letter case, and every kind of sufficient or insufficient grant |
 | `MySqlAdoptionTest` | 19 | The six cases of "Migration strategy" with real application starts, each followed by two more starts that must change nothing |
 | `MySqlMigrationTest` | 3 | The two uniqueness rules and the migrations on MySQL |
+
+`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 72 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
 
 Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
@@ -432,10 +440,13 @@ Not ready for production until every row is done. Nothing below may be dropped w
 |-------------|--------|
 | A password change ends every earlier token of that account at once | Done in Phase 1. Tokens carry a keyed fingerprint of the password hash, checked on every request |
 | Login rate limit per account | Done in Phase 1. 10 attempts per 15 minutes, then 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After`. Also covers the current password in a password change |
-| Login limit shared between instances | Scheduled: Phase 8, **required before running more than one instance**. Counts are in memory, so each instance has its own and a restart clears them |
-| Rate limit per client address, for login and registration | Scheduled: Phase 8, **required before production**. Stops one password being tried on many accounts. Needs the production proxy layout, so that clients behind a proxy are not counted as one |
-| Login answers faster for an unknown email than for a known one | Scheduled: Phase 8, **required before production**. Timing can reveal which emails have accounts |
+| Login limit shared between instances | Open, **required before running more than one instance**. It needs a new table (V10) or a shared cache, which is the owner's choice. Counts are in memory, so each instance has its own and a restart clears them |
+| Rate limit per client address, for login and registration | Done in Phase 8. Behind a proxy set `WORKTRACK_FORWARD_HEADERS_STRATEGY`, otherwise all clients count as one |
+| Login answers faster for an unknown email than for a known one | Done in Phase 8 |
 | Tokens issued before a suspension stay invalid after activation through the API | Open, needs the owner's decision. Today only a password change ends them |
+| Health check for a load balancer | Open. `GET /check-health/Health` needs a token, so use a TCP check or decide to make it public |
+| Swagger page loads its files from cdn.jsdelivr.net | Open. Block `/swagger-ui*` in production or host the files |
+| HTTPS, backups and monitoring | Open. Not part of this repository |
 | Migration strategy carried out on every environment | Open. See "Migration strategy" |
 
 Details and limitations are in "Authentication behavior".
@@ -561,6 +572,12 @@ All lists are paged by the database. Existing dashboard fields keep their names.
 - Blocked and overdue counts no longer include items in completed or cancelled projects.
 - Personal counts no longer include items of projects the person cannot open any more.
 
+## API CHANGES IN PHASE 8 (for the frontend)
+
+- `GET /api-docs` now describes all 72 operations with their fields, allowed values, errors and defaults. The tests compare it with the real routes and answers. The guide for the frontend is `docs/FRONTEND_INTEGRATION.md`.
+- New: `GET /me` returns the own employee id, role, name and departments. An Admin needs it to open the department dashboard.
+- `POST /login` and `POST /register` can return 429 `TOO_MANY_REQUESTS` with `Retry-After`, when too many requests come from one address.
+
 ---
 
 ## DECISIONS TO CONFIRM
@@ -591,6 +608,9 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P6-4 | A MANAGER or OWNER may delete comments of others but not edit them | Already so before | In `CommentService` |
 | P7-1 | Items in completed or cancelled projects are neither blocked nor overdue nor waiting for review | Nobody can change them any more | Remove `OPEN_PROJECT` from the queries in `WorkItemRepo` and `openOnly()` in `DashboardService` |
 | P7-2 | `workloadByAssignee` still counts finished items, as before. The new employee list separates open and completed work | The field keeps its meaning for existing users | Change `countWorkloadByDepartment` |
+| P8-1 | 100 logins per 15 minutes and 20 registrations per hour from one address | High enough for an office behind one address, low enough to stop trying one password on many accounts | The four `WORKTRACK_CLIENT_...` variables |
+| P8-2 | `X-Forwarded-For` is ignored unless `WORKTRACK_FORWARD_HEADERS_STRATEGY=native` is set | Anyone could send that header and avoid the limit | Set the variable once a trusted proxy overwrites the header |
+| P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 

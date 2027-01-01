@@ -18,6 +18,9 @@ import java.util.Optional;
 
 @Service
 public class LoginService {
+    /** Hash of a random value nobody knows, with the cost of the real ones. */
+    static final String UNKNOWN_ACCOUNT_HASH = "$2a$10$tC.rGTfhTq89jz842sw.7.jIrirZXycHr2lS39Y1tyOtZH9jT1xSu";
+
     private final LoginRepo loginRepo;
     private final PasswordEncoder passwordEncoder;
     private final JWTService jwtService;
@@ -52,7 +55,12 @@ public class LoginService {
         //Unknown emails are counted too, otherwise the limit would reveal which accounts exist
         String attemptKey = account.map(Login::getWorkEmail).orElse(loginRequestDTO.getWork_email());
         attemptLimiter.registerAttempt(attemptKey);
-        Login loggedIn = account.orElseThrow(() -> new LoginNotFound("Invalid username or Password."));
+        if (account.isEmpty()) {
+            //takes as long as a wrong password, so the response time does not reveal which emails have accounts
+            passwordEncoder.matches(loginRequestDTO.getPassword(), UNKNOWN_ACCOUNT_HASH);
+            throw new LoginNotFound("Invalid username or Password.");
+        }
+        Login loggedIn = account.get();
         Employee e = loggedIn.getEmployee();
         //check if password is valid
         if(!passwordEncoder.matches(loginRequestDTO.getPassword(), loggedIn.getPasswordHash())) {

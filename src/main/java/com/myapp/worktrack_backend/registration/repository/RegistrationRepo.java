@@ -18,6 +18,15 @@ public interface RegistrationRepo extends JpaRepository<Registration, Integer> {
     boolean existsByWorkEmailAndApplicationStatusIn(String workEmail, Collection<String> applicationStatuses);
     Optional<Registration> findByRegistrationUUID(String regUUID);
 
+    interface PersonName {
+        String getFirstName();
+        String getLastName();
+    }
+
+    /** Only the names: a hand-written row may lack values that the entity needs. */
+    @Query("select r.firstName as firstName, r.lastName as lastName from Registration r where r.regId = :regId")
+    Optional<PersonName> findName(@Param("regId") int regId);
+
     // scopedToEmpId null means every workspace and department
     @Query("""
             select r from Registration r where r.applicationStatus = :status

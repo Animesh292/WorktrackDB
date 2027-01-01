@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.security;
 
+import com.myapp.worktrack_backend.registration.auth.ClientRateLimitFilter;
 import com.myapp.worktrack_backend.registration.auth.JWTAuthFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +28,7 @@ import java.util.List;
 public class SpringSecurity {
 
     private final JWTAuthFilter jwtAuthFilter;
+    private final ClientRateLimitFilter clientRateLimitFilter;
 
     /**
      * Comma-separated list of allowed frontend origins, e.g.:
@@ -37,8 +39,9 @@ public class SpringSecurity {
     @Value("${cors.allowed-origins:http://localhost:5173}")
     private String allowedOriginsRaw;
 
-    public SpringSecurity(JWTAuthFilter jwtAuthFilter) {
+    public SpringSecurity(JWTAuthFilter jwtAuthFilter, ClientRateLimitFilter clientRateLimitFilter) {
         this.jwtAuthFilter = jwtAuthFilter;
+        this.clientRateLimitFilter = clientRateLimitFilter;
     }
 
     @Bean
@@ -68,7 +71,8 @@ public class SpringSecurity {
                 // Everything else requires a valid JWT
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(clientRateLimitFilter, JWTAuthFilter.class); // after CORS, so that browsers can read the 429
 
         return http.build();
     }
