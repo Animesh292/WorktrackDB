@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import com.myapp.worktrack_backend.registration.entity.WorkItem;
 import com.myapp.worktrack_backend.registration.entity.Employee;
 import com.myapp.worktrack_backend.registration.event.Changes;
 import com.myapp.worktrack_backend.registration.event.ProjectActivityEvent;
@@ -15,6 +16,7 @@ public class ProjectActivity {
     public static final String PROJECT = "PROJECT";
     public static final String PROJECT_MEMBER = "PROJECT_MEMBER";
     public static final String WORK_ITEM = "WORK_ITEM";
+    public static final String SPRINT = "SPRINT";
 
     private final ApplicationEventPublisher events;
 
@@ -26,6 +28,13 @@ public class ProjectActivity {
                        String description, String oldValue, String newValue) {
         events.publishEvent(ProjectActivityEvent.forAuditOnly(
                 projectId, entityType, entityId, action, actor.getEmpId(), description, oldValue, newValue));
+    }
+
+    /** Records that an item was planned into another sprint. Null is the backlog. */
+    public void recordSprintChange(Employee actor, WorkItem item, Long from, Long to) {
+        record(item.getProject().getProjectId(), WORK_ITEM, item.getId(), "ITEM_SPRINT_CHANGED", actor,
+                actor.getEmpId() + " moved " + item.getItemKey() + (to == null ? " to the backlog" : " to sprint " + to),
+                from == null ? null : from.toString(), to == null ? null : to.toString());
     }
 
     /** Records an edit, unless nothing changed. */

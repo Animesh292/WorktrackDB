@@ -1,5 +1,13 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import com.myapp.worktrack_backend.registration.repository.ActivityLogRepo;
+import com.myapp.worktrack_backend.registration.event.Changes;
+import tools.jackson.databind.json.JsonMapper;
+import java.util.Optional;
+import java.util.Objects;
+import java.util.Locale;
+import java.util.LinkedHashSet;
+import java.time.LocalDate;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.*;
 import com.myapp.worktrack_backend.registration.entity.*;
@@ -22,33 +30,41 @@ import java.util.List;
 
 @Service
 public class SprintService {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final SprintRepo sprintRepo;
     private final ProjectRepo projectRepo;
     private final WorkItemRepo workItemRepo;
     private final ProjectPermissionService projectPermissionService;
     private final AuthenticatedEmployeeDetails authEmpDetails;
+    private final ProjectActivity activity;
+    private final ActivityLogRepo activityLogRepo;
 
     public SprintService(SprintRepo sprintRepo,
                          ProjectRepo projectRepo,
                          WorkItemRepo workItemRepo,
                          ProjectPermissionService projectPermissionService,
-                         AuthenticatedEmployeeDetails authEmpDetails) {
+                         AuthenticatedEmployeeDetails authEmpDetails,
+                         ProjectActivity activity,
+                         ActivityLogRepo activityLogRepo) {
         this.sprintRepo = sprintRepo;
         this.projectRepo = projectRepo;
         this.workItemRepo = workItemRepo;
         this.projectPermissionService = projectPermissionService;
         this.authEmpDetails = authEmpDetails;
+        this.activity = activity;
+        this.activityLogRepo = activityLogRepo;
     }
 
     // ── CREATE ────────────────────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SprintResponseDTO createSprint(Long projectId, CreateSprintRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        projectPermissionService.lockOpenProject(project);
 
         if (request.endDate().isBefore(request.startDate())) {
             throw new IllegalArgumentException("Sprint end date must be on or after start date");
@@ -63,7 +79,9 @@ public class SprintService {
         sprint.setState(SprintState.PLANNED);
         sprint.setCreatedByEmpId(actor.getEmpId());
 
-        return SprintResponseDTO.fromEntity(sprintRepo.save(sprint));
+        Sprint saved = sprintRepo.save(sprint);
+        record(actor, saved, "SPRINT_CREATED", "created", null, saved.getName());
+        return SprintResponseDTO.fromEntity(saved);
     }
 
     // ── READ ──────────────────────────────────────────────────────────────────
@@ -125,40 +143,60 @@ public class SprintService {
                 .map(WorkItemResponseDTO::fromEntity);
     }
 
+    /** A closed sprint shows the figures stored when it was closed, whatever happened to its items afterwards. */
+    @Transactional(readOnly = true)
+    public SprintReportDTO getSprintReport(Long projectId, Long sprintId) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        Project project = getProjectOrThrow(projectId);
+        projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_REPORTS);
+
+        Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
+                .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
+        Optional<SprintReportDTO.Figures> stored = !sprint.getState().isClosed() ? Optional.empty()
+                : activityLogRepo.findFirstByEntityTypeAndEntityIdAndActionInOrderByIdDesc(
+                        ProjectActivity.SPRINT, sprintId, List.of("SPRINT_COMPLETED", "SPRINT_CANCELLED"))
+                .map(entry -> JSON.readValue(entry.getNewValue(), SprintReportDTO.Figures.class));
+        return new SprintReportDTO(SprintResponseDTO.fromEntity(sprint), stored.isPresent(), stored.orElseGet(
+                () -> SprintReportDTO.Figures.of(workItemRepo.findByProjectProjectIdAndSprintId(projectId, sprintId), null)));
+    }
+
     // ── UPDATE ────────────────────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SprintResponseDTO updateSprint(Long projectId, Long sprintId, UpdateSprintRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        projectPermissionService.lockOpenProject(project);
 
         Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
                 .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
 
-        if (sprint.getState() == SprintState.COMPLETED || sprint.getState() == SprintState.CANCELLED) {
+        if (sprint.getState().isClosed()) {
             throw new IllegalArgumentException("Cannot update a completed or cancelled sprint");
         }
 
-        if (request.name() != null && !request.name().isBlank()) {
-            sprint.setName(request.name());
-        }
-        if (request.goal() != null) {
-            sprint.setGoal(request.goal());
-        }
-        if (request.startDate() != null) {
-            sprint.setStartDate(request.startDate());
-        }
-        if (request.endDate() != null) {
-            sprint.setEndDate(request.endDate());
-        }
-
-        if (sprint.getEndDate().isBefore(sprint.getStartDate())) {
+        String name = request.name() != null && !request.name().isBlank() ? request.name() : sprint.getName();
+        String goal = request.goal() != null ? request.goal() : sprint.getGoal();
+        LocalDate start = request.startDate() != null ? request.startDate() : sprint.getStartDate();
+        LocalDate end = request.endDate() != null ? request.endDate() : sprint.getEndDate();
+        if (end.isBefore(start)) {
             throw new IllegalArgumentException("Sprint end date must be on or after start date");
         }
 
-        return SprintResponseDTO.fromEntity(sprintRepo.save(sprint));
+        Changes changes = new Changes()
+                .add("name", sprint.getName(), name)
+                .add("goal", sprint.getGoal(), goal)
+                .add("startDate", sprint.getStartDate(), start)
+                .add("endDate", sprint.getEndDate(), end);
+        sprint.setName(name);
+        sprint.setGoal(goal);
+        sprint.setStartDate(start);
+        sprint.setEndDate(end);
+        Sprint saved = sprintRepo.save(sprint);
+        activity.recordEdit(projectId, ProjectActivity.SPRINT, sprintId, "SPRINT_UPDATED", actor, "sprint " + name, changes);
+        return SprintResponseDTO.fromEntity(saved);
     }
 
     // ── LIFECYCLE ─────────────────────────────────────────────────────────────
@@ -173,6 +211,7 @@ public class SprintService {
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        projectPermissionService.lockOpenProject(project);
 
         Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
                 .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
@@ -190,15 +229,18 @@ public class SprintService {
         }
 
         sprint.setState(SprintState.ACTIVE);
-        return SprintResponseDTO.fromEntity(sprintRepo.save(sprint));
+        Sprint saved = sprintRepo.save(sprint);
+        record(actor, saved, "SPRINT_STARTED", "started", SprintState.PLANNED.name(), SprintState.ACTIVE.name());
+        return SprintResponseDTO.fromEntity(saved);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SprintResponseDTO completeSprint(Long projectId, Long sprintId, CompleteSprintRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        projectPermissionService.lockOpenProject(project);
 
         Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
                 .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
@@ -208,8 +250,6 @@ public class SprintService {
                     "Only ACTIVE sprints can be completed. Current state: " + sprint.getState());
         }
 
-        // Handle unfinished work items in this sprint
-        List<WorkItem> sprintItems = workItemRepo.findByProjectProjectIdAndSprintId(projectId, sprintId);
         Long targetSprintId = request != null ? request.targetSprintId() : null;
 
         if (targetSprintId != null) {
@@ -220,92 +260,115 @@ public class SprintService {
             }
         }
 
-        for (WorkItem item : sprintItems) {
-            boolean isFinished = item.getStatus() == WorkItemStatus.COMPLETED
-                    || item.getStatus() == WorkItemStatus.CANCELLED;
-            if (!isFinished) {
-                // Move unfinished item to target sprint or back to backlog
-                item.setSprintId(targetSprintId);
-                workItemRepo.save(item);
-            }
-        }
-
-        sprint.setState(SprintState.COMPLETED);
-        return SprintResponseDTO.fromEntity(sprintRepo.save(sprint));
+        return close(actor, sprint, SprintState.COMPLETED, targetSprintId);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SprintResponseDTO cancelSprint(Long projectId, Long sprintId) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        projectPermissionService.lockOpenProject(project);
 
         Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
                 .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
 
-        if (!sprint.getState().canTransitionTo(SprintState.CANCELLED)) {
+        if (sprint.getState().isClosed()) {
             throw new InvalidSprintStateTransitionException(
                     "Cannot cancel sprint in state: " + sprint.getState());
         }
 
-        // Move all items back to backlog
-        List<WorkItem> sprintItems = workItemRepo.findByProjectProjectIdAndSprintId(projectId, sprintId);
-        for (WorkItem item : sprintItems) {
-            item.setSprintId(null);
-            workItemRepo.save(item);
-        }
+        return close(actor, sprint, SprintState.CANCELLED, null);
+    }
 
-        sprint.setState(SprintState.CANCELLED);
-        return SprintResponseDTO.fromEntity(sprintRepo.save(sprint));
+    /** Finished items stay in the sprint as its history. Unfinished ones go to the given sprint, or to the backlog. */
+    private SprintResponseDTO close(Employee actor, Sprint sprint, SprintState state, Long targetSprintId) {
+        List<WorkItem> items = workItemRepo.findByProjectProjectIdAndSprintId(sprint.getProject().getProjectId(), sprint.getId());
+        String figures = JSON.writeValueAsString(SprintReportDTO.Figures.of(items, targetSprintId));
+        for (WorkItem item : items) {
+            if (!isFinished(item)) {
+                moveToSprint(actor, item, targetSprintId);
+            }
+        }
+        sprint.setState(state);
+        Sprint saved = sprintRepo.save(sprint);
+        record(actor, saved, "SPRINT_" + state, state.name().toLowerCase(Locale.ROOT), null, figures);
+        return SprintResponseDTO.fromEntity(saved);
     }
 
     // ── WORK ITEM SPRINT ASSOCIATION ──────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<WorkItemResponseDTO> addWorkItemsToSprint(Long projectId, Long sprintId, AddWorkItemsToSprintRequestDTO request) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        projectPermissionService.lockOpenProject(project);
 
         Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
                 .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
 
-        if (sprint.getState() == SprintState.COMPLETED || sprint.getState() == SprintState.CANCELLED) {
+        if (sprint.getState().isClosed()) {
             throw new IllegalArgumentException("Cannot add work items to a completed or cancelled sprint");
         }
 
         List<WorkItemResponseDTO> results = new ArrayList<>();
-        for (Long itemId : request.workItemIds()) {
+        for (Long itemId : new LinkedHashSet<>(request.workItemIds())) {
             WorkItem item = workItemRepo.findByIdAndProjectProjectId(itemId, projectId)
                     .orElseThrow(() -> new WorkItemNotFoundException("Work item not found with id: " + itemId + " in project " + projectId));
-            item.setSprintId(sprintId);
-            results.add(WorkItemResponseDTO.fromEntity(workItemRepo.save(item)));
+            if (isFinished(item)) {
+                throw new IllegalArgumentException("Work item " + item.getItemKey() + " is finished and cannot be planned into a sprint");
+            }
+            results.add(WorkItemResponseDTO.fromEntity(moveToSprint(actor, item, sprintId)));
         }
 
         return results;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public WorkItemResponseDTO removeWorkItemFromSprint(Long projectId, Long sprintId, Long workItemId) {
         Employee actor = authEmpDetails.getAuthEmployeeDetails();
         Project project = getProjectOrThrow(projectId);
 
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
+        projectPermissionService.lockOpenProject(project);
 
-        sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
+        Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, projectId)
                 .orElseThrow(() -> new SprintNotFoundException("Sprint not found with id: " + sprintId));
+        if (sprint.getState().isClosed()) {
+            throw new IllegalArgumentException("Cannot remove work items from a completed or cancelled sprint");
+        }
 
         WorkItem item = workItemRepo.findByIdAndProjectProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException("Work item not found with id: " + workItemId));
 
         if (item.getSprintId() != null && item.getSprintId().equals(sprintId)) {
-            item.setSprintId(null);
-            return WorkItemResponseDTO.fromEntity(workItemRepo.save(item));
+            return WorkItemResponseDTO.fromEntity(moveToSprint(actor, item, null));
         }
 
         return WorkItemResponseDTO.fromEntity(item);
+    }
+
+    private WorkItem moveToSprint(Employee actor, WorkItem item, Long sprintId) {
+        Long from = item.getSprintId();
+        if (Objects.equals(from, sprintId)) {
+            return item;
+        }
+        item.setSprintId(sprintId);
+        WorkItem saved = workItemRepo.save(item);
+        activity.recordSprintChange(actor, item, from, sprintId);
+        return saved;
+    }
+
+    private static boolean isFinished(WorkItem item) {
+        return item.getStatus() != null && item.getStatus().isFinished();
+    }
+
+    private void record(Employee actor, Sprint sprint, String action, String verb, String oldValue, String newValue) {
+        activity.record(sprint.getProject().getProjectId(), ProjectActivity.SPRINT, sprint.getId(), action, actor,
+                actor.getEmpId() + " " + verb + " sprint " + sprint.getName(), oldValue, newValue);
     }
 
     private Project getProjectOrThrow(Long projectId) {

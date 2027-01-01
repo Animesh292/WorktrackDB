@@ -116,6 +116,9 @@ public class WorkItemService {
         if (assignee != null) {
             recordAssignment(actor, saved, null, assignee);
         }
+        if (request.sprintId() != null) {
+            activity.recordSprintChange(actor, saved, null, request.sprintId());
+        }
         return WorkItemResponseDTO.fromEntity(saved);
     }
 
@@ -259,6 +262,7 @@ public class WorkItemService {
         item.setStatus(nextStatus);
         if (oldStatus.isFinished() && !nextStatus.isFinished() && item.getSprintId() != null
                 && sprintRepo.findById(item.getSprintId()).map(s -> s.getState().isClosed()).orElse(false)) {
+            activity.recordSprintChange(actor, item, item.getSprintId(), null);
             item.setSprintId(null); // reopened work is planned again, its old sprint is over
         }
         WorkItem saved = workItemRepo.save(item);
@@ -305,7 +309,6 @@ public class WorkItemService {
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
     }
 
-    /** Creating an item directly in a sprint follows the same rules as adding an existing item to it. */
     /**
      * Without UPDATE_ANY_WORK_ITEMS only the assignee may change an item. Having reported it is not enough.
      * The permission is checked before the project is locked and the item is read.
@@ -341,6 +344,7 @@ public class WorkItemService {
         }
     }
 
+    /** Creating an item directly in a sprint follows the same rules as adding an existing item to it. */
     private void validateSprintPlacement(Employee actor, Project project, Long sprintId) {
         projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_SPRINTS);
         Sprint sprint = sprintRepo.findByIdAndProjectProjectId(sprintId, project.getProjectId())

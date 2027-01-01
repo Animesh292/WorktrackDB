@@ -20,7 +20,7 @@
 | 2 — Projects | In review | None known. Work items, sprints and comments of closed projects become read-only in Phases 4 to 6 |
 | 3 — Membership | In review | None known |
 | 4 — WorkItems | In review | None known |
-| 5 — Sprints | Partial | Completing, cancelling and filling a sprint take no lock; sprint report |
+| 5 — Sprints | In review | None known |
 | 6 — Collaboration | Partial | Only comments write activity and notifications |
 | 7 — Dashboards | Partial | Pending reviews, item lists, team activity |
 | 8 — API handoff | Partial | `openapi.json` describes 19 of 58 business operations |
@@ -39,6 +39,7 @@ None is merged. Do not merge them or run any migration before the review is appr
 | `review/phase2-projects` | Phase 2, on top of option B |
 | `review/phase3-membership` | Phase 3, on top of Phase 2 |
 | `review/phase4-work-items` | Phase 4, on top of Phase 3 |
+| `review/phase5-sprints` | Phase 5, on top of Phase 4, with the migration corrections |
 
 `review/phase1-code` alone cannot build a MySQL database, so its MySQL tests fail there. They pass on `review/phase1-migrations-frozen`.
 
@@ -401,6 +402,7 @@ The figures above are from `review/phase1-migrations-frozen`. Later phases, alwa
 | `review/phase2-projects` | 260 | 260 | 0 | 0 |
 | `review/phase3-membership` | 290 | 290 | 0 | 0 |
 | `review/phase4-work-items` | 317 | 317 | 0 | 0 |
+| `review/phase5-sprints` | 366 | 366 | 0 | 0 |
 
 
 | MySQL test class | Cases | Covers |
@@ -514,6 +516,17 @@ Only where a confirmed rule changed the behavior. New constructor parameters als
 |------|--------|--------|
 | `WorkItemServiceTest.updateWorkItem_byReporter_success` | Now uses the assignee. A new test checks that a reporter who is not assigned is refused | Owner's rule for CONTRIBUTOR |
 
+## API CHANGES IN PHASE 5 (for the frontend)
+
+- New: `GET /projects/{id}/sprints/{sprintId}/report` for everyone who may view reports (all project members, Admin in scope, Super-Admin). It returns `sprint`, `finalFigures` and `figures` with item counts, points and `unfinishedMovedToSprintId`. Of a closed sprint the figures are those stored when it was closed (`finalFigures: true`) and never change. Otherwise they are counted now.
+- Cancelling a sprint returns only unfinished items to the backlog. Completed and cancelled items stay in it.
+- A completed or cancelled item cannot be added to a sprint (400). If one item of a request is refused, none is added. At most 200 items per request.
+- Items cannot be removed from a closed sprint (400).
+- Closing a sprint twice, also at the same moment, gives 422 `INVALID_SPRINT_STATE_TRANSITION` for the second call.
+- Every sprint change in a closed project returns 409 `PROJECT_CLOSED`.
+- The sprint goal is limited to 16,000 characters.
+- The activity history contains `SPRINT_CREATED`, `SPRINT_UPDATED`, `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_CANCELLED` and, for each item, `ITEM_SPRINT_CHANGED`.
+
 ---
 
 ## DECISIONS TO CONFIRM
@@ -535,6 +548,9 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P4-4 | Assignees must be project members. Before, anyone in the department was accepted, even without access to the project | The assignee could not open the item | Remove `assertCanWorkOnItems` from `resolveAndValidateAssignee` |
 | P4-5 | Open items of someone who leaves are unassigned. Each one is in the history with the former assignee | Otherwise nobody notices that the work has stopped | Remove the `releaseItems` calls in `ProjectMemberService` |
 | P4-6 | A parent can be completed while children are open | No rule was given | Check `findByParentId` in `updateStatus` |
+| P5-1 | Cancelling a sprint keeps finished items in it. Before, all items went to the backlog | Finished work is not open work, and the sprint keeps its history | In `SprintService.close` move every item when the state is CANCELLED |
+| P5-2 | Finished items cannot be planned into a sprint | The specification says "eligible backlog items" | Remove the `isFinished` check in `addWorkItemsToSprint` |
+| P5-3 | The report figures of a closed sprint are stored in its history entry, without a new table. Sprints closed before Phase 5 show figures counted now (`finalFigures: false`) | No migration is needed | Add a table in a V10 and store them there |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 

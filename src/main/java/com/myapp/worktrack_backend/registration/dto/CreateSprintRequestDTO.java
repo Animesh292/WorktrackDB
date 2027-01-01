@@ -11,6 +11,7 @@ public record CreateSprintRequestDTO(
         @Size(max = 100, message = "Sprint name must not exceed 100 characters")
         String name,
 
+        @Size(max = 16000, message = "Sprint goal must not exceed 16000 characters")
         String goal,
 
         @NotNull(message = "Start date is required")

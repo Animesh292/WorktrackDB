@@ -1,5 +1,7 @@
 package com.myapp.worktrack_backend.registration.repository;
 
+import java.util.Collection;
+import java.util.Optional;
 import com.myapp.worktrack_backend.registration.entity.ActivityLog;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -8,6 +10,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ActivityLogRepo extends JpaRepository<ActivityLog, Long> {
+
+    Optional<ActivityLog> findFirstByEntityTypeAndEntityIdAndActionInOrderByIdDesc(String entityType, Long entityId, Collection<String> actions);
 
     Page<ActivityLog> findByProjectIdOrderByTimestampDescIdDesc(Long projectId, Pageable pageable);
 

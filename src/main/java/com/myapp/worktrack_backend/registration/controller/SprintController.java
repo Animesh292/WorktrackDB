@@ -90,6 +90,11 @@ public class SprintController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/{sprintId}/report")
+    public ResponseEntity<SprintReportDTO> getSprintReport(@PathVariable Long projectId, @PathVariable Long sprintId) {
+        return ResponseEntity.ok(sprintService.getSprintReport(projectId, sprintId));
+    }
+
     @GetMapping("/{sprintId}/work-items")
     public ResponseEntity<Page<WorkItemResponseDTO>> getSprintWorkItems(
             @PathVariable Long projectId,
