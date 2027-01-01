@@ -51,7 +51,7 @@ Limits that come from the API, not from the frontend:
 - A date of a project can be changed but not removed.
 - Workspaces and departments cannot be created in the application. A database administrator does that.
 - A department head must be an active Admin of the same workspace, and nobody can be approved into a department without a head. A new workspace therefore needs its first Admin through the database.
-- There is no password reset for someone who forgot it.
+- There is no password reset for someone who forgot it. A database administrator does it, see "Permanent Super-Admin recovery", case B, which works for every account. The options for the application are written up and wait for the owner's choice.
 
 Checked on 2027-01-01 with the real backend and MySQL 8.0.46:
 
@@ -442,9 +442,11 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 
 | Command | Surefire "Tests run" | Passed | Skipped | Failed | Errors |
 |---------|----|----|----|----|----|
-| `mvn -o package -DforkCount=3 -DreuseForks=true`, MySQL set | 434 | 434 | 0 | 0 | 0 |
+| `mvn -o package -DforkCount=3 -DreuseForks=true`, MySQL set | 433 | 433 | 0 | 0 | 0 |
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
+
+**`review/frontend-8-names`, which adds one test:** the first command gives 434 run, 434 passed, 0 skipped, 0 failed, 0 errors on Java 17.0.21. The other two were not repeated.
 
 `-o` only means that Maven used already downloaded dependencies. `-DforkCount=3` runs classes in parallel. Surefire's "Tests run" includes the skipped ones. Without MySQL a skipped parameterized test counts once, with MySQL every case counts, so 269 cases appear as 144. The ten letter case cases cannot run with `lower_case_table_names=1`, because such a server has no two names that differ only in case.
 
