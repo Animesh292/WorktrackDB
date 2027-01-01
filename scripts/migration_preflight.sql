@@ -12,12 +12,23 @@
 -- The account needs SELECT and TRIGGER, either global or granted on exactly this database name. Otherwise the
 -- verdict is CANNOT CONFIRM. Privileges received through a role or a wildcard grant do not count.
 --
--- The expected definitions were read from MySQL 8.0 after running the migrations with the proposed V1-V6 and V8
--- corrections. MySqlPreflightTest fails if they no longer match the migrations.
+-- Names are compared exactly, including letter case: on Linux "WorkTrack" and "worktrack" are two databases.
+-- information_schema mixes collations. TABLES.TABLE_SCHEMA is case-sensitive, but DATABASE() and TABLE_SCHEMA and
+-- GRANTEE of the privilege views are utf8mb3_general_ci and would treat them as one. Every comparison here
+-- therefore converts to utf8mb4 and uses utf8mb4_bin.
+--
+-- The expected definitions were read from MySQL 8.0 after running V1 to V9 with the known errors of V1-V6 and V8
+-- corrected, which equals B8 and V9. MySqlPreflightTest fails if they no longer match the migrations.
 -- ============================================================
 
 SET NAMES utf8mb4 COLLATE utf8mb4_bin;
 START TRANSACTION READ ONLY;
+SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION';
+
+-- The selected database exactly as the server stores its name. NULL if none is selected, or if it was selected with
+-- other upper or lower case (possible on macOS): the queries below would then find nothing and it would look empty.
+SET @schema = (SELECT CONVERT(schema_name USING utf8mb4) FROM information_schema.schemata
+  WHERE CONVERT(schema_name USING utf8mb4) COLLATE utf8mb4_bin = CONVERT(DATABASE() USING utf8mb4) COLLATE utf8mb4_bin);
 
 -- [migration, kind, table, object, definition]
 SET @expected = CAST('[
@@ -232,38 +243,38 @@ SET @expected = CAST('[
 ]' AS JSON);
 
 SET @actual = (SELECT JSON_ARRAYAGG(JSON_ARRAY(k, t, n, d)) FROM (
-  SELECT 'TABLE' AS k, LOWER(table_name) AS t, '' AS n, IF(table_type = 'BASE TABLE', engine, table_type) AS d
-  FROM information_schema.tables WHERE table_schema = DATABASE()
+  SELECT 'TABLE' AS k, IF(@@lower_case_table_names = 0, table_name, LOWER(table_name)) AS t, '' AS n, IF(table_type = 'BASE TABLE', engine, table_type) AS d
+  FROM information_schema.tables WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
   UNION ALL
-  SELECT 'COLUMN', LOWER(table_name), LOWER(column_name), CONCAT_WS(' ',
+  SELECT 'COLUMN', IF(@@lower_case_table_names = 0, table_name, LOWER(table_name)), LOWER(column_name), CONCAT_WS(' ',
     REGEXP_REPLACE(column_type, '^(int|bigint)[(][0-9]+[)]', '$1'),
     IF(is_nullable = 'YES', 'NULL', 'NOT NULL'),
     IF(column_default IS NULL, NULL, CONCAT('DEFAULT ', column_default)),
     NULLIF(extra, ''),
     IF(generation_expression = '', NULL, REGEXP_REPLACE(REPLACE(generation_expression, CHAR(92 USING utf8mb4), ''), '_[a-z0-9]+''', '''')))
-  FROM information_schema.columns WHERE table_schema = DATABASE()
+  FROM information_schema.columns WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
   UNION ALL
-  SELECT 'INDEX', LOWER(table_name), LOWER(index_name), CONCAT(
+  SELECT 'INDEX', IF(@@lower_case_table_names = 0, table_name, LOWER(table_name)), LOWER(index_name), CONCAT(
     IF(MAX(non_unique) = 0, 'UNIQUE ', ''), IF(MAX(index_type) = 'BTREE', '', CONCAT(MAX(index_type), ' ')), '(',
     GROUP_CONCAT(CONCAT(COALESCE(LOWER(column_name), 'expression'), IF(sub_part IS NULL, '', CONCAT('[', sub_part, ']'))) ORDER BY seq_in_index SEPARATOR ', '), ')')
-  FROM information_schema.statistics WHERE table_schema = DATABASE() GROUP BY table_name, index_name
+  FROM information_schema.statistics WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema GROUP BY table_name, index_name
   UNION ALL
-  SELECT 'FOREIGN KEY', LOWER(r.table_name), LOWER(r.constraint_name), CONCAT(
-    '(', GROUP_CONCAT(LOWER(c.column_name) ORDER BY c.ordinal_position SEPARATOR ', '), ') -> ', LOWER(r.referenced_table_name),
+  SELECT 'FOREIGN KEY', IF(@@lower_case_table_names = 0, r.table_name, LOWER(r.table_name)), LOWER(r.constraint_name), CONCAT(
+    '(', GROUP_CONCAT(LOWER(c.column_name) ORDER BY c.ordinal_position SEPARATOR ', '), ') -> ', IF(@@lower_case_table_names = 0, r.referenced_table_name, LOWER(r.referenced_table_name)),
     ' (', GROUP_CONCAT(LOWER(c.referenced_column_name) ORDER BY c.ordinal_position SEPARATOR ', '), ')',
     ' ON DELETE ', MAX(r.delete_rule), ' ON UPDATE ', MAX(r.update_rule))
   FROM information_schema.referential_constraints r
   JOIN information_schema.key_column_usage c ON c.constraint_schema = r.constraint_schema
     AND c.constraint_name = r.constraint_name AND c.table_name = r.table_name
-  WHERE r.constraint_schema = DATABASE() GROUP BY r.table_name, r.constraint_name, r.referenced_table_name
+  WHERE CONVERT(r.constraint_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema GROUP BY r.table_name, r.constraint_name, r.referenced_table_name
   UNION ALL
-  SELECT 'CHECK', LOWER(t.table_name), LOWER(t.constraint_name), c.check_clause
+  SELECT 'CHECK', IF(@@lower_case_table_names = 0, t.table_name, LOWER(t.table_name)), LOWER(t.constraint_name), c.check_clause
   FROM information_schema.table_constraints t
   JOIN information_schema.check_constraints c ON c.constraint_schema = t.constraint_schema AND c.constraint_name = t.constraint_name
-  WHERE t.table_schema = DATABASE() AND t.constraint_type = 'CHECK'
+  WHERE CONVERT(t.table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema AND t.constraint_type = 'CHECK'
   UNION ALL
-  SELECT 'TRIGGER', LOWER(event_object_table), LOWER(trigger_name), CONCAT(action_timing, ' ', event_manipulation)
-  FROM information_schema.triggers WHERE trigger_schema = DATABASE()
+  SELECT 'TRIGGER', IF(@@lower_case_table_names = 0, event_object_table, LOWER(event_object_table)), LOWER(trigger_name), CONCAT(action_timing, ' ', event_manipulation)
+  FROM information_schema.triggers WHERE CONVERT(trigger_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema
 ) found);
 
 SET @actual = COALESCE(@actual, JSON_ARRAY());
@@ -271,36 +282,44 @@ SET @actual = COALESCE(@actual, JSON_ARRAY());
 -- Found by their columns, so that a history table with another name is not missed
 SET @histories = (SELECT JSON_ARRAYAGG(table_name) FROM (
   SELECT table_name FROM information_schema.columns
-  WHERE table_schema = DATABASE() AND LOWER(column_name) IN ('installed_rank', 'script', 'checksum', 'success')
+  WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema AND LOWER(column_name) IN ('installed_rank', 'script', 'checksum', 'success')
   GROUP BY table_name HAVING COUNT(*) = 4) h);
 
 SET @worktrack_tables = (SELECT COUNT(*) FROM JSON_TABLE(@actual, '$[*]' COLUMNS (k VARCHAR(20) PATH '$[0]', t VARCHAR(64) PATH '$[1]')) a
   WHERE a.k = 'TABLE' AND a.t IN (SELECT e.t FROM JSON_TABLE(@expected, '$[*]' COLUMNS (t VARCHAR(64) PATH '$[2]')) e));
-SET @all_tables = (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE());
+SET @all_tables = (SELECT COUNT(*) FROM information_schema.tables WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema);
 
--- Without these privileges information_schema hides objects and the database would look empty. Only grants on
--- this exact name count: in a grant "_" and "%" are wildcards, and a grant on a similar name proves nothing here.
+-- Without these privileges information_schema hides objects and the database would look empty. Only a grant on this
+-- exact name is evidence: in a grant "_" and "%" are wildcards, and a grant on a similar name, or on the same name
+-- in other letter case, proves nothing here. Table and column grants (TABLE_PRIVILEGES, COLUMN_PRIVILEGES) are never
+-- evidence, because they reveal only the tables they name.
 -- MySQL applies only the most specific of several matching grants, so a second, differently written grant that also
--- matches (@competing) makes the exact one unreliable and is never evidence itself.
+-- matches (@competing) makes the exact one unreliable. It matches the way the server does: case-sensitive when
+-- lower_case_table_names is 0, otherwise not.
 -- Global grants do not count while partial_revokes is on, because one database can be excluded from them.
-SET @grantee = CONCAT('''', SUBSTRING_INDEX(CURRENT_USER(), '@', 1), '''@''', SUBSTRING_INDEX(CURRENT_USER(), '@', -1), '''');
+-- The host is cut off at the last "@", because a user name may contain that character.
+SET @host = SUBSTRING_INDEX(CURRENT_USER(), '@', -1);
+SET @grantee = CONCAT('''', LEFT(CURRENT_USER(), CHAR_LENGTH(CURRENT_USER()) - CHAR_LENGTH(@host) - 1), '''@''', @host, '''');
 SET @competing = (SELECT COUNT(*) FROM information_schema.schema_privileges
   WHERE CONVERT(grantee USING utf8mb4) COLLATE utf8mb4_bin = @grantee
-    AND CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin <> CONVERT(DATABASE() USING utf8mb4)
-    AND CONVERT(DATABASE() USING utf8mb4) LIKE CONVERT(table_schema USING utf8mb4));
+    AND CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin <> @schema
+    AND (@schema LIKE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin
+      OR (@@lower_case_table_names <> 0 AND LOWER(@schema) LIKE LOWER(CONVERT(table_schema USING utf8mb4)) COLLATE utf8mb4_bin)));
 SET @privileges = (SELECT COUNT(DISTINCT p) FROM (
   SELECT privilege_type AS p FROM information_schema.user_privileges
   WHERE CONVERT(grantee USING utf8mb4) COLLATE utf8mb4_bin = @grantee AND @@GLOBAL.partial_revokes = 0
   UNION ALL
   SELECT privilege_type FROM information_schema.schema_privileges
   WHERE CONVERT(grantee USING utf8mb4) COLLATE utf8mb4_bin = @grantee
-    AND CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = CONVERT(DATABASE() USING utf8mb4) AND @competing = 0) g
+    AND CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema AND @competing = 0) g
   WHERE p IN ('SELECT', 'TRIGGER'));
 
--- 1. Verdict. Only EMPTY supports correcting V1-V6 and V8 in place, and only if every environment reports it
+-- 1. Verdict. HANDOFF.md, "Migration strategy", has the route for each one. BLOCKED means that starting the
+-- application with Flyway enabled is not safe yet
 SELECT '1 VERDICT' AS section, DATABASE() AS database_name, VERSION() AS server_version, CURRENT_USER() AS account, CASE
   WHEN DATABASE() IS NULL THEN 'CANNOT CONFIRM: no database is selected'
-  WHEN @histories IS NOT NULL THEN 'BLOCKED: Flyway history exists. Keep the applied files, add forward-only migrations'
+  WHEN @schema IS NULL THEN 'CANNOT CONFIRM: select the database with exactly the upper and lower case shown by SHOW DATABASES'
+  WHEN @histories IS NOT NULL THEN 'BLOCKED: Flyway history exists. See sections 2, 3 and 4. Never delete or repair it'
   WHEN @worktrack_tables > 0 THEN 'BLOCKED: WorkTrack tables exist without Flyway history. See sections 2 and 3'
   WHEN @all_tables > 0 THEN 'BLOCKED: the database holds other tables. See section 3'
   WHEN @privileges < 2 THEN 'CANNOT CONFIRM: the account needs SELECT and TRIGGER, global or granted on exactly this database name'
@@ -332,12 +351,12 @@ SELECT '3 DIFFERENCES' AS section, c.* FROM (
   FROM JSON_TABLE(@actual, '$[*]' COLUMNS (k VARCHAR(20) PATH '$[0]', t VARCHAR(64) PATH '$[1]', n VARCHAR(64) PATH '$[2]', d TEXT PATH '$[3]')) a
   LEFT JOIN JSON_TABLE(@expected, '$[*]' COLUMNS (k VARCHAR(20) PATH '$[1]', t VARCHAR(64) PATH '$[2]', n VARCHAR(64) PATH '$[3]')) e
     ON a.k = e.k AND a.t = e.t AND a.n = e.n
-  WHERE e.k IS NULL AND NOT (a.t MEMBER OF (COALESCE(CAST(LOWER(CAST(@histories AS CHAR)) AS JSON), JSON_ARRAY())))
+  WHERE e.k IS NULL AND NOT (LOWER(a.t) MEMBER OF (COALESCE(CAST(LOWER(CAST(@histories AS CHAR)) AS JSON), JSON_ARRAY())))
     AND (a.k = 'TABLE' OR a.t IN (SELECT e3.t FROM JSON_TABLE(@expected, '$[*]' COLUMNS (t VARCHAR(64) PATH '$[2]')) e3))
   UNION ALL
   SELECT '-', 'MIXED COLLATIONS', 'DATABASE', '-', '-', 'one collation', GROUP_CONCAT(DISTINCT collation_name ORDER BY collation_name SEPARATOR ', ')
   FROM information_schema.columns
-  WHERE table_schema = DATABASE() AND collation_name IS NOT NULL AND NOT (CONVERT(table_name USING utf8mb4) MEMBER OF (COALESCE(CAST(@histories AS JSON), JSON_ARRAY())))
+  WHERE CONVERT(table_schema USING utf8mb4) COLLATE utf8mb4_bin = @schema AND collation_name IS NOT NULL AND NOT (CONVERT(table_name USING utf8mb4) MEMBER OF (COALESCE(CAST(@histories AS JSON), JSON_ARRAY())))
   HAVING COUNT(DISTINCT collation_name) > 1
 ) c ORDER BY migration, table_name, kind, object_name;
 

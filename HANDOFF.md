@@ -34,85 +34,187 @@ None is merged. Do not merge them or run any migration before the review is appr
 | Branch | Content |
 |--------|---------|
 | `review/phase1-code` | All Phase 1 code, tests, V9, the preflight script and this document. V1 to V8 are untouched |
-| `review/phase1-migrations` | Option A: only the in-place corrections to V1-V6 and V8. **Not chosen, do not use** |
-| `review/phase1-migrations-frozen` | Option B, **chosen by the owner**: `review/phase1-code` plus one commit that leaves V1 to V8 as published. See "Migration strategy" |
+| `review/phase1-migrations` | Option A: in-place corrections to V1-V6 and V8. **Rejected, do not use** |
+| `review/phase1-migrations-frozen` | Option B, **chosen by the owner**: `review/phase1-code`, B8, and the tested adoption routes. V1 to V8 as published. See "Migration strategy" |
 | `review/phase2-projects` | Phase 2, on top of option B |
 | `review/phase3-membership` | Phase 3, on top of Phase 2 |
 | `review/phase4-work-items` | Phase 4, on top of Phase 3 |
 
-`review/phase1-code` and `review/phase1-migrations` cannot build a MySQL database alone, so their MySQL tests need both. See "Tests".
+`review/phase1-code` alone cannot build a MySQL database, so its MySQL tests fail there. They pass on `review/phase1-migrations-frozen`.
 
 ---
 
 ## MIGRATION STATUS
 
-The handoff used to say Flyway V1-V8 were complete. They had never run:
+V1 to V8 are frozen exactly as published, and they never ran on MySQL:
 
 - Spring Boot 4 configures Flyway only through `spring-boot-starter-flyway`, which was missing. It is now in `pom.xml`.
 - V1-V6 use `CREATE INDEX IF NOT EXISTS`, which MySQL does not support.
 - V8 alters `sprint`; the table is `sprints`.
 
-Correcting V1-V6 and V8 in place is approved **only if no environment has applied them**. Until that is confirmed the files are unchanged, and **a new MySQL database cannot be built from them**. If any environment has applied them, keep their checksums and add forward-only migrations instead.
+The owner chose option B on 2027-01-01: V1 to V8 stay unchanged and a Flyway baseline migration, `B8__complete_schema.sql`, holds the complete schema as of V8. `V9__one_pending_registration_per_email.sql` follows it: one Pending registration per email, enforced by the database. Option A (`review/phase1-migrations`, corrected V1 to V8) is rejected. Never combine the two.
 
-The in-place corrections solve only the case where every environment is untouched. The next section is the recommended alternative for all cases.
+A later migration such as V10 could not repair this, because Flyway runs versions in order and stops at V1. Flyway runs B8 *instead of* V1 to V8, but only in a schema history that is still empty. In a history that already has entries, B8 is ignored.
 
 ### Migration strategy
 
-**Chosen on 2027-01-01: freeze V1 to V8 as published and add one Flyway baseline migration, `B8__complete_schema.sql`.** It is part of `review/phase1-migrations-frozen` and every later branch. It replaces the in-place corrections; never apply both.
+Nothing here is a universal procedure. Run the preflight first (see "Preflight"), find the case, and follow only that case. **Every case except 6 needs the owner's approval for that one database before the first step that writes.**
 
-Why a later migration is not enough: Flyway runs versions in order, so a new database stops at V1 and never reaches a V10 that would repair it. The same happens to a database baselined below V6. A B8 file is different. On an empty database Flyway runs it *instead of* V1 to V8, then V9 and everything later. On a database with history it is ignored. No published file changes, so no checksum changes.
+| Case | Situation | Flyway runs | Flyway skips | Old history table | Second history table | Baseline |
+|------|-----------|-------------|--------------|-------------------|----------------------|----------|
+| 1 | V1-V8 successful, checksums equal the published files | V9 | V1-V8 (already recorded), B8 | Kept and continued | No | None |
+| 2a | V1-V8 successful with other files, and those files still exist | V9 | V1-V8 (already recorded). B8 is not in the folder | Kept and continued | No | None |
+| 2b | As 2a, but the files are lost or the owner prefers the published set | V9 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
+| 3 | At least one failed entry, or a history that ends before V8 | V9 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
+| 4 | Some WorkTrack objects, no history | V9 | V1-V8, B8 | There is none | No | 8, only after the schema was completed |
+| 5 | Complete schema, no history | V9 | V1-V8, B8 | There is none | No | 8 (9 if V9 is `COMPLETE` too) |
+| 6 | New, empty database | B8, then V9 | V1-V8 | There is none | No | None |
 
-| Environment (preflight result) | Route |
-|--------------------------------|-------|
-| New installation, or `EMPTY` | Enable Flyway. It runs B8, then V9 |
-| Tables without history, V1 to V8 `COMPLETE`, no differences | Baseline at 8, then V9 runs |
-| Partial objects, with or without history | Complete the schema first, then baseline at 8 |
-| History with V1 to V8 all successful | Needs changed files or another database product, because the published files cannot do this on MySQL. Compare the checksums, keep the files that were used, and continue with V9 only after the preflight shows no differences |
-| History with failed rows, or a baseline below 8 | Cannot continue with this history. Complete the schema, then start a new history table with baseline 8. The old table stays unchanged as evidence |
+In cases 2b to 5 the baseline is a record in the history that says "everything up to 8 is there". Flyway does not check whether that is true. Only the preflight does, and that is why it is not optional: `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true` alone accepts an incomplete schema without any message. `MySqlAdoptionTest` shows this.
 
-Procedure for every existing database. Each step that writes needs the owner's approval for that database.
+**Checksums.** Flyway compares the checksum of every recorded migration with the file on every start, before it runs anything. It refuses to start on a difference and changes nothing. Case 1 and case 2 are told apart by comparing section 4 of the preflight with this table. Line endings do not matter.
 
-1. Back up the database and prove that the backup restores.
-2. Restore it as a copy, and do steps 3 to 7 on the copy first.
-3. Run the preflight and keep its output.
-4. Only if objects are missing: run `mysql -u <account> -p --force <copy> < B8__complete_schema.sql 2> errors.txt`. Its statements only add objects. Every error must be one of 1050, 1060, 1061 or 1826 ("already exists"). Anything else means stop, for example 1452 (rows that break a foreign key) or 1062 (duplicate rows, such as two active sprints): correct the data with the owner first.
-5. Run the preflight again. V1 to V8 must be `COMPLETE` with no row in section 3. `DIFFERENT` and `UNEXPECTED` objects are never fixed automatically. Write and review a statement for each one.
-6. Run the four data checks under "Environment setup".
-7. Start the application once with `WORKTRACK_FLYWAY_ENABLED=true`, `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true`, `WORKTRACK_FLYWAY_BASELINE_VERSION=8`. If a history table already exists, also set `WORKTRACK_FLYWAY_TABLE=worktrack_schema_history`, and keep that setting for this database permanently. Flyway records the baseline and runs V9. Then set `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` back to `false`.
-8. Check the application and the row counts on the copy, then repeat on the real database in a maintenance window. To go back, restore the backup: MySQL cannot roll back DDL.
+| Migration | Published checksum |
+|-----------|--------------------|
+| V1 | `-1515878267` |
+| V2 | `-327732699` |
+| V3 | `1530437778` |
+| V4 | `325203223` |
+| V5 | `-1740141468` |
+| V6 | `1756322736` |
+| V7 | `-803865410` |
+| V8 | `-941443252` |
 
-If the data is not needed, the simplest route is a new, empty database beside the old one. Leave the old one alone until the owner decides to remove it.
+**Never do these, in any case.** Do not run `flyway repair`: it rewrites checksums and removes failed entries, which hides what happened. Do not edit, delete or rename a history table. Do not change V1 to V8. Do not turn off validation (`validate-on-migrate`) or ignore migration patterns.
 
-From then on all environments share V9, V10 and later, and every new migration is tested on MySQL before it is published.
+### Steps before and after, for cases 1 to 5
 
-### Gate for the in-place corrections
+Before:
 
-A missing `flyway_schema_history` proves nothing: MySQL commits each DDL statement, so a failed V1 leaves its seven tables behind. Run `scripts/migration_preflight.sql` on **every** development, test and staging database. It is read-only and compares tables, columns, indexes, foreign keys, checks and triggers with V1 to V9.
+1. Get the owner's approval for this database. Stop the application and every other writer.
+2. Back up the database and prove that the backup restores. MySQL cannot roll back a schema change, so the restored backup is the only way back.
+3. Do everything below on a restored copy first, then repeat it on the real database in a maintenance window.
+4. Run the preflight and keep its output. Continue only if its account was sufficient (no `CANNOT CONFIRM`).
+5. Run the four data checks under "Environment setup". Each must return no rows. Otherwise the owner decides how to correct the data, row by row.
+
+After:
+
+1. The preflight shows V1 to V9 `COMPLETE` and no row in section 3.
+2. Section 4 shows the history described for the case, with no failed entry in the table that is in use.
+3. The old history table, if there was one, has the same rows as in step 4 above.
+4. Row counts of all tables are the same as before.
+5. Start the application once more. Section 4 does not change.
+
+### Case 1. Successful V1 to V8, published checksums
+
+The published files cannot produce this on MySQL, so first find out how this history came about. The usual explanation is that corrected files were run and the checksums were rewritten afterwards with `flyway repair`. Equal checksums therefore prove nothing about the schema.
+
+1. All eight checksums in section 4 equal the table above, every entry is successful, and there is no entry above 8.
+2. V1 to V8 must be `COMPLETE` and section 3 empty. If not, stop: Flyway would continue without noticing. The missing or different objects need their own reviewed migration (V10 or later), approved by the owner.
+3. Start with `WORKTRACK_FLYWAY_ENABLED=true`. No other Flyway variable is needed.
+
+Flyway validates V1 to V8 against the published files, ignores B8 and runs V9.
+
+### Case 2. Successful V1 to V8 from other files
+
+With the published files the application refuses to start: "Migration checksum mismatch". That is correct. Do not repair it. The schema must be `COMPLETE` with an empty section 3, otherwise stop as in case 1. Then the owner chooses:
+
+**2a. Keep the one history.** Possible only if the exact files that were used still exist.
+
+1. Put the V1 to V8 files that were used and a copy of V9 from this repository into one folder outside the repository. Do not add B8. A folder with two files for the same version is refused, so it cannot be combined with `classpath:db/migration`.
+2. Start with `WORKTRACK_FLYWAY_ENABLED=true` and `WORKTRACK_FLYWAY_LOCATIONS=filesystem:<folder>`.
+3. Keep that setting and that folder for this database permanently, and copy every later migration (V10 and up) into it with each release. This duty is the price of 2a. If a migration is forgotten, Flyway does not complain. Without the setting the application refuses to start and changes nothing.
+
+Flyway validates V1 to V8 against the files that were really used, so nothing is hidden.
+
+**2b. Start a second history.** Recommended if nobody can guarantee the duty in 2a.
+
+1. Start with `WORKTRACK_FLYWAY_ENABLED=true`, `WORKTRACK_FLYWAY_TABLE=worktrack_schema_history`, `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true` and `WORKTRACK_FLYWAY_BASELINE_VERSION=8`.
+2. Set `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` back to `false`. Keep `WORKTRACK_FLYWAY_TABLE` permanently. See "Limits of a second history table".
+
+### Case 3. Failed or unfinished history
+
+Flyway refuses to start: "Detected failed migration to version ...". With the published files this is always so, because V1 fails on MySQL and leaves its seven tables behind. A history that was baselined below 8, or that stops before V8 without a failure, runs into the same errors at the next file.
+
+1. If V9 is the failed one: V9 is a single statement and changed nothing. Correct the duplicate Pending registrations with the owner and go to step 4.
+2. Complete the schema as in case 4, steps 1 to 3.
+3. The preflight must now show V1 to V8 `COMPLETE` and an empty section 3.
+4. Continue as in case 2b. The failed history stays as evidence and is not used again.
+
+### Case 4. Partial schema without history
+
+1. On the copy, run `mysql -u <account> -p --force <copy> < B8__complete_schema.sql 2> errors.txt` from `src/main/resources/db/migration`. The statements only add objects, they never change or remove one.
+2. Every error in `errors.txt` must be 1050, 1060, 1061 or 1826 ("already exists"). Anything else means stop. 1452 is a row whose parent is missing, 1062 is duplicate data such as two active sprints. No row is changed. The owner decides how to correct the data, then repeat step 1.
+3. Run the preflight again. `MISSING` must be gone. `DIFFERENT`, `UNEXPECTED` and `MIXED COLLATIONS` are never corrected automatically: write a statement for each one, have it reviewed, and get the owner's approval. Stop if one cannot be explained.
+4. Start with `WORKTRACK_FLYWAY_ENABLED=true`, `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true` and `WORKTRACK_FLYWAY_BASELINE_VERSION=8`, then set `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` back to `false`. The normal history table `flyway_schema_history` is created.
+
+### Case 5. Complete schema without history
+
+V1 to V8 are `COMPLETE` and section 3 is empty. Do only step 4 of case 4. If V9 is `COMPLETE` as well, use `WORKTRACK_FLYWAY_BASELINE_VERSION=9`; Flyway then runs nothing. If Flyway is enabled without a baseline, the application refuses to start and changes nothing.
+
+### Case 6. New, empty database
+
+The preflight says `EMPTY`. Start with `WORKTRACK_FLYWAY_ENABLED=true`. Flyway runs B8 and V9 and creates `flyway_schema_history`. No approval or baseline is needed.
+
+If the data of an old database is not needed, this is also the simplest way out of cases 1 to 5: create a new database beside it and leave the old one alone.
+
+### Limits of a second history table
+
+It is a controlled alternative for cases 2b and 3, not a repair:
+
+- Flyway knows nothing about the old table. The checksums of V1 to V8 are not validated again for this database. The saved preflight output is the only proof that the schema was right.
+- `WORKTRACK_FLYWAY_TABLE` must be set for every application instance, script and Flyway command line that uses this database. If it is forgotten, the old history is used and the start is refused, because that history holds a failed entry or other checksums. Nothing is changed.
+- That protection does not exist for a history that merely ends early, for example at V3 without a failure. There Flyway tries the next version and records the failure in the old table. Set the variable everywhere.
+- Other databases keep the default table. The difference belongs into the operations notes of this database.
+- A person who finds the old table later may believe it. Do not delete it. Record the date, the reason and the new table's name.
+
+### What cannot be automated
+
+| Situation | What to do |
+|-----------|-----------|
+| `DIFFERENT`, `UNEXPECTED` or `MIXED COLLATIONS` in section 3 | Manual. One reviewed statement each, approved by the owner |
+| Data that breaks a constraint (errors 1062, 1452, or a data check that returns rows) | Manual. The owner decides which rows are right |
+| Successful V1 to V8 but an incomplete schema | Stop. Needs its own forward migration, reviewed and approved |
+| Checksums that match neither the published files nor files someone still has | Case 2b, only if the preflight shows no difference |
+| A history with entries above 9, or migrations unknown to this repository | Stop. Not covered |
+| The account does not see everything (`CANNOT CONFIRM`) | Stop. Repeat with a sufficient account |
+| MariaDB, MySQL 5.7 or MySQL 8.4 and later | Not covered. Only 8.0.46 was tested |
+
+### Preflight
+
+`scripts/migration_preflight.sql` is read-only. It opens a `START TRANSACTION READ ONLY` and, apart from session settings and variables, runs only SELECT statements on `information_schema` and the Flyway history tables. Its output holds structure and history, no business data.
 
 ```
 mysql -u <account> -p --table <database> < scripts/migration_preflight.sql > preflight_<database>.txt
 ```
 
-| Verdict | Meaning | Next step |
-|---------|---------|-----------|
-| `EMPTY` | No trace of any migration | Supports the in-place correction |
-| `BLOCKED: Flyway history exists` | A migration ran, or failed while running | No in-place correction. Keep the files and add forward-only migrations |
-| `BLOCKED: WorkTrack tables exist without Flyway history` | Schema built by hand, by Hibernate, or left by a failed migration | No in-place correction until the owner decides for this database from sections 2 and 3 |
-| `BLOCKED: the database holds other tables` | Something else lives there | Find out what it is first |
-| `CANNOT CONFIRM` | No database selected, or it is not proven that the account sees everything | Repeat with an account that has SELECT and TRIGGER globally, or granted on exactly this database name and by no other matching grant |
+On Windows use Command Prompt, because PowerShell does not support `<`: `mysql -u root -p --table worktrack_db < scripts\migration_preflight.sql > preflight_worktrack_db.txt`
 
-How to run it:
+| Section | Content |
+|---------|---------|
+| 1 | Verdict |
+| 2 | Each migration: `COMPLETE`, `PARTIAL` or `NOT APPLIED` |
+| 3 | Every missing, different or unexpected table, column, index, foreign key, check and trigger |
+| 4 | Every Flyway history table with its checksums, also failed entries |
+| 5 | Other databases on this server that need their own run. Only those the account can see |
 
-1. Use MySQL 8.0 and an account with SELECT and TRIGGER, global or granted on exactly this database name. On a local server `root` works. Grants on similar names, wildcard grants and roles do not count, because MySQL then may hide tables. While `partial_revokes` is on, only the exact grant counts.
-2. On Windows use Command Prompt, because PowerShell does not support `<`. Example for a database named `worktrack_db`: `mysql -u root -p --table worktrack_db < scripts\migration_preflight.sql > preflight_worktrack_db.txt`
-3. Repeat it for every database in section 5 of the output and for every other server.
-4. Keep the output files with the review. They contain structure and Flyway history only, no business data.
+| Verdict | Case |
+|---------|------|
+| `EMPTY` | 6 |
+| `BLOCKED: Flyway history exists` | 1, 2 or 3. Sections 2 to 4 decide |
+| `BLOCKED: WorkTrack tables exist without Flyway history` | 4 or 5. Sections 2 and 3 decide |
+| `BLOCKED: the database holds other tables` | None. Find out what it is |
+| `CANNOT CONFIRM` | Unknown. No database is selected, or it is not proven that the account sees everything |
 
-The script changes nothing. It opens a `START TRANSACTION READ ONLY`, and apart from session settings and session variables it only runs SELECT statements on `information_schema` and the Flyway history table.
+**When an account is sufficient.** MySQL hides objects from accounts without privileges on them, so a full database can look empty. The account needs SELECT and TRIGGER, either globally or granted on exactly this database name. These never count as proof:
 
-The corrections may be applied only when every environment reports `EMPTY` and the owner approves. Section 5 of the output lists other databases on the same server that need their own run; it shows only databases the account can see.
+- a grant on a similar name, or on the same name in other upper or lower case. On Linux `WorkTrack` and `worktrack` are two databases,
+- a wildcard grant (`%`, or `_`, which matches any character unless it is written `\_`),
+- an exact grant beside another grant that also matches, because MySQL applies only the most specific one,
+- grants on single tables or columns, grants received through a role, and grants of another account,
+- a global grant while `partial_revokes` is on.
 
-`V9__one_pending_registration_per_email.sql` is new: one Pending registration per email, enforced by the database.
+**How names are compared.** `TABLES.TABLE_SCHEMA` and the other object views use a case-sensitive collation (`utf8mb3_bin`), but `DATABASE()` and the privilege views use `utf8mb3_general_ci`, which ignores case. Every comparison converts to `utf8mb4` and uses `utf8mb4_bin`. The selected name must also appear in `SCHEMATA` with exactly the same letters, otherwise the verdict is `CANNOT CONFIRM`.
 
 ---
 
@@ -129,12 +231,14 @@ Java 17 or later and MySQL 8.0.
 | `WORKTRACK_LOGIN_WINDOW` | No | Length of that window, ISO-8601. Default `PT15M` |
 | `WORKTRACK_CORS_ORIGINS` | No | Comma-separated frontend origins. Default `http://localhost:5173` |
 | `WORKTRACK_FLYWAY_ENABLED` | No | Default `false`. Starting the app never migrates a database unless this is `true` |
-| `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` | No | Default `false`. Only for an existing schema without Flyway history |
-| `WORKTRACK_FLYWAY_BASELINE_VERSION` | No | Default `1`. The last migration the existing schema already contains |
+| `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE` | No | Default `false`. Only for the one adoption start in cases 2b to 5 of "Migration strategy" |
+| `WORKTRACK_FLYWAY_BASELINE_VERSION` | No | Default `8`. The last migration the existing schema already contains. Used only together with the line above |
+| `WORKTRACK_FLYWAY_TABLE` | No | Default `flyway_schema_history`. Only for cases 2b and 3 of "Migration strategy", then permanently |
+| `WORKTRACK_FLYWAY_LOCATIONS` | No | Default `classpath:db/migration`. Only for case 2a of "Migration strategy", then permanently |
 
 **New, empty database:** set `WORKTRACK_FLYWAY_ENABLED=true` and start the application.
 
-**Existing database:** back it up, run `scripts/migration_preflight.sql` to choose the baseline version (the highest migration where it and all earlier ones are `COMPLETE`, with no differences), review the pending migrations, get approval, and only then enable Flyway. Check these first; each must return no rows:
+**Existing database:** never enable Flyway before the preflight. Follow "Migration strategy". These data checks belong to it; each must return no rows:
 
 ```sql
 -- V9 fails if an email has more than one Pending registration
@@ -260,14 +364,6 @@ What is scheduled against these is in "Production readiness".
 
 H2 does not prove that migrations, constraints or locking work on MySQL, so the tests in `src/test/java/.../mysql` run against a real server when `WORKTRACK_TEST_MYSQL_URL` is set, and are reported as skipped otherwise. They create databases named `worktrack_it_<random>` or `worktrackit<random>` and one user named `wt_<random>`, and remove exactly those at the end. **Use a throwaway server**, never one that holds data you need. The account must be allowed to create and drop databases and users, and to grant privileges.
 
-From `review/phase1-migrations-frozen` on, every branch is complete. Only for `review/phase1-code` alone, add the option A files in a local checkout, without committing:
-
-```
-git fetch origin
-git switch --detach origin/review/phase1-code
-git checkout origin/review/phase1-migrations -- src/main/resources/db/migration
-```
-
 Linux or macOS:
 
 ```
@@ -288,18 +384,17 @@ mvnw.cmd test
 
 One class: add `-Dtest=MySqlApiIntegrationTest`.
 
-Results on 2027-01-01 with MySQL 8.0.46 and JDK 21, compiled for Java 17:
+Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 12.4.0:
 
-| Code | Command | Surefire "Tests run" | Executed | Skipped | Failed | Errors |
-|------|---------|----|----|----|----|----|
-| `review/phase1-code` with the files of `review/phase1-migrations`, MySQL set | `mvn -o package` | 239 | 239 | 0 | 0 | 0 |
-| `review/phase1-code` alone, MySQL not set | `mvn -o test` | 189 | 143 | 46 | 0 | 0 |
-| `review/phase1-code` plus the commit of `review/phase1-migrations-frozen`, MySQL set | `mvn -o package` | 244 | 244 | 0 | 0 | 0 |
-| `review/phase1-migrations` alone, MySQL not set | `mvn -o test` | 120 | 120 | 0 | 0 | 0 |
+| Command | Surefire "Tests run" | Executed | Skipped | Failed | Errors |
+|---------|----|----|----|----|----|
+| `mvn -o package`, MySQL set | 276 | 276 | 0 | 0 | 0 |
+| `mvn -o test`, MySQL not set | 209 | 143 | 66 | 0 | 0 |
+| `mvn -o test -Dtest=MySql*Test`, MySQL with `lower_case_table_names=1` as on Windows | 133 | 129 | 4 | 0 | 0 |
 
-`-o` only means that Maven used already downloaded dependencies.
+`-o` only means that Maven used already downloaded dependencies. Surefire's "Tests run" includes the skipped ones. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. The four letter case tests cannot run with `lower_case_table_names=1`, because such a server has no two names that differ only in case.
 
-Later phases, always with MySQL set and `mvn -o package`, from Phase 3 on with `-DforkCount=3` to run classes in parallel. Option B is included, so no branches need to be combined:
+The figures above are from `review/phase1-migrations-frozen`. Later phases, always with MySQL set and `mvn -o package`, from Phase 3 on with `-DforkCount=3` to run classes in parallel. Option B is included, so no branches need to be combined:
 
 | Branch | Tests run | Executed | Skipped | Failed |
 |--------|----|----|----|----|
@@ -307,21 +402,15 @@ Later phases, always with MySQL set and `mvn -o package`, from Phase 3 on with `
 | `review/phase3-membership` | 290 | 290 | 0 | 0 |
 | `review/phase4-work-items` | 317 | 317 | 0 | 0 |
 
-**How to read the numbers.** Surefire's "Tests run" includes the skipped ones, so executed = tests run - skipped. Without MySQL a skipped parameterized test counts once, with MySQL every case counts. Earlier reports used the same command on older code:
-
-| Report | Tests run | Skipped | Executed | What changed |
-|--------|----|----|----|----|
-| First Phase 1 report | 149 | 26 | 123 | 120 original and 3 new unit tests; 26 MySQL test methods (22 API, 4 migration) |
-| Second revision | 173 | 38 | 135 | 12 unit tests added (6 policy, 4 login limit, 2 token); 12 MySQL methods added (7 API, 5 preflight) |
-| Independent review findings | 189 | 46 | 143 | 8 unit tests added (7 policy, 1 filter); 8 MySQL methods added (5 API, 3 preflight) |
 
 | MySQL test class | Cases | Covers |
 |------------------|-------|--------|
 | `MySqlApiIntegrationTest` | 84 | Real HTTP, tokens, authorization matrices, state disclosure, recovery procedure, concurrency, login limit |
-| `MySqlPreflightTest` | 8 | Preflight on empty, migrated, half-migrated and altered databases, and misleading grants |
-| `MySqlMigrationTest` | 4 | V1 to V9 from empty and from a V1 baseline, and the two uniqueness rules |
+| `MySqlPreflightTest` | 27 | Preflight on empty, migrated, half-migrated and altered databases, letter case, and every kind of sufficient or insufficient grant |
+| `MySqlAdoptionTest` | 19 | The six cases of "Migration strategy" with real application starts, each followed by two more starts that must change nothing |
+| `MySqlMigrationTest` | 3 | The two uniqueness rules and the migrations on MySQL |
 
-With `review/phase1-code` alone and MySQL set, these classes fail, because V1 to V6 and V8 are still the originals. That is expected.
+Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
 Not tested: a Java 17 runtime, any existing WorkTrack database, and the frontend.
 
@@ -339,7 +428,7 @@ Not ready for production until every row is done. Nothing below may be dropped w
 | Rate limit per client address, for login and registration | Scheduled: Phase 8, **required before production**. Stops one password being tried on many accounts. Needs the production proxy layout, so that clients behind a proxy are not counted as one |
 | Login answers faster for an unknown email than for a known one | Scheduled: Phase 8, **required before production**. Timing can reveal which emails have accounts |
 | Tokens issued before a suspension stay invalid after activation through the API | Open, needs the owner's decision. Today only a password change ends them |
-| Migration gate passed on every environment | Open. See "Migration status" |
+| Migration strategy carried out on every environment | Open. See "Migration strategy" |
 
 Details and limitations are in "Authentication behavior".
 

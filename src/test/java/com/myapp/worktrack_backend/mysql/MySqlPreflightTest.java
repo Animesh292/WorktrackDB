@@ -1,5 +1,7 @@
 package com.myapp.worktrack_backend.mysql;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Proves that scripts/migration_preflight.sql recognizes untouched, migrated, half-migrated and altered databases. */
 @EnabledIfEnvironmentVariable(named = ScratchMySqlDatabase.ENV_URL, matches = ".+")
@@ -188,10 +191,147 @@ class MySqlPreflightTest {
         }
     }
 
+    /** One throwaway account. Each test creates and removes its own databases and accounts. */
+    private final class Grants implements AutoCloseable {
+        final String id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        final String user = "wt_" + id;
+        final String password = UUID.randomUUID() + "-Aa1";
+        private final List<String> databases = new ArrayList<>(), accounts = new ArrayList<>();
+
+        Grants() {
+            account(user);
+        }
+
+        void account(String name) {
+            jdbc.execute("CREATE USER '" + name + "'@'%' IDENTIFIED BY '" + password + "'");
+            accounts.add(name);
+        }
+
+        String database(String name) {
+            jdbc.execute("CREATE DATABASE `" + name + "`");
+            databases.add(name);
+            return name;
+        }
+
+        void grant(String privileges, String on, String to) {
+            jdbc.execute("GRANT " + privileges + " ON " + on + " TO '" + to + "'@'%'");
+        }
+
+        String verdictFor(String database, String account) throws Exception {
+            return verdict(preflight(new DriverManagerDataSource(db.urlOf(database), account, password)));
+        }
+
+        @Override
+        public void close() {
+            accounts.forEach(name -> jdbc.execute("DROP USER IF EXISTS '" + name + "'@'%'"));
+            databases.forEach(name -> jdbc.execute("DROP DATABASE IF EXISTS `" + name + "`"));
+        }
+    }
+
+    private static void startsWith(String expected, String actual) {
+        assertTrue(actual.startsWith(expected), actual);
+    }
+
+    private void assumeCaseSensitiveNames() {
+        assumeTrue(jdbc.queryForObject("select @@lower_case_table_names", Integer.class) == 0,
+                "this server stores names in lower case, so two names that differ only in letter case cannot exist");
+    }
+
+    /** Two databases whose names differ only in letter case. The grant on one proves nothing about the other. */
+    @ParameterizedTest
+    @CsvSource({"WorkTrackIt, worktrackit", "worktrackit, WorkTrackIt", "worktrackit, WORKTRACKIT"})
+    void aGrantOnTheSameNameInOtherLetterCaseProvesNothing(String selectedPrefix, String grantedPrefix) throws Exception {
+        assumeCaseSensitiveNames();
+        try (Grants g = new Grants()) {
+            String selected = g.database(selectedPrefix + g.id), granted = g.database(grantedPrefix + g.id);
+            g.grant("EVENT", "`" + selected + "`.*", g.user); // may open the database but not see its tables
+            g.grant("SELECT, TRIGGER", "`" + granted + "`.*", g.user);
+
+            startsWith("CANNOT CONFIRM: the account needs", g.verdictFor(selected, g.user));
+            jdbc.execute("CREATE TABLE `" + selected + "`.hidden (id INT)");
+            startsWith("CANNOT CONFIRM: the account needs", g.verdictFor(selected, g.user));
+            startsWith("EMPTY", g.verdictFor(granted, g.user)); // named exactly, and the other table is not counted here
+
+            g.grant("SELECT, TRIGGER", "`" + selected + "`.*", g.user);
+            startsWith("BLOCKED: the database holds other tables", g.verdictFor(selected, g.user));
+        }
+    }
+
+    /** {db} is the selected database, whose name contains "_", which is a wildcard in a grant unless it is escaped. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "exact grant                 | SELECT, TRIGGER on `{db}`.*                                         | EMPTY",
+            "global grant                | SELECT, TRIGGER on *.*                                              | EMPTY",
+            "global and exact combined   | SELECT on *.*; TRIGGER on `{db}`.*                                  | EMPTY",
+            "similar name                | EVENT on `{db}`.*; SELECT, TRIGGER on `{db}2`.*                     | CANNOT CONFIRM",
+            "percent wildcard            | SELECT, TRIGGER on `{prefix}%`.*                                    | CANNOT CONFIRM",
+            "underscore wildcard         | SELECT, TRIGGER on `{wild}`.*                                       | CANNOT CONFIRM",
+            "escaped name only           | SELECT, TRIGGER on `{escaped}`.*                                    | CANNOT CONFIRM",
+            "exact plus a competing one  | SELECT, TRIGGER on `{db}`.*; EVENT on `{escaped}`.*                 | CANNOT CONFIRM",
+            "SELECT only                 | SELECT on `{db}`.*                                                  | CANNOT CONFIRM",
+            "TRIGGER only                | TRIGGER on `{db}`.*                                                 | CANNOT CONFIRM",
+            "unrelated privilege         | EVENT on `{db}`.*                                                   | CANNOT CONFIRM",
+            "grant on another table      | EVENT on `{db}`.*; SELECT, TRIGGER on `{db}`.later                  | CANNOT CONFIRM",
+            "grant on a column           | EVENT on `{db}`.*; SELECT (id) on `{db}`.later                      | CANNOT CONFIRM"})
+    void onlySufficientPrivilegesGiveAReliableEmpty(String name, String grants, String expected) throws Exception {
+        try (Grants g = new Grants()) {
+            String selected = g.database("worktrackit" + g.id + "_db");
+            g.database(selected + "2");
+            jdbc.execute("CREATE TABLE `" + selected + "`.later (id INT)"); // table and column grants need an existing table
+            for (String grant : grants.split(";")) {
+                String[] parts = grant.replace("{db}", selected).replace("{prefix}", "worktrackit" + g.id)
+                        .replace("{wild}", "worktrackit" + g.id + "__b").replace("{escaped}", selected.replace("_", "\\_")).split(" on ");
+                g.grant(parts[0].strip(), parts[1].strip(), g.user);
+            }
+            String occupied = g.verdictFor(selected, g.user);
+            assertFalse(occupied.startsWith("EMPTY"), "a table exists: " + occupied);
+            jdbc.execute("DROP TABLE `" + selected + "`.later");
+            startsWith(expected, g.verdictFor(selected, g.user));
+        }
+    }
+
+    @Test
+    void privilegesReceivedThroughARoleDoNotCount() throws Exception {
+        try (Grants g = new Grants()) {
+            String selected = g.database("worktrackit" + g.id);
+            String role = "wt_r" + g.id;
+            g.account(role);
+            g.grant("EVENT", "`" + selected + "`.*", g.user);
+            g.grant("SELECT, TRIGGER", "`" + selected + "`.*", role);
+            jdbc.execute("GRANT '" + role + "'@'%' TO '" + g.user + "'@'%'");
+            jdbc.execute("SET DEFAULT ROLE ALL TO '" + g.user + "'@'%'");
+            startsWith("CANNOT CONFIRM", g.verdictFor(selected, g.user));
+        }
+    }
+
+    /** "name@x" must not be mistaken for the account "name", whose grants an account with access to mysql.* can see. */
+    @Test
+    void grantsOfAnotherAccountNeverCount() throws Exception {
+        try (Grants g = new Grants()) {
+            String selected = g.database("worktrackit" + g.id), tricky = g.user + "@x";
+            g.account(tricky);
+            g.grant("SELECT, TRIGGER", "`" + selected + "`.*", g.user);
+            g.grant("EVENT", "`" + selected + "`.*", tricky);
+            g.grant("SELECT", "mysql.*", tricky);
+            jdbc.execute("CREATE TABLE `" + selected + "`.hidden (id INT)");
+            startsWith("CANNOT CONFIRM: the account needs", g.verdictFor(selected, tricky));
+        }
+    }
+
+    @Test
+    void aTableNameInOtherLetterCaseIsNotTheWorkTrackTable() throws Exception {
+        assumeCaseSensitiveNames();
+        migrateTo(LATEST);
+        jdbc.execute("RENAME TABLE in_app_notifications TO In_App_Notifications");
+        List<String> differences = differences(preflight());
+        assertTrue(differences.contains("UNEXPECTED TABLE In_App_Notifications "), differences.toString());
+        assertTrue(differences.contains("MISSING TABLE in_app_notifications "), differences.toString());
+    }
+
     @Test
     void scriptContainsOnlyReadingStatements() throws Exception {
         for (String statement : statements()) {
-            assertTrue(statement.strip().matches("(?s)(SELECT |SET NAMES |SET SESSION group_concat_max_len |SET @(?!@)|START TRANSACTION READ ONLY|PREPARE |EXECUTE |DEALLOCATE |COMMIT).*"), statement);
+            assertTrue(statement.strip().matches("(?s)(SELECT |SET NAMES |SET SESSION group_concat_max_len |SET SESSION sql_mode |SET @(?!@)|START TRANSACTION READ ONLY|PREPARE |EXECUTE |DEALLOCATE |COMMIT).*"), statement);
         }
         assertEquals("START TRANSACTION READ ONLY", statements().get(1).strip());
     }
