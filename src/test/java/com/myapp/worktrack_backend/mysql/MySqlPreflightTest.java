@@ -53,7 +53,7 @@ class MySqlPreflightTest {
         return Arrays.stream(sql.split(";\n")).filter(s -> !s.isBlank()).toList();
     }
 
-    private static Map<Character, List<Map<String, Object>>> preflight(DataSource dataSource) throws Exception {
+    static Map<Character, List<Map<String, Object>>> preflight(DataSource dataSource) throws Exception {
         Map<Character, List<Map<String, Object>>> sections = new HashMap<>();
         try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
             for (String statement : statements()) {
@@ -73,11 +73,11 @@ class MySqlPreflightTest {
         return report.get('1').get(0).get("verdict").toString();
     }
 
-    private static List<String> states(Map<Character, List<Map<String, Object>>> report) {
+    static List<String> states(Map<Character, List<Map<String, Object>>> report) {
         return report.get('2').stream().map(r -> r.get("state").toString()).toList();
     }
 
-    private static List<String> differences(Map<Character, List<Map<String, Object>>> report) {
+    static List<String> differences(Map<Character, List<Map<String, Object>>> report) {
         return report.getOrDefault('3', List.of()).stream()
                 .map(r -> r.get("problem") + " " + r.get("kind") + " " + r.get("table_name") + " " + r.get("object_name")).toList();
     }
@@ -92,16 +92,18 @@ class MySqlPreflightTest {
         assertEquals(0, jdbc.queryForObject("select count(*) from information_schema.tables where table_schema = database()", Integer.class));
     }
 
+    /** V1 to V8 are frozen with their errors, so each step runs here with the two known corrections. */
     @Test
     void everyMigrationStepIsRecognizedExactly() throws Exception {
         for (int version = 1; version <= LATEST; version++) {
-            migrateTo(version);
+            for (String statement : MigrationFiles.corrected(version)) {
+                jdbc.execute(statement);
+            }
             int applied = version;
             var report = preflight();
             assertEquals(IntStream.rangeClosed(1, LATEST).mapToObj(v -> v <= applied ? "COMPLETE" : "NOT APPLIED").toList(), states(report), "after V" + version);
             assertEquals(List.of(), differences(report), "after V" + version);
-            assertTrue(verdict(report).startsWith("BLOCKED: Flyway history"), verdict(report));
-            assertEquals(version, report.get('4').size());
+            assertTrue(verdict(report).startsWith("BLOCKED: WorkTrack tables exist without"), verdict(report));
         }
     }
 
@@ -196,7 +198,7 @@ class MySqlPreflightTest {
 
     @Test
     void everyHistoryTableIsListed() throws Exception {
-        migrateTo(2);
+        migrateTo(LATEST);
         jdbc.execute("CREATE TABLE second_history LIKE flyway_schema_history");
         jdbc.execute("INSERT INTO second_history SELECT * FROM flyway_schema_history");
         var report = preflight();

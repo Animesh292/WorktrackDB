@@ -29,20 +29,10 @@ class MySqlMigrationTest {
 
     @Test
     void emptyDatabaseMigratesToTheLatestVersion() {
-        assertEquals(9, flyway().load().migrate().migrationsExecuted);
+        assertEquals(2, flyway().load().migrate().migrationsExecuted, "B8 and V9");
         assertEquals(14, count("select count(*) from information_schema.tables where table_schema = database() and table_name <> 'flyway_schema_history'"));
         assertEquals(19, count("select count(*) from information_schema.referential_constraints where constraint_schema = database()"));
         assertEquals(0, flyway().load().migrate().migrationsExecuted, "a second run must do nothing");
-    }
-
-    @Test
-    void schemaContainingOnlyV1IsUpgradedFromABaseline() {
-        flyway().target("1").load().migrate();
-        jdbc.execute("DROP TABLE flyway_schema_history"); // a schema that was created without Flyway
-        jdbc.update("insert into workspace(w_id, workspace_name, status) values (1, 'W', 'Active')");
-
-        assertEquals(8, flyway().baselineOnMigrate(true).baselineVersion("1").load().migrate().migrationsExecuted);
-        assertEquals(1, count("select count(*) from workspace"));
     }
 
     @Test
