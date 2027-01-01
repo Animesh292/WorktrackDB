@@ -44,5 +44,6 @@ export function notificationTitle(title: string | undefined): string {
 
 /** Without the raw status names, which the change below the sentence shows in words. */
 export function summary(entry: Entry): string {
-  return (entry.description ?? '').replace(/ from [A-Z_]+ to [A-Z_]+$/, '')
+  const text = (entry.description ?? '').replace(/ from [A-Z_]+ to [A-Z_]+$/, '')
+  return entry.action === 'MEMBER_ADDED' ? notificationTitle(text) : text
 }

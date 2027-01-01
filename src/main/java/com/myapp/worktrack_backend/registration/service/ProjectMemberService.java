@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Isolation;
 import com.myapp.worktrack_backend.registration.auth.AuthenticatedEmployeeDetails;
 import com.myapp.worktrack_backend.registration.dto.AddProjectMemberRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.ProjectMemberResponseDTO;
+import com.myapp.worktrack_backend.registration.dto.ProjectPersonDTO;
 import com.myapp.worktrack_backend.registration.dto.UpdateMemberRoleRequestDTO;
 import com.myapp.worktrack_backend.registration.entity.Employee;
 import com.myapp.worktrack_backend.registration.entity.Project;
@@ -282,6 +283,17 @@ public class ProjectMemberService {
 
         return projectMemberRepo.findByProjectProjectIdAndStatus(projectId, "ACTIVE", pageable)
                 .map(ProjectMemberResponseDTO::fromEntity);
+    }
+
+    /** Names for the employee ids in a project, for everyone who may see the project and so already sees the ids. */
+    @Transactional(readOnly = true)
+    public List<ProjectPersonDTO> getPeople(Long projectId) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        Project project = projectRepo.findById(projectId)
+                .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + projectId));
+        projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
+        return projectMemberRepo.findPeople(projectId).stream()
+                .map(p -> new ProjectPersonDTO(p.getEmpId(), p.getFirstName(), p.getLastName())).toList();
     }
 
     @Transactional(readOnly = true)

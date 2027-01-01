@@ -3,7 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { api, data } from '../api/client'
 import { ErrorNote, Loading, Pager, SelectField, usePage } from '../components/ui'
 import { notificationTitle } from '../work/activity'
+import { useNames } from '../work/names'
 import { parseTime, timeAgo } from '../work/time'
+
+/** The text starts with the employee id of whoever did it. The names come from the project that the notification leads to. */
+function Message({ text, link }: { text: string; link: string | undefined }) {
+  const names = useNames(Number(/^\/projects\/(\d+)/.exec(link ?? '')?.[1]) || undefined)
+  return <span>{text.replace(/^EM\d+/, (empId) => names.of(empId))}</span>
+}
 
 /** Only addresses inside this application are followed. */
 export function insideLink(link: string | undefined): string | null {
@@ -58,7 +65,7 @@ export function Notifications() {
             <li key={n.id} className={n.isRead ? '' : 'unread'}>
               <button type="button" onClick={() => { if (!n.isRead) readOne.mutate(n.id!); if (link) void navigate(link) }}>
                 <strong>{notificationTitle(n.title)}{!n.isRead && <span className="sr-only"> (unread)</span>}</strong>
-                <span>{n.message}</span>
+                <Message text={n.message ?? ''} link={n.link} />
                 {n.createdAt && <time dateTime={parseTime(n.createdAt).toISOString()}>{timeAgo(n.createdAt)}</time>}
               </button>
             </li>

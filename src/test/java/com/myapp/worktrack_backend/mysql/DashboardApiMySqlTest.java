@@ -133,7 +133,10 @@ class DashboardApiMySqlTest extends MySqlApiTestBase {
         assertEquals(List.of((int) sprint, (int) a, 3, 1, 0, 0, 6, 2), numbers(sprints.get(0), "sprintId", "projectId", "totalItems", "completedItems",
                 "cancelledItems", "blockedItems", "totalPoints", "completedPoints"));
 
+        named(STAFF_D1, "Ravi", "Kumar");
         JsonNode employees = get(ADMIN_D1, DEPARTMENT + "/employees?sort=nonsense");
+        assertEquals("Ravi Kumar", employees.get("content").get(1).get("firstName").asString() + " " + employees.get("content").get(1).get("lastName").asString());
+        assertTrue(employees.get("content").get(0).get("firstName").isNull());
         assertEquals(List.of(emp(ADMIN_D1), emp(STAFF_D1), emp(STAFF2_D1), emp(MANAGER), emp(OUTSIDER)),
                 StreamSupport.stream(employees.get("content").spliterator(), false).map(n -> n.get("empId").asString()).toList());
         assertEquals(List.of(3, 1, 0, 1, 1), numbers(employees.get("content").get(1), "openItems", "inReviewItems", "blockedItems", "overdueItems", "completedItems"));
@@ -156,7 +159,9 @@ class DashboardApiMySqlTest extends MySqlApiTestBase {
     void superAdminSeesEveryDepartment() {
         JsonNode all = get(TEMP_SA, "/dashboards/super-admin");
         assertEquals(List.of(2, 3, 2, 1), numbers(all, "blockedWorkItemsCount", "overdueWorkItemsCount", "pendingReviewsCount", "activeSprintsCount"));
+        named(ADMIN_D1, "Kiran", "Rao");
         JsonNode rows = get(TEMP_SA, "/dashboards/super-admin/departments").get("content");
+        assertEquals("Kiran Rao", rows.get(0).get("departmentHeadFirstName").asString() + " " + rows.get(0).get("departmentHeadLastName").asString());
         assertEquals(List.of("1 D1", "1 D2", "2 D1"), StreamSupport.stream(rows.spliterator(), false)
                 .map(n -> n.get("workspaceId").asInt() + " " + n.get("deptId").asString()).toList());
         String[] fields = {"employees", "openProjects", "activeSprints", "blockedItems", "overdueItems", "pendingReviews"};

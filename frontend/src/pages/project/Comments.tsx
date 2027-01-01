@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, data } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useMe } from '../../auth/useMe'
 import { Dialog, ErrorNote, Loading, TextField } from '../../components/ui'
+import { useNames, type Names } from '../../work/names'
 import { useChange, useProject } from '../../work/project'
 import { parseTime, timeAgo } from '../../work/time'
 
@@ -14,6 +15,8 @@ const MOST_PAGES = 10
 export function Comments({ itemId }: { itemId: number }) {
   const { projectId, can } = useProject()
   const me = useMe().data
+  const names = useNames(projectId)
+  const form = useRef<HTMLFormElement>(null)
   const [text, setText] = useState('')
   const [editing, setEditing] = useState<Comment | null>(null)
   const [removing, setRemoving] = useState<Comment | null>(null)
@@ -33,6 +36,10 @@ export function Comments({ itemId }: { itemId: number }) {
   })
   const add = useChange(() => data(api.POST('/projects/{projectId}/work-items/{itemId}/comments', { params: { path }, body: { content: text.trim() } })), () => setText(''))
   const remove = useChange((commentId: number) => api.DELETE('/projects/{projectId}/work-items/{itemId}/comments/{commentId}', { params: { path: { ...path, commentId } } }), () => setRemoving(null))
+  const mention = (empId: string) => {
+    setText((old) => `${old}${old && !/\s$/.test(old) ? ' ' : ''}@${empId} `)
+    form.current?.querySelector('textarea')?.focus()
+  }
   const submit = (event: FormEvent) => { event.preventDefault(); if (text.trim()) add.mutate(undefined) }
 
   return (
@@ -47,10 +54,10 @@ export function Comments({ itemId }: { itemId: number }) {
           return (
             <li key={comment.id}>
               <p className="comment-head">
-                <strong>{comment.authorEmpId}{mine && ' (you)'}</strong>{' '}
+                <strong>{names.of(comment.authorEmpId)}{mine && ' (you)'}</strong>{' '}
                 {comment.createdAt && <time dateTime={parseTime(comment.createdAt).toISOString()}>{timeAgo(comment.createdAt)}</time>}{comment.isEdited && ', edited'}
               </p>
-              <p className="prose">{mentions(comment.content ?? '')}</p>
+              <p className="prose">{mentions(comment.content ?? '', names)}</p>
               {can('COMMENT') && (mine || can('MANAGE_MEMBERS')) && (
                 <div className="comment-actions">
                   {mine && <button type="button" className="button-text" onClick={() => setEditing(comment)}>Edit comment</button>}
@@ -63,9 +70,10 @@ export function Comments({ itemId }: { itemId: number }) {
       </ul>
       {comments.data?.more && <p className="hint">Only the first {PAGE * MOST_PAGES} comments are shown.</p>}
       {can('COMMENT') && (
-        <form onSubmit={submit}>
+        <form ref={form} onSubmit={submit}>
           <ErrorNote error={add.error} />
           <TextField label="Add a comment" maxLength={5000} required hint="Write @ and an employee id, such as @EM000123, to notify someone" value={text} onChange={(e) => setText(e.target.value)} />
+          <Mention onChoose={mention} />
           <button type="submit" disabled={add.isPending || !text.trim()}>{add.isPending ? 'Sending…' : 'Comment'}</button>
         </form>
       )}
@@ -102,7 +110,31 @@ function EditComment({ comment, path, onClose }: { comment: Comment; path: { pro
   )
 }
 
-/** The text stays text. Only the mentions are set in bold. */
-function mentions(content: string) {
-  return content.split(/(@EM\d+)/i).map((part, i) => (i % 2 ? <strong key={i} className="mention">{part}</strong> : part))
+/** The members by name, because the API needs their ids in the text. Loaded when opened. */
+function Mention({ onChoose }: { onChoose: (empId: string) => void }) {
+  const { projectId } = useProject()
+  const names = useNames(projectId)
+  const me = useMe().data
+  const [open, setOpen] = useState(false)
+  const members = useQuery({
+    queryKey: ['project', projectId, 'members', 'all'],
+    queryFn: () => data(api.GET('/projects/{projectId}/members', { params: { path: { projectId }, query: { size: 100 } } })),
+    enabled: open,
+  })
+  const others = members.data?.content?.filter((m) => m.empId !== me?.empId)
+  return (
+    <details className="mention-list" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Mention a member</summary>
+      <ErrorNote error={members.error} />
+      {others?.length === 0 && <p className="hint">This project has no other members.</p>}
+      <div className="row-actions">
+        {others?.map((m) => <button key={m.id} type="button" className="button-quiet" onClick={() => { setOpen(false); onChoose(m.empId!) }}>{names.of(m.empId)}</button>)}
+      </div>
+    </details>
+  )
+}
+
+/** The text stays text. Only the mentions are set in bold, with the name instead of the id. */
+function mentions(content: string, names: Names) {
+  return content.split(/(@EM\d+)/i).map((part, i) => (i % 2 ? <strong key={i} className="mention">@{names.of(part.slice(1).toUpperCase())}</strong> : part))
 }

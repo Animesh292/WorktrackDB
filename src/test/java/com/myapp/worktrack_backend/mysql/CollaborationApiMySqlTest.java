@@ -54,6 +54,34 @@ class CollaborationApiMySqlTest extends MySqlApiTestBase {
         return as(actor, "DELETE", path() + "/comments/" + id, null);
     }
 
+    private String people(long actor) {
+        Reply r = as(actor, "GET", "/projects/" + p + "/members/people", null);
+        assertEquals(200, r.status(), r.toString());
+        return StreamSupport.stream(r.json().spliterator(), false)
+                .map(n -> n.get("empId").asString() + (n.get("firstName").isNull() ? "" : " " + n.get("firstName").asString() + " " + n.get("lastName").asString()))
+                .collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    @Test
+    void peopleAreThoseWhoseIdsTheProjectShows() {
+        named(STAFF_D1, "Ravi", "Kumar");
+        named(OUTSIDER, "Not", "Shown");
+        String before = emp(ADMIN_D1) + ", " + emp(STAFF_D1) + " Ravi Kumar, " + emp(MANAGER) + ", " + emp(VIEWER);
+        assertEquals(before, people(VIEWER));
+        assertEquals(before, people(ADMIN_D1));
+
+        // Somebody who only commented, and a member who has left, stay known
+        id(comment(TEMP_SA, "hello"));
+        jdbc.update("delete from activity_logs");
+        jdbc.update("update project_members set status = 'REMOVED' where employee_id = ?", STAFF_D1);
+        assertTrue(people(VIEWER).contains(emp(TEMP_SA)));
+        assertTrue(people(VIEWER).contains("Ravi Kumar"));
+        for (long outside : List.of(OUTSIDER, STAFF_D1, STAFF_D2, ADMIN_D2)) {
+            assertEquals(403, as(outside, "GET", "/projects/" + p + "/members/people", null).status());
+        }
+        assertEquals(404, as(TEMP_SA, "GET", "/projects/999999/members/people", null).status());
+    }
+
     private static long id(Reply r) {
         assertEquals(201, r.status(), r.toString());
         return r.json().get("id").asLong();

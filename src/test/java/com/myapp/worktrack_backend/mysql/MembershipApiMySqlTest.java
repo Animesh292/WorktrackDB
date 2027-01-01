@@ -243,7 +243,7 @@ class MembershipApiMySqlTest extends MySqlApiTestBase {
         member(ADMIN_D1, p, STAFF_D1, "OWNER");
         remove(ADMIN_D1, STAFF_D1);
         for (long actor : List.of(STAFF_D1, STAFF2_D1, STAFF_D2, ADMIN_D2, ADMIN_W2)) {
-            for (String path : List.of("", "/members", "/work-items", "/backlog", "/sprints", "/activity", "/metrics", "/members/me/permissions")) {
+            for (String path : List.of("", "/members", "/members/people", "/work-items", "/backlog", "/sprints", "/activity", "/metrics", "/members/me/permissions")) {
                 assertEquals(403, as(actor, "GET", "/projects/" + p + path, null).status(), actor + path);
             }
             assertEquals(403, add(actor, OTHER, "VIEWER").status());

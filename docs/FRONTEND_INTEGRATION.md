@@ -99,7 +99,7 @@ Sprints: `PLANNED` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED` or `CANCE
 - Null in `PUT .../work-items/{id}` means "leave unchanged". To empty a field, name it in `clear`: `{ "clear": ["dueDate"] }`.
 - The assignee is removed with `PATCH .../assignee` and `{ "assigneeEmpId": null }`.
 - Approving a registration returns the temporary password once. Show it to the Admin immediately, it cannot be read again.
-- People appear by employee id. The API returns names only for department heads and for applications.
+- Most answers name people by employee id only. `GET /projects/{projectId}/members/people` returns the names for all ids that appear in a project. The employee list of a department, the department overview and applications contain names. A name can be null.
 - `GET /projects/{id}/sprints/active` and `/members/me` give 404 when there is none. That is normal, not an error to show.
 - Nothing is pushed. Ask `GET /notifications/unread-count` from time to time, for example every 60 seconds while the page is visible.
 - A notification's `link` is a path such as `/projects/1/work-items/2`. Use the same paths in the frontend.

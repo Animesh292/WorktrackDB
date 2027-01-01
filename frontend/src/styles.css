@@ -227,3 +227,7 @@ thead th { font-size: .9rem; color: var(--muted); border: 0; }
 @media (prefers-reduced-motion: reduce) {
   .train { animation: none; offset-distance: 45%; }
 }
+
+.mention-list { margin: 0 0 1rem; }
+.mention-list summary { cursor: pointer; width: fit-content; padding: .35rem 0; color: var(--brand); text-decoration: underline; text-underline-offset: .2em; }
+.mention-list .row-actions { margin-top: .5rem; }

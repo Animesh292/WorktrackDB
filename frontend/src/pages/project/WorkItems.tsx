@@ -6,6 +6,7 @@ import { useMe } from '../../auth/useMe'
 import { ItemRow } from '../../components/ItemRow'
 import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { PRIORITY_LABEL, TYPE_LABEL, useAssignees, type ItemType, type Priority } from '../../work/item'
+import { useNames } from '../../work/names'
 import { useProject } from '../../work/project'
 import { STATUS_LABEL, type WorkStatus } from '../../work/status'
 import { ItemEditor } from './ItemEditor'
@@ -22,6 +23,7 @@ export function WorkItems() {
   const page = usePage()
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState(params.get('q') ?? '')
+  const names = useNames(projectId)
   const assignees = useAssignees(projectId)
   const assignee = params.get('assignee') ?? ''
   const query = {
@@ -74,7 +76,7 @@ export function WorkItems() {
         <SelectField label="Assignee" value={assignee} onChange={(e) => choose('assignee', e.target.value)}>
           <option value="">Everyone</option>
           <option value="none">Unassigned</option>
-          {assignees.map((a) => <option key={a.empId} value={a.empId}>{a.empId}{a.empId === me?.empId && ' (you)'}</option>)}
+          {assignees.map((a) => <option key={a.empId} value={a.empId}>{names.withId(a.empId)}{a.empId === me?.empId && ' (you)'}</option>)}
         </SelectField>
         <SelectField label="Due" value={params.get('overdue') ?? ''} onChange={(e) => choose('overdue', e.target.value)}>
           <option value="">Any time</option>

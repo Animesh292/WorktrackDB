@@ -10,6 +10,7 @@ import { Journey } from '../../components/Track'
 import { Dialog, ErrorNote, SelectField } from '../../components/ui'
 import { longDate } from '../../work/dates'
 import { canEdit, nextSteps, PARENT_TYPES, PRIORITY_LABEL, stepLabel, TYPE_LABEL, useAssignees, type Item } from '../../work/item'
+import { useNames } from '../../work/names'
 import { useChange, useProject } from '../../work/project'
 import { LINE, STATUS_LABEL, type WorkStatus } from '../../work/status'
 import { Comments } from './Comments'
@@ -26,6 +27,7 @@ export function WorkItemPage() {
 function ItemPage({ itemId }: { itemId: number }) {
   const { project, projectId, can, permissions } = useProject()
   const me = useMe().data
+  const names = useNames(projectId)
   const path = { projectId, itemId }
   const valid = Number.isInteger(itemId) && itemId > 0
   const item = useQuery({ queryKey: ['work', projectId, 'item', itemId], queryFn: () => data(api.GET('/projects/{projectId}/work-items/{itemId}', { params: { path } })), enabled: valid })
@@ -87,7 +89,7 @@ function ItemPage({ itemId }: { itemId: number }) {
           <dl className="details">
             <dt>Assignee</dt>
             <dd>
-              {it.assigneeEmpId ?? 'Nobody'}{it.assigneeEmpId && it.assigneeEmpId === me?.empId && ' (you)'}
+              {it.assigneeEmpId ? names.of(it.assigneeEmpId) : 'Nobody'}{it.assigneeEmpId && it.assigneeEmpId === me?.empId && ' (you)'}
               {can('ASSIGN_WORK_ITEMS') && <> <button type="button" className="button-text" onClick={() => setDialog('assign')}>Change assignee</button></>}
             </dd>
             <dt>Type</dt><dd>{it.type && TYPE_LABEL[it.type]}</dd>
@@ -97,7 +99,7 @@ function ItemPage({ itemId }: { itemId: number }) {
             <dt>Due</dt><dd>{it.dueDate ? longDate(it.dueDate) : 'Not set'}</dd>
             {it.parentId && <><dt>Belongs to</dt><dd><Link to={`/projects/${projectId}/work-items/${it.parentId}`}>{it.parentKey} {it.parentTitle}</Link></dd></>}
             <dt>Sprint</dt><dd>{sprintId ? <Link to={`/projects/${projectId}/sprints/${sprintId}`}>{sprint.data?.name ?? 'Open the sprint'}</Link> : 'None'}</dd>
-            <dt>Reported by</dt><dd>{it.reporterEmpId}</dd>
+            <dt>Reported by</dt><dd>{names.of(it.reporterEmpId)}</dd>
           </dl>
         </section>
       </div>
@@ -118,7 +120,7 @@ function ItemPage({ itemId }: { itemId: number }) {
         <Comments itemId={itemId} />
         <section aria-labelledby="history">
           <h2 id="history">History</h2>
-          <ActivityList queryKey={['work', projectId, 'activity', itemId]} load={(page) => data(api.GET('/projects/{projectId}/activity/{entityType}/{entityId}', { params: { path: { projectId, entityType: 'WORK_ITEM', entityId: itemId }, query: { page, size: 10 } } }))} />
+          <ActivityList projectId={projectId} queryKey={['work', projectId, 'activity', itemId]} load={(page) => data(api.GET('/projects/{projectId}/activity/{entityType}/{entityId}', { params: { path: { projectId, entityType: 'WORK_ITEM', entityId: itemId }, query: { page, size: 10 } } }))} />
         </section>
       </div>
 
@@ -142,6 +144,7 @@ function ItemPage({ itemId }: { itemId: number }) {
 function Assign({ item, onClose }: { item: Item; onClose: () => void }) {
   const { projectId } = useProject()
   const me = useMe().data
+  const names = useNames(projectId)
   const assignees = useAssignees(projectId)
   const [empId, setEmpId] = useState(item.assigneeEmpId ?? '')
   const assign = useChange(
@@ -155,8 +158,8 @@ function Assign({ item, onClose }: { item: Item; onClose: () => void }) {
         <ErrorNote error={assign.error} />
         <SelectField label="Assignee" value={empId} onChange={(e) => setEmpId(e.target.value)}>
           <option value="">Nobody</option>
-          {item.assigneeEmpId && !assignees.some((a) => a.empId === item.assigneeEmpId) && <option>{item.assigneeEmpId}</option>}
-          {assignees.map((a) => <option key={a.empId} value={a.empId}>{a.empId}{a.empId === me?.empId && ' (you)'}, {a.role}</option>)}
+          {item.assigneeEmpId && !assignees.some((a) => a.empId === item.assigneeEmpId) && <option value={item.assigneeEmpId}>{names.withId(item.assigneeEmpId)}</option>}
+          {assignees.map((a) => <option key={a.empId} value={a.empId}>{names.withId(a.empId)}{a.empId === me?.empId && ' (you)'}, {a.role}</option>)}
         </SelectField>
         <div className="actions">
           <button type="submit" disabled={assign.isPending || empId === (item.assigneeEmpId ?? '')}>Save</button>

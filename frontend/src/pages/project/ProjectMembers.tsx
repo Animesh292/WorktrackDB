@@ -5,6 +5,7 @@ import type { components } from '../../api/schema'
 import { ApiError } from '../../api/errors'
 import { useMe } from '../../auth/useMe'
 import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
+import { nameAndId, useNames } from '../../work/names'
 import { ROLE_LABEL, ROLES, useChange, useProject, type ProjectRole } from '../../work/project'
 
 type Member = components['schemas']['ProjectMemberResponseDTO']
@@ -13,6 +14,7 @@ type Open = { kind: 'add' } | { kind: 'role' | 'remove' | 'transfer'; member: Me
 export function ProjectMembers() {
   const { projectId, can, permissions } = useProject()
   const me = useMe().data
+  const names = useNames(projectId)
   const page = usePage()
   const [open, setOpen] = useState<Open>(null)
   const members = useQuery({
@@ -38,7 +40,7 @@ export function ProjectMembers() {
           const editable = owner ? manageOwners : manage
           return (
             <li key={member.id}>
-              <div><strong>{member.empId}{member.empId === me?.empId && ' (you)'}</strong><span>{member.role && ROLE_LABEL[member.role]}</span></div>
+              <div><strong>{names.of(member.empId)}{member.empId === me?.empId && ' (you)'}</strong><span>{member.role && ROLE_LABEL[member.role]}, {member.empId}</span></div>
               {editable && (
                 <div className="actions">
                   {owner && <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'transfer', member })}>Transfer ownership</button>}
@@ -67,7 +69,7 @@ function RoleSelect({ value, onChange, owners, label = 'Role' }: { value: Projec
   )
 }
 
-/** Only administrators may list a department, and the API knows no names, so others type the employee id. */
+/** Only administrators may list a department, so others type the employee id. */
 function useColleagues() {
   const { project } = useProject()
   const me = useMe().data
@@ -90,7 +92,7 @@ function AddMember({ owners, onClose }: { owners: boolean; onClose: () => void }
       <form onSubmit={submit}>
         <ErrorNote error={add.error} />
         <Field label="Employee id" required placeholder="EM000123" list="colleagues" autoComplete="off" error={add.error instanceof ApiError ? add.error.fieldErrors.empId : undefined} value={empId} onChange={(e) => setEmpId(e.target.value)} />
-        <datalist id="colleagues">{colleagues.map((c) => <option key={c.empId} value={c.empId}>{c.role}</option>)}</datalist>
+        <datalist id="colleagues">{colleagues.map((c) => <option key={c.empId} value={c.empId}>{nameAndId(c)}, {c.role}</option>)}</datalist>
         <RoleSelect value={role} onChange={setRole} owners={owners} />
         <Buttons action="Add" pending={add.isPending} onClose={onClose} />
       </form>
@@ -100,11 +102,12 @@ function AddMember({ owners, onClose }: { owners: boolean; onClose: () => void }
 
 function ChangeRole({ member, owners, onClose }: { member: Member; owners: boolean; onClose: () => void }) {
   const { projectId } = useProject()
+  const names = useNames(projectId)
   const [role, setRole] = useState<ProjectRole>(member.role ?? 'VIEWER')
   const change = useChange(() => data(api.PUT('/projects/{projectId}/members/{memberId}/role', { params: { path: { projectId, memberId: member.id! } }, body: { role } })), onClose)
   const submit = (event: FormEvent) => { event.preventDefault(); change.mutate(undefined) }
   return (
-    <Dialog title={`Change the role of ${member.empId}`} onClose={onClose}>
+    <Dialog title={`Change the role of ${names.withId(member.empId)}`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorNote error={change.error} />
         <RoleSelect value={role} onChange={setRole} owners={owners} />
@@ -117,13 +120,14 @@ function ChangeRole({ member, owners, onClose }: { member: Member; owners: boole
 
 function RemoveMember({ member, onClose }: { member: Member; onClose: () => void }) {
   const { projectId } = useProject()
+  const names = useNames(projectId)
   const remove = useChange(() => data(api.DELETE('/projects/{projectId}/members/{memberId}', { params: { path: { projectId, memberId: member.id! } } })), onClose)
   const submit = (event: FormEvent) => { event.preventDefault(); remove.mutate(undefined) }
   return (
-    <Dialog title={`Remove ${member.empId} from the project?`} onClose={onClose}>
+    <Dialog title={`Remove ${names.withId(member.empId)} from the project?`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorNote error={remove.error} />
-        <p>Their open items become unassigned. Finished work stays with their id, and they can be added again.</p>
+        <p>Their open items become unassigned. Finished work stays in their name, and they can be added again.</p>
         <Buttons action="Remove" pending={remove.isPending} onClose={onClose} />
       </form>
     </Dialog>
@@ -132,6 +136,7 @@ function RemoveMember({ member, onClose }: { member: Member; onClose: () => void
 
 function TransferOwnership({ member, onClose }: { member: Member; onClose: () => void }) {
   const { projectId } = useProject()
+  const names = useNames(projectId)
   const [next, setNext] = useState('')
   const [after, setAfter] = useState<'MANAGER' | 'CONTRIBUTOR' | 'VIEWER'>('MANAGER')
   const members = useQuery({
@@ -144,14 +149,14 @@ function TransferOwnership({ member, onClose }: { member: Member; onClose: () =>
   )
   const submit = (event: FormEvent) => { event.preventDefault(); transfer.mutate(undefined) }
   return (
-    <Dialog title={`Transfer the ownership of ${member.empId}`} onClose={onClose}>
+    <Dialog title={`Transfer the ownership of ${names.withId(member.empId)}`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorNote error={transfer.error ?? members.error} />
         <SelectField label="New owner" required value={next} onChange={(e) => setNext(e.target.value)}>
           <option value="">Choose a member</option>
-          {members.data?.content?.filter((m) => m.role !== 'OWNER').map((m) => <option key={m.id} value={m.empId}>{m.empId}, {m.role && ROLE_LABEL[m.role]}</option>)}
+          {members.data?.content?.filter((m) => m.role !== 'OWNER').map((m) => <option key={m.id} value={m.empId}>{names.withId(m.empId)}, {m.role && ROLE_LABEL[m.role]}</option>)}
         </SelectField>
-        <RoleSelect label={`New role of ${member.empId}`} value={after} onChange={(role) => role !== 'OWNER' && setAfter(role)} owners={false} />
+        <RoleSelect label={`New role of ${names.of(member.empId)}`} value={after} onChange={(role) => role !== 'OWNER' && setAfter(role)} owners={false} />
         <Buttons action="Transfer" pending={transfer.isPending} onClose={onClose} />
       </form>
     </Dialog>

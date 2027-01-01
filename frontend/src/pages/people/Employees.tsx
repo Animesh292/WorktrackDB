@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { api, data } from '../../api/client'
 import { useMe } from '../../auth/useMe'
 import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
+import { nameAndId, personName } from '../../work/names'
 import { actionsFor, rolesToGive, type Action, type Employee, type SystemRole } from '../../work/people'
 import { useChange } from '../../work/project'
 import { placeKey, useDepartments, type Place } from './useDepartments'
@@ -43,7 +44,7 @@ export function Employees() {
       )}
       {everywhere && place && (
         <p className="note">
-          <span>Department head: <strong>{place.head ?? 'nobody'}</strong>{!place.head && '. Applications to this department cannot be approved without one.'}</span>
+          <span>Department head: <strong>{place.head ? place.headName : 'nobody'}</strong>{!place.head && '. Applications to this department cannot be approved without one.'}</span>
           <span className="row-actions">
             <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'head' })}>{place.head ? 'Replace' : 'Appoint'}</button>
             {place.head && <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'clear-head' })}>Remove</button>}
@@ -58,8 +59,8 @@ export function Employees() {
           <li key={e.empId} className="item-row">
             <span className={`status tone-${TONE[e.employeeStatus ?? 'Active']}`}>{e.employeeStatus}</span>
             <div>
-              <strong>{e.empId}{e.empId === me?.empId && ' (you)'}</strong>
-              <span>{e.role}</span>
+              <strong>{personName(e)}{e.empId === me?.empId && ' (you)'}</strong>
+              <span>{e.role}, {e.empId}</span>
             </div>
             <span className="when">{[`${e.openItems} open`, `${e.inReviewItems} in review`, e.blockedItems ? `${e.blockedItems} blocked` : '', e.overdueItems ? `${e.overdueItems} overdue` : '', `${e.completedItems} completed`].filter(Boolean).join(', ')}</span>
             {me && actionsFor(me, e).length > 0 && (
@@ -100,7 +101,7 @@ function ActionDialog({ action, employee, onClose }: { action: Action; employee:
   }, onClose)
   const submit = (event: FormEvent) => { event.preventDefault(); run.mutate(undefined) }
   return (
-    <Dialog title={`${LABEL[action]}: ${empId}`} onClose={onClose}>
+    <Dialog title={`${LABEL[action]}: ${nameAndId(employee)}`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorNote error={run.error} />
         <p>{TEXT[action]}</p>
@@ -154,7 +155,7 @@ function AppointHead({ place, onClose }: { place: Place; onClose: () => void }) 
       <form onSubmit={submit}>
         <ErrorNote error={appoint.error} />
         <Field label="Employee id" required list="admins" autoComplete="off" hint={`An active Admin of ${place.workspaceName}, also of another department`} value={empId} onChange={(e) => setEmpId(e.target.value)} />
-        <datalist id="admins">{admins.map((a) => <option key={a.empId} value={a.empId} />)}</datalist>
+        <datalist id="admins">{admins.map((a) => <option key={a.empId} value={a.empId}>{personName(a)}</option>)}</datalist>
         <div className="actions">
           <button type="submit" disabled={appoint.isPending}>Appoint</button>
           <button type="button" className="button-quiet" onClick={onClose}>Cancel</button>
@@ -169,7 +170,7 @@ function ClearHead({ place, onClose }: { place: Place; onClose: () => void }) {
   return (
     <Dialog title={`Remove the head of ${place.deptName}?`} onClose={onClose}>
       <ErrorNote error={clear.error} />
-      <p>{place.head} stays an employee with the same role. Applications to this department cannot be approved until a new head is appointed.</p>
+      <p>{place.headName} stays an employee with the same role. Applications to this department cannot be approved until a new head is appointed.</p>
       <div className="actions">
         <button type="button" disabled={clear.isPending} onClick={() => clear.mutate(undefined)}>Remove head</button>
         <button type="button" className="button-quiet" onClick={onClose}>Not now</button>

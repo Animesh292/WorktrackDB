@@ -79,7 +79,7 @@ test('members are added, changed, made owner and removed', async ({ page, reques
 
   await row(page, 'EM000002').getByRole('button', { name: 'Transfer ownership' }).click()
   await dialog(page).getByLabel('New owner').selectOption('EM000004')
-  await dialog(page).getByLabel('New role of EM000002').selectOption('Contributor')
+  await dialog(page).getByLabel('New role of Kiran Shah').selectOption('Contributor')
   await button(page, 'Transfer').click()
   await expect(row(page, 'EM000004')).toContainText('Owner')
   await expect(row(page, 'EM000002')).toContainText('Contributor')

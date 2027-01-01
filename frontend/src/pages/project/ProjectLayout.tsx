@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useParams } from 'react-router'
 import { Hero } from '../../components/Hero'
 import { Track } from '../../components/Track'
 import { ErrorNote } from '../../components/ui'
+import { useNames } from '../../work/names'
 import { useProject, useProjectQueries, type ProjectContext } from '../../work/project'
 import { workLine } from '../../work/status'
 import { Status } from '../Projects'
@@ -10,6 +11,7 @@ import { Status } from '../Projects'
 export function ProjectGate() {
   const projectId = Number(useParams().projectId)
   const { project, permissions } = useProjectQueries(projectId)
+  useNames(projectId) // loaded together with the project, so that the pages below do not show the ids first
   const place = <Link to="/projects">Projects</Link>
   if (!Number.isInteger(projectId) || projectId <= 0) return <Hero place={place} title="Project not found" />
   const error = project.error ?? permissions.error

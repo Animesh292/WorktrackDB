@@ -6,12 +6,14 @@ import { ApiError } from '../../api/errors'
 import { useMe } from '../../auth/useMe'
 import { ErrorNote, Field, SelectField, TextField } from '../../components/ui'
 import { changesOf, EMPTY_ITEM, formOf, PARENT_TYPES, PRIORITY_LABEL, TYPE_LABEL, useAssignees, type Item, type ItemForm, type ItemType, type Priority } from '../../work/item'
+import { useNames } from '../../work/names'
 import { useChange, useProject } from '../../work/project'
 
 /** Creates an item, optionally below a parent, or edits the given one. The type cannot change later. */
 export function ItemEditor({ item, parent, onClose }: { item?: Item; parent?: Item; onClose: () => void }) {
   const { projectId, can } = useProject()
   const me = useMe().data
+  const names = useNames(projectId)
   const navigate = useNavigate()
   const types = (Object.keys(TYPE_LABEL) as ItemType[]).filter((t) => !parent || (parent.type && PARENT_TYPES[t].includes(parent.type)))
   const [type, setType] = useState<ItemType>(item?.type ?? (types.includes('WORK_ITEM') ? 'WORK_ITEM' : types[0] ?? 'WORK_ITEM'))
@@ -74,7 +76,7 @@ export function ItemEditor({ item, parent, onClose }: { item?: Item; parent?: It
         {assign && (
           <SelectField label="Assignee (optional)" value={assignee} error={fields.assigneeEmpId} onChange={(e) => setAssignee(e.target.value)}>
             <option value="">Nobody yet</option>
-            {assignees.map((a) => <option key={a.empId} value={a.empId}>{a.empId}{a.empId === me?.empId && ' (you)'}, {a.role}</option>)}
+            {assignees.map((a) => <option key={a.empId} value={a.empId}>{names.withId(a.empId)}{a.empId === me?.empId && ' (you)'}, {a.role}</option>)}
           </SelectField>
         )}
         <Field label="Estimate in points (optional)" type="number" min={0} max={2147483647} step={1} {...bind('estimationPoints')} />

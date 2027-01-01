@@ -48,6 +48,41 @@ test('the history tells what changed, in words', async ({ page, request }) => {
   await expect(page.getByText('IN_PROGRESS')).toHaveCount(0)
 })
 
+test('people appear by name everywhere, and a former member too', async ({ page, request }) => {
+  const { admin, path } = await project(request, 'NAMES', 'Names project')
+  const item = await admin('POST', `${path}/work-items`, { title: 'Whose is it', type: 'WORK_ITEM', assigneeEmpId: 'EM000004' })
+  const { id } = await admin('POST', `${path}/members`, { empId: 'EM000003', role: 'VIEWER' })
+  await admin('DELETE', `${path}/members/${id}`)
+  await open(page, RAVI, `${path}/work-items/${item.id}`)
+  await expect(page.getByText('Ravi Iyer (you)')).toBeVisible()
+  await page.getByText('Mention a member').click()
+  await button(page, 'Kiran Shah').click()
+  await expect(page.getByLabel('Add a comment')).toBeFocused()
+  await expect(page.getByLabel('Add a comment')).toHaveValue('@EM000002 ')
+  await page.keyboard.type('please look')
+  await button(page, 'Comment').click()
+  await expect(comments(page)).toContainText('Ravi Iyer (you)')
+  await expect(comments(page)).toContainText('@Kiran Shah please look')
+  await expect(history(page).filter({ hasText: 'Kiran Shah created' })).toHaveCount(1)
+  await page.goto(`${path}/history`)
+  await expect(history(page).filter({ hasText: 'Kiran Shah added Noor Khan as viewer' })).toHaveCount(1)
+  await expect(history(page).filter({ hasText: 'Kiran Shah removed Noor Khan' })).toHaveCount(1)
+  for (const tab of ['history', 'work-items', '']) {
+    await page.goto(`${path}/${tab}`)
+    await expect(page.getByRole('main')).toContainText(/Kiran Shah|Ravi Iyer/)
+    await expect(page.getByRole('main').getByText(/^(?!.*\().*EM0/)).toHaveCount(0)
+  }
+  await open(page, KIRAN, '/notifications')
+  await expect(notes(page).first()).toContainText('Ravi Iyer: Whose is it')
+})
+
+test('without names the ids are shown', async ({ page, request }) => {
+  const { path } = await project(request, 'IDS', 'Ids project')
+  await page.route(`${BACKEND}${path}/members/people`, (route) => route.fulfill({ status: 500, body: 'oops', headers: { 'Access-Control-Allow-Origin': '*' } }))
+  await open(page, RAVI, path)
+  await expect(page.getByRole('definition').filter({ hasText: 'EM000002' })).toBeVisible()
+})
+
 test('a notification is counted, leads to the item and is then read', async ({ page, request }) => {
   const { admin, path } = await project(request, 'NOTE', 'Note project')
   const ravi = await apiAs(request, RAVI)

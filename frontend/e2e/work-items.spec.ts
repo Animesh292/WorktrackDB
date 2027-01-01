@@ -17,7 +17,7 @@ test('an item travels from creation over review to completion', async ({ page, r
   await button(page, 'New item').click()
   await dialog(page).getByLabel('Title').fill('Print the <i>invoice</i>')
   await dialog(page).getByLabel('Priority').selectOption('High')
-  await dialog(page).getByLabel('Assignee').selectOption({ label: 'EM000004, Contributor' })
+  await dialog(page).getByLabel('Assignee').selectOption({ label: 'Ravi Iyer (EM000004), Contributor' })
   await dialog(page).getByLabel('Estimate').fill('0')
   await dialog(page).getByLabel('Due date').fill('2030-05-01')
   await button(page, 'Create item').click()
@@ -146,7 +146,7 @@ test('an assignee is set and removed', async ({ page, request }) => {
   const { admin, path, projectId } = await project(request, 'WHO', 'Who project')
   const item = await admin('POST', `${path}/work-items`, { title: 'Somebody do this', type: 'WORK_ITEM' })
   await open(page, KIRAN, `/projects/${projectId}/work-items/${item.id}`)
-  for (const [choice, shown] of [['EM000004, Contributor', 'EM000004'], ['Nobody', 'Nobody']] as const) {
+  for (const [choice, shown] of [['Ravi Iyer (EM000004), Contributor', 'Ravi Iyer'], ['Nobody', 'Nobody']] as const) {
     await button(page, 'Change assignee').click()
     await dialog(page).getByLabel('Assignee').selectOption({ label: choice })
     await button(page, 'Save').click()

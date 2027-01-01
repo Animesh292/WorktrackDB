@@ -7,6 +7,8 @@ public record DepartmentOverviewDTO(
         String deptId,
         String deptName,
         String departmentHeadEmpId,
+        String departmentHeadFirstName,
+        String departmentHeadLastName,
         long employees,
         long openProjects,
         long activeSprints,

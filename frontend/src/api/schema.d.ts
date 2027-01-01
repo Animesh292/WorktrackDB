@@ -398,6 +398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/members/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Names of everyone whose employee id appears in the project
+         * @description Members, also former ones, and whoever created the project or reported, was assigned, commented on or changed something in it.
+         */
+        get: operations["getProjectPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/members/me": {
         parameters: {
             query?: never;
@@ -1277,6 +1297,8 @@ export interface components {
             deptId?: string;
             deptName?: string;
             departmentHeadEmpId?: string;
+            departmentHeadFirstName?: string;
+            departmentHeadLastName?: string;
             /** Format: int64 */
             employees?: number;
             /** Format: int64 */
@@ -1311,6 +1333,8 @@ export interface components {
         };
         EmployeeProgressDTO: {
             empId?: string;
+            firstName?: string;
+            lastName?: string;
             role?: components["schemas"]["SystemRole"];
             employeeStatus?: components["schemas"]["EmployeeStatus"];
             /** Format: int64 */
@@ -1650,6 +1674,12 @@ export interface components {
              * @example 2027-01-01T14:30:00
              */
             updatedAt?: string;
+        };
+        /** @description Both names are null for an account without a registration, such as the first Super-Admin */
+        ProjectPersonDTO: {
+            empId?: string;
+            firstName?: string;
+            lastName?: string;
         };
         ProjectMetricsDTO: {
             /** Format: int64 */
@@ -2762,6 +2792,32 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getProjectPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPersonDTO"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getMyMembership: {

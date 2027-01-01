@@ -5,6 +5,7 @@ import com.myapp.worktrack_backend.registration.dto.TransferOwnershipRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.MyProjectPermissionsDTO;
 import com.myapp.worktrack_backend.registration.dto.AddProjectMemberRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.ProjectMemberResponseDTO;
+import com.myapp.worktrack_backend.registration.dto.ProjectPersonDTO;
 import com.myapp.worktrack_backend.registration.dto.UpdateMemberRoleRequestDTO;
 import com.myapp.worktrack_backend.registration.service.ProjectMemberService;
 import jakarta.validation.Valid;
@@ -49,6 +50,12 @@ public class ProjectMemberController {
             @PageableDefault(size = 20) Pageable pageable) {
         Page<ProjectMemberResponseDTO> response = projectMemberService.getProjectMembers(projectId, pageable);
         return ResponseEntity.ok(response);
+    }
+
+    /** The names of everyone whose employee id appears in the project, also of former members. */
+    @GetMapping("/people")
+    public ResponseEntity<List<ProjectPersonDTO>> getPeople(@PathVariable Long projectId) {
+        return ResponseEntity.ok(projectMemberService.getPeople(projectId));
     }
 
     @GetMapping("/me")

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, data } from '../../api/client'
+import { personName } from '../../work/names'
 import { useMe } from '../../auth/useMe'
 
-export type Place = { workspaceId: number; workspaceName: string; deptId: string; deptName: string; head?: string }
+export type Place = { workspaceId: number; workspaceName: string; deptId: string; deptName: string; head?: string; headName?: string }
 
 /** The departments the person looks after: their own, or every department for a Super-Admin. */
 export function useDepartments() {
@@ -14,7 +15,7 @@ export function useDepartments() {
       const places: Place[] = []
       for (let page = 0; page < 20; page++) {
         const result = await data(api.GET('/dashboards/super-admin/departments', { params: { query: { page, size: 100 } } }))
-        places.push(...(result.content ?? []).map((d) => ({ workspaceId: d.workspaceId!, workspaceName: d.workspaceName ?? '', deptId: d.deptId!, deptName: d.deptName ?? '', head: d.departmentHeadEmpId })))
+        places.push(...(result.content ?? []).map((d) => ({ workspaceId: d.workspaceId!, workspaceName: d.workspaceName ?? '', deptId: d.deptId!, deptName: d.deptName ?? '', head: d.departmentHeadEmpId, headName: personName({ empId: d.departmentHeadEmpId, firstName: d.departmentHeadFirstName, lastName: d.departmentHeadLastName }) })))
         if (result.last !== false) break
       }
       return places

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, data } from '../api/client'
 import type { components } from '../api/schema'
+import { personName } from '../work/names'
 import { session } from './session'
 
 export type Me = components['schemas']['MyProfileDTO']
@@ -16,5 +17,5 @@ export function useMe() {
 }
 
 export function displayName(me: Me): string {
-  return [me.firstName, me.lastName].filter(Boolean).join(' ') || me.empId || 'Your account'
+  return personName(me) || 'Your account'
 }

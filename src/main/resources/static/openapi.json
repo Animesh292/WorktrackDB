@@ -1423,6 +1423,54 @@
         }
       }
     },
+    "/projects/{projectId}/members/people": {
+      "get": {
+        "tags": [
+          "Members"
+        ],
+        "operationId": "getProjectPeople",
+        "summary": "Names of everyone whose employee id appears in the project",
+        "description": "Members, also former ones, and whoever created the project or reported, was assigned, commented on or changed something in it.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectPersonDTO"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/projects/{projectId}/members/me": {
       "get": {
         "tags": [
@@ -5139,6 +5187,12 @@
           "departmentHeadEmpId": {
             "type": "string"
           },
+          "departmentHeadFirstName": {
+            "type": "string"
+          },
+          "departmentHeadLastName": {
+            "type": "string"
+          },
           "employees": {
             "type": "integer",
             "format": "int64"
@@ -5218,6 +5272,12 @@
         "type": "object",
         "properties": {
           "empId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
             "type": "string"
           },
           "role": {
@@ -6068,6 +6128,21 @@
             "type": "string",
             "example": "2027-01-01T14:30:00",
             "description": "Local time of the server, without an offset"
+          }
+        }
+      },
+      "ProjectPersonDTO": {
+        "type": "object",
+        "description": "Both names are null for an account without a registration, such as the first Super-Admin",
+        "properties": {
+          "empId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
           }
         }
       },

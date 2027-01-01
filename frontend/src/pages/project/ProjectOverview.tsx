@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, data } from '../../api/client'
 import { Dialog, ErrorNote } from '../../components/ui'
 import { longDate } from '../../work/dates'
+import { useNames } from '../../work/names'
 import { useChange, useProject, useProjectQueries, type ProjectStatus } from '../../work/project'
 import { ProjectForm } from './ProjectForm'
 
@@ -20,6 +21,7 @@ const STEPS: Partial<Record<ProjectStatus, Step[]>> = {
 
 export function ProjectOverview() {
   const { project, projectId, can, permissions } = useProject()
+  const names = useNames(projectId)
   const metrics = useProjectQueries(projectId).metrics
   const [editing, setEditing] = useState(false)
   const [step, setStep] = useState<Step | null>(null)
@@ -53,7 +55,7 @@ export function ProjectOverview() {
             <dt>Start</dt><dd>{project.startDate ? longDate(project.startDate) : 'Not set'}</dd>
             <dt>Target end</dt><dd>{project.targetEndDate ? longDate(project.targetEndDate) : 'Not set'}</dd>
             {project.actualCompletionDate && <><dt>Completed on</dt><dd>{longDate(project.actualCompletionDate)}</dd></>}
-            <dt>Created by</dt><dd>{project.createdByEmpId}</dd>
+            <dt>Created by</dt><dd>{names.of(project.createdByEmpId)}</dd>
           </dl>
         </section>
       </div>
