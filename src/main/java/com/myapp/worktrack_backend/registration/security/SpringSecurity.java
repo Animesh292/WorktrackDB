@@ -3,6 +3,7 @@ package com.myapp.worktrack_backend.registration.security;
 import com.myapp.worktrack_backend.registration.auth.ClientRateLimitFilter;
 import com.myapp.worktrack_backend.registration.auth.JWTAuthFilter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,6 +21,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
 
 import java.util.List;
 
@@ -75,6 +77,24 @@ public class SpringSecurity {
             .addFilterBefore(clientRateLimitFilter, JWTAuthFilter.class); // after CORS, so that browsers can read the 429
 
         return http.build();
+    }
+
+    // Spring Boot also registers every Filter bean with the servlet container, outside the security chain. Both filters
+    // belong only to the chain above, so that registration is switched off.
+    @Bean
+    public static FilterRegistrationBean<JWTAuthFilter> jwtAuthFilterRegistration(JWTAuthFilter filter) {
+        return inSecurityChainOnly(filter);
+    }
+
+    @Bean
+    public static FilterRegistrationBean<ClientRateLimitFilter> clientRateLimitFilterRegistration(ClientRateLimitFilter filter) {
+        return inSecurityChainOnly(filter);
+    }
+
+    private static <T extends Filter> FilterRegistrationBean<T> inSecurityChainOnly(T filter) {
+        FilterRegistrationBean<T> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean
