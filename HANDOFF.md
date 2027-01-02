@@ -47,6 +47,7 @@ Each stage has its own branch, which starts from the one before. The first start
 | 11. Dashboard, audit log, retiring of projects | In review | `review/frontend-10-dashboard`, contains everything. Changes the API, see "API changes with the dashboard" |
 | 12. Departments page, rollback from the audit log, dropdowns | In review | `review/frontend-11-departments-rollback`, contains everything. **Adds migration V10**, see "API changes with departments and rollback" |
 | 13. New project screen, board and plan for work items | In review | `claude/project-thread-bmtwq7`, contains everything. **Adds migration V11**, see "API changes with the board" |
+| 14. Workspaces in the application, new department pages | In review | `claude/project-thread-hrg6i5`, contains everything. No migration, see "API changes with workspaces" |
 
 All operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), the older lists and figures that `/portfolio/...` and `/audit-log` replaced (`GET /projects/mine`, `/workspaces/.../projects`, `/projects/{id}/activity`, `/dashboards/super-admin`, `/dashboards/department/{workspaceId}/{deptId}` with its `/activity` and `/sprints`, `/dashboards/staff/activity`), `/projects/{id}/members/me` and `/sprints/active`, and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
 
@@ -54,8 +55,7 @@ Limits that come from the API, not from the frontend:
 
 - To add a colleague to a project, an OWNER or MANAGER who is not an administrator types the employee id. Only administrators can list a department.
 - A date of a project can be changed but not removed.
-- Workspaces cannot be created in the application. A database administrator does that. Departments can, by a Super-Admin.
-- A department head must be an active Admin of the same workspace, and nobody can be approved into a department without a head. A new workspace therefore needs its first Admin through the database.
+- A department head must be an active Admin of the same workspace, and nobody can be approved into a department without a head. The only exception is the first Admin of a workspace, see "API changes with workspaces".
 - Someone who forgot the password asks an administrator, see "API changes with the password reset". There is no reset by email. The password of a Permanent Super-Admin is reset only in the database, see "Permanent Super-Admin recovery", case B.
 
 Checked on 2027-01-01 with the real backend and MySQL 8.0.46:
@@ -733,6 +733,20 @@ Asked for by the owner on 2027-01-01.
 
 ---
 
+## API CHANGES WITH WORKSPACES
+
+Asked for by the owner on 2027-01-02: what the application offers comes from the database and is managed on screen. There is no migration.
+
+- New, only for a Super-Admin: `GET` and `POST /admin/workspaces`, `PUT /admin/workspaces/{id}` (name, city, state, country, address, headquarters) and `PATCH .../{id}/status` (`Active`, `Inactive`). A workspace is never deleted. A name that is taken, whatever its capitals, gives 409 `DUPLICATE_WORKSPACE`. Only the service checks this, so two requests at the same moment could both pass.
+- **While a workspace is inactive, all its departments and projects rest**, as if each department were inactive. The departments keep their own status, so one that was inactive before stays inactive afterwards.
+- **First Admin.** An approval needs a head, and a head must be an Admin of the workspace, so a new workspace could not start without the database. Now `POST /admin/workspaces/{id}/departments/{deptId}/first-admin` (first name, last name, work email) creates the account, makes the person head, and returns the temporary password once. It works only while the workspace has no active Admin, otherwise 409 `WORKSPACE_HAS_ADMIN`. Also, when a Super-Admin approves an application as Admin in such a workspace, that person becomes the head.
+- The first-admin form does not ask for gender. `X` is stored.
+- `GET /dashboards/super-admin/departments` also returns `workspaceStatus` and `headEligible`.
+- The audit log records workspaces, and `EMPLOYEE_ADDED` for a first Admin. Creating, changing and closing a workspace can be rolled back by a Super-Admin. `EMPLOYEE_ADDED` cannot.
+- Still fixed in the code, because rules depend on them: the system roles, project roles, statuses and priorities, and the gender options of the registration.
+
+---
+
 ## API CHANGES WITH THE BOARD
 
 **Migration V11** adds `work_items.board_position` (`BIGINT NOT NULL DEFAULT 0`). It changes no other value. Items that were never arranged all have 0 and keep the order in which they were created.
@@ -801,6 +815,8 @@ Made while the owner was away, always the more restrictive option that is easy t
 | F-13 | Staff cannot roll back, not even an OWNER of the project, and see no IP addresses | The more restrictive reading. They can still do the opposite action by hand | `RollbackService.authorize` and `PortfolioService.getAuditLog` |
 | F-2 | The registration offers Female, Male and Other as gender | The backend stores only the first letter, so free text would be lost | Change the list in `frontend/src/pages/Register.tsx` |
 | P8-3 | Misspelled field names of the API stay (`departmantName`, `worspaceId`, `RegistrationUUID`, `Status`) | Renaming them would break an existing frontend | Rename them in the DTOs and `openapi.json` at the same moment as in the frontend |
+| W-1 | A Super-Admin creates the first Admin of a workspace directly, without an application | Nobody could be approved there otherwise | Remove the route `first-admin` in `WorkspaceAdminController` |
+| W-2 | An inactive workspace makes its departments and projects rest | Otherwise work would continue in a closed location | The workspace checks in `ProjectPermissionService.departmentInactive`, `ProjectScope.openOnly` and the queries of `WorkItemRepo`, `DashboardRepo` and `PortfolioRepo` |
 
 How changes to one project are protected: every change locks the project row first (`ProjectPermissionService.lockOpenProject`), then reads what it depends on. Changes to the same project happen one after the other, other projects are not affected.
 
@@ -1392,7 +1408,7 @@ How changes to one project are protected: every change locks the project row fir
 | changeRole endpoint | `POST /employee-action/change-role/{empId}` — DONE ✅ |
 | HOD assignment | Dedicated endpoint — DONE ✅ |
 | Flyway | See "Migration status" |
-| Workspace/Dept CRUD | Deferred to later (not in Phase 1 or 2) |
+| Workspace/Dept CRUD | In the application, by a Super-Admin. Nothing is deleted, only made inactive |
 | Project cross-dept in V1 | NO — one project = one dept = one workspace |
 | Project membership | Explicit `ProjectMember` table with roles (OWNER, MANAGER, CONTRIBUTOR, VIEWER) |
 | Staff project visibility | Staff can only see projects they belong to |

@@ -28,6 +28,7 @@ public interface PortfolioRepo extends Repository<Project, Long> {
         String getWorkspaceName();
         String getDepartmentName();
         String getDepartmentStatus();
+        String getWorkspaceStatus();
         String getLeadEmpId();
         String getLeadFirstName();
         String getLeadLastName();
@@ -45,7 +46,7 @@ public interface PortfolioRepo extends Repository<Project, Long> {
     /** The lead is the active OWNER with the lowest member id, and is missing when the project has none. */
     @Query("""
             SELECT p.projectId AS projectId, p.workspace.wId AS workspaceId, p.workspace.workspaceName AS workspaceName,
-                   d.deptName AS departmentName, d.status AS departmentStatus,
+                   d.deptName AS departmentName, d.status AS departmentStatus, p.workspace.status AS workspaceStatus,
                    e.empId AS leadEmpId, r.firstName AS leadFirstName, r.lastName AS leadLastName,
                    (SELECT COUNT(m) FROM ProjectMember m WHERE m.project = p AND m.status = 'ACTIVE') AS members
             FROM Project p

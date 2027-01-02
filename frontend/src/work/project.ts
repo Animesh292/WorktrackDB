@@ -22,7 +22,7 @@ export function readOnlyReason(project: Project, permissions: Permissions): stri
   if (!permissions.readOnly) return ''
   if (project.status === 'RETIRED') return 'This project is retired and can only be read until it is restored.'
   if (project.status === 'COMPLETED' || project.status === 'CANCELLED') return 'This project is closed and can only be read.'
-  return 'The department is inactive, so this project rests and can only be read.'
+  return 'The department or its workspace is inactive, so this project rests and can only be read.'
 }
 
 export const ROLE_LABEL: Record<ProjectRole, string> = { OWNER: 'Owner', MANAGER: 'Manager', CONTRIBUTOR: 'Contributor', VIEWER: 'Viewer' }

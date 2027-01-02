@@ -123,7 +123,7 @@ public class PortfolioService {
         long completed = items == null ? 0 : items.getCompleted();
         long blocked = items == null ? 0 : items.getBlocked();
         long overdue = items == null ? 0 : items.getOverdue();
-        boolean measured = "ACTIVE".equals(p.getStatus()) && "Active".equalsIgnoreCase(team.getDepartmentStatus());
+        boolean measured = "ACTIVE".equals(p.getStatus()) && "Active".equalsIgnoreCase(team.getDepartmentStatus()) && "Active".equalsIgnoreCase(team.getWorkspaceStatus());
         return new ProjectHealthDTO(p.getProjectId(), p.getProjectKey(), p.getName(), p.getStatus(),
                 measured ? ProjectHealth.of(p.getStartDate(), p.getTargetEndDate(), today, total, completed, blocked + overdue).name() : null,
                 team.getWorkspaceId(), team.getWorkspaceName(), p.getDeptId(), team.getDepartmentName(),
@@ -279,7 +279,7 @@ public class PortfolioService {
         Set<String> ids = page.stream().flatMap(log -> employeesIn(log).stream()).collect(Collectors.toSet());
         undone.values().forEach(log -> ids.add(log.getActorEmpId()));
         Map<String, ProjectPersonDTO> people = ids.isEmpty() ? Map.of() : portfolioRepo.people(ids).stream().collect(Collectors.toMap(ProjectPersonDTO::empId, Function.identity()));
-        Map<DepartmentWorkspace, String> departments = departmentRepo.findAllById(page.stream().flatMap(log -> departmentOf(log, projects).stream()).toList()).stream()
+        Map<DepartmentWorkspace, String> departments = departmentRepo.findAllById(page.stream().flatMap(log -> departmentOf(log, projects).stream()).filter(d -> d.getDeptId() != null).toList()).stream()
                 .collect(Collectors.toMap(Department::getDepartmentwkspc, d -> d.getDeptName() == null ? d.getDepartmentwkspc().getDeptId() : d.getDeptName()));
         boolean superAdmin = "Super-Admin".equals(actor.getRole());
         Set<DepartmentWorkspace> own = !"Admin".equals(actor.getRole()) ? Set.of() : employeeWorkspaceRepo.findDepartmentsOf(actor.getEmpId()).stream()

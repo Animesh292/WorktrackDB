@@ -58,7 +58,7 @@ test('a Super-Admin sees why a department without a head cannot take people, and
   await person(page, 'Lena Test').getByRole('button', { name: 'Approve' }).click()
   await expect(dialog(page).getByLabel('Role').getByRole('option')).toHaveText(['Staff', 'Admin', 'Super-Admin'])
   await dialog(page).getByRole('button', { name: 'Approve' }).click()
-  await expect(dialog(page).getByRole('alert')).toContainText('unoperational')
+  await expect(dialog(page).getByRole('alert')).toContainText('no head yet')
   await button(page, 'Cancel').click()
   await page.getByRole('link', { name: 'Employees' }).click()
   await page.getByLabel('Department').selectOption('Operations, Bengaluru')

@@ -214,6 +214,12 @@ public class DepartmentAdminService {
                 .orElseThrow(() -> new DepartmentNotFoundException("Department not found"));
     }
 
+    /** For a new Admin. The caller has checked the actor and holds the lock of the department. */
+    void appoint(Employee actor, Department department, Employee head) {
+        validateHodEligibility(head, department.getDepartmentwkspc().getWId());
+        changeHead(actor, department, head);
+    }
+
     private void changeHead(Employee actor, Department department, Employee head) {
         String from = department.getDepartmentHead() == null ? null : department.getDepartmentHead().getEmpId();
         String to = head == null ? null : head.getEmpId();

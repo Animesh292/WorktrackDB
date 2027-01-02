@@ -26,6 +26,9 @@ public interface EmployeeWorkspaceRepo extends JpaRepository<EmpWorkspace, EmpWo
     @Query(value = "select count(*) from emp_workspace where emp_id=:empId and work_id=:workId and dept_id=:deptId", nativeQuery = true)
     long isAssignedToWorkspaceAndDepartment(@Param("empId") String empId, @Param("workId") int workId, @Param("deptId") String deptId);
 
+    @Query(value = "select count(*) from emp_workspace ew inner join employee e on e.emp_id=ew.emp_id where ew.work_id=:workId and e.role='Admin' and e.employee_status='Active'", nativeQuery = true)
+    long countActiveAdmins(@Param("workId") int workId);
+
     @Query("SELECT new com.myapp.worktrack_backend.registration.dto.MyDepartmentDTO(d.departmentwkspc.wId, d.workspace.workspaceName, d.departmentwkspc.deptId, d.deptName)"
             + " FROM EmpWorkspace a, Department d WHERE a.empWorkspaceId.empId = :empId"
             + " AND d.departmentwkspc.wId = a.empWorkspaceId.workSpaceId AND d.departmentwkspc.deptId = a.deptId ORDER BY d.departmentwkspc.wId")

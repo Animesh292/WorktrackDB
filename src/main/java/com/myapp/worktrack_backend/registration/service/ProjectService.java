@@ -279,7 +279,7 @@ public class ProjectService {
                     "Cannot transition project from '" + oldStatus + "' to '" + newStatus + "'");
         }
         if ("ACTIVE".equals(newStatus) && projectPermissionService.departmentInactive(project)) {
-            throw new DepartmentIsInactiveException("The department of this project is inactive");
+            throw new DepartmentIsInactiveException("The department or workspace of this project is inactive");
         }
         boolean stopping = !"ACTIVE".equals(newStatus);
         if (stopping && sprintRepo.existsByProjectProjectIdAndState(projectId, SprintState.ACTIVE)) {

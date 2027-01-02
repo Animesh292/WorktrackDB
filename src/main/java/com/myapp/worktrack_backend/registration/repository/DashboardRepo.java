@@ -77,12 +77,13 @@ public interface DashboardRepo extends Repository<Project, Long> {
             + "d.departmentwkspc.wId, d.workspace.workspaceName, d.departmentwkspc.deptId, d.deptName, h.empId, r.firstName, r.lastName, "
             + "(SELECT COUNT(e) FROM Employee e, EmpWorkspace a WHERE a.empWorkspaceId.empId = e.empId AND e.employeeStatus IN ('Active', 'Suspended')"
             + " AND a.empWorkspaceId.workSpaceId = d.departmentwkspc.wId AND a.deptId = d.departmentwkspc.deptId), "
-            + "(SELECT COUNT(p) FROM Project p WHERE p.workspace.wId = d.departmentwkspc.wId AND p.deptId = d.departmentwkspc.deptId AND p.status NOT IN ('COMPLETED', 'CANCELLED', 'RETIRED') AND LOWER(d.status) = 'active'), "
+            + "(SELECT COUNT(p) FROM Project p WHERE p.workspace.wId = d.departmentwkspc.wId AND p.deptId = d.departmentwkspc.deptId AND p.status NOT IN ('COMPLETED', 'CANCELLED', 'RETIRED') AND LOWER(d.status) = 'active' AND LOWER(d.workspace.status) = 'active'), "
             + "(SELECT COUNT(s) FROM Sprint s WHERE s.project.workspace.wId = d.departmentwkspc.wId AND s.project.deptId = d.departmentwkspc.deptId AND s.state = 'ACTIVE'), "
             + DEPARTMENT_ITEMS + UNFINISHED + " AND w.status = 'BLOCKED'), "
             + DEPARTMENT_ITEMS + UNFINISHED + " AND w.dueDate < :today), "
             + DEPARTMENT_ITEMS + UNFINISHED + " AND w.status = 'IN_REVIEW'), d.status, d.capacity, d.budget, "
-            + "(SELECT COUNT(p) FROM Project p WHERE p.workspace.wId = d.departmentwkspc.wId AND p.deptId = d.departmentwkspc.deptId AND p.status IN ('DRAFT', 'ACTIVE') AND (d.status IS NULL OR LOWER(d.status) <> 'active')))"
+            + "(SELECT COUNT(p) FROM Project p WHERE p.workspace.wId = d.departmentwkspc.wId AND p.deptId = d.departmentwkspc.deptId AND p.status IN ('DRAFT', 'ACTIVE') AND (d.status IS NULL OR LOWER(d.status) <> 'active' OR d.workspace.status IS NULL OR LOWER(d.workspace.status) <> 'active')), d.workspace.status, "
+            + "CASE WHEN h.role = 'Admin' AND h.employeeStatus = 'Active' AND EXISTS (SELECT 1 FROM EmpWorkspace ha WHERE ha.empWorkspaceId.empId = h.empId AND ha.empWorkspaceId.workSpaceId = d.departmentwkspc.wId) THEN TRUE ELSE FALSE END)"
             + " FROM Department d LEFT JOIN d.departmentHead h LEFT JOIN Registration r ON r.regId = h.regId ORDER BY d.departmentwkspc.wId, d.departmentwkspc.deptId",
             countQuery = "SELECT COUNT(d) FROM Department d")
     Page<DepartmentOverviewDTO> departments(@Param("today") LocalDate today, Pageable pageable);

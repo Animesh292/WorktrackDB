@@ -6,8 +6,9 @@ import { ApiError } from './api/errors'
 import { PublicLayout, SignedInLayout } from './components/layouts'
 import { AuditLog } from './pages/AuditLog'
 import { ChangePassword } from './pages/ChangePassword'
-import { DepartmentPage } from './pages/DepartmentPage'
-import { Departments } from './pages/Departments'
+import { DepartmentPage } from './pages/organisation/DepartmentPage'
+import { Departments } from './pages/organisation/Departments'
+import { WorkspacePage } from './pages/organisation/WorkspacePage'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { ProjectGate, ProjectLayout } from './pages/project/ProjectLayout'
@@ -65,6 +66,7 @@ const router = createBrowserRouter([
       { path: '/work', element: <Work /> },
       { path: '/departments', element: <Departments /> },
       { path: '/departments/:workspaceId/:deptId', element: <DepartmentPage /> },
+      { path: '/workspaces/:workspaceId', element: <WorkspacePage /> },
       { path: '/projects', element: <Projects /> },
       {
         path: '/projects/:projectId',

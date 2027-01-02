@@ -41,6 +41,7 @@ public class RollbackService {
             "MEMBER_ADDED", "MEMBER_REMOVED", "MEMBER_ROLE_CHANGED",
             "ITEM_CREATED", "ITEM_UPDATED", "ITEM_STATUS_CHANGED", "ITEM_ASSIGNED", "ITEM_SPRINT_CHANGED",
             "SPRINT_CREATED", "SPRINT_UPDATED", "SPRINT_STARTED", "SPRINT_COMPLETED", "SPRINT_CANCELLED",
+            "WORKSPACE_CREATED", "WORKSPACE_UPDATED", "WORKSPACE_STATUS_CHANGED",
             "DEPARTMENT_CREATED", "DEPARTMENT_UPDATED", "DEPARTMENT_STATUS_CHANGED", "DEPARTMENT_HEAD_CHANGED",
             "EMPLOYEE_SUSPENDED", "EMPLOYEE_ACTIVATED", "EMPLOYEE_ROLE_CHANGED");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -52,12 +53,14 @@ public class RollbackService {
     private final SprintRepo sprintRepo;
     private final EmployeeRepo employeeRepo;
     private final DepartmentRepo departmentRepo;
+    private final WorkspaceRepo workspaceRepo;
     private final EmployeeWorkspaceRepo employeeWorkspaceRepo;
     private final ProjectService projectService;
     private final ProjectMemberService memberService;
     private final WorkItemService workItemService;
     private final SprintService sprintService;
     private final DepartmentAdminService departmentService;
+    private final WorkspaceAdminService workspaceService;
     private final EmployeeLifecycleService lifecycleService;
     private final ProjectPermissionService permissions;
     private final ProjectActivity activity;
@@ -65,9 +68,9 @@ public class RollbackService {
     private final AuthenticatedEmployeeDetails authEmpDetails;
 
     public RollbackService(ActivityLogRepo activityLogRepo, ProjectRepo projectRepo, ProjectMemberRepo projectMemberRepo,
-                           WorkItemRepo workItemRepo, SprintRepo sprintRepo, EmployeeRepo employeeRepo, DepartmentRepo departmentRepo,
+                           WorkItemRepo workItemRepo, SprintRepo sprintRepo, EmployeeRepo employeeRepo, DepartmentRepo departmentRepo, WorkspaceRepo workspaceRepo,
                            EmployeeWorkspaceRepo employeeWorkspaceRepo, ProjectService projectService, ProjectMemberService memberService,
-                           WorkItemService workItemService, SprintService sprintService, DepartmentAdminService departmentService,
+                           WorkItemService workItemService, SprintService sprintService, DepartmentAdminService departmentService, WorkspaceAdminService workspaceService,
                            EmployeeLifecycleService lifecycleService, ProjectPermissionService permissions, ProjectActivity activity,
                            ProjectNotifier notifier, AuthenticatedEmployeeDetails authEmpDetails) {
         this.activityLogRepo = activityLogRepo;
@@ -77,12 +80,14 @@ public class RollbackService {
         this.sprintRepo = sprintRepo;
         this.employeeRepo = employeeRepo;
         this.departmentRepo = departmentRepo;
+        this.workspaceRepo = workspaceRepo;
         this.employeeWorkspaceRepo = employeeWorkspaceRepo;
         this.projectService = projectService;
         this.memberService = memberService;
         this.workItemService = workItemService;
         this.sprintService = sprintService;
         this.departmentService = departmentService;
+        this.workspaceService = workspaceService;
         this.lifecycleService = lifecycleService;
         this.permissions = permissions;
         this.activity = activity;
@@ -107,9 +112,9 @@ public class RollbackService {
         return new RollbackDTO(allowed ? "POSSIBLE" : "NOT_ALLOWED", until, null, null);
     }
 
-    /** Departments and roles are managed by a Super-Admin, so an Admin cannot undo these. */
+    /** Workspaces, departments and roles are managed by a Super-Admin, so an Admin cannot undo these. */
     static boolean needsSuperAdmin(ActivityLog log) {
-        return ProjectActivity.DEPARTMENT.equals(log.getEntityType()) || "EMPLOYEE_ROLE_CHANGED".equals(log.getAction());
+        return ProjectActivity.WORKSPACE.equals(log.getEntityType()) || ProjectActivity.DEPARTMENT.equals(log.getEntityType()) || "EMPLOYEE_ROLE_CHANGED".equals(log.getAction());
     }
 
     // READ_COMMITTED: what is read after the lock must be the newest state
@@ -123,6 +128,8 @@ public class RollbackService {
         authorize(actor, log, project);
         if (project != null) {
             permissions.lockProject(project);
+        } else if (ProjectActivity.WORKSPACE.equals(log.getEntityType())) {
+            workspaceRepo.findByIdForUpdate(log.getWorkspaceId());
         } else if (log.getWorkspaceId() != null) {
             departmentRepo.findByIdForUpdate(departmentId(log));
         }
@@ -141,6 +148,7 @@ public class RollbackService {
             case ProjectActivity.PROJECT_MEMBER -> undoMember(log);
             case ProjectActivity.WORK_ITEM -> undoItem(actor, log, project);
             case ProjectActivity.SPRINT -> undoSprint(actor, log, project);
+            case ProjectActivity.WORKSPACE -> undoWorkspace(log);
             case ProjectActivity.DEPARTMENT -> undoDepartment(log);
             case ProjectActivity.EMPLOYEE -> undoEmployee(log);
             default -> throw new RollbackNotPossibleException("This kind of action cannot be rolled back");
@@ -177,7 +185,7 @@ public class RollbackService {
                 expect(log.getNewValue(), project.getStatus());
                 String back = log.getOldValue();
                 if ("ACTIVE".equals(back) && permissions.departmentInactive(project)) {
-                    throw new DepartmentIsInactiveException("The department of this project is inactive");
+                    throw new DepartmentIsInactiveException("The department or workspace of this project is inactive");
                 }
                 if (!"ACTIVE".equals(back) && sprintRepo.existsByProjectProjectIdAndState(id, SprintState.ACTIVE)) {
                     throw new ActiveSprintBlocksClosingException("Complete or cancel the active sprint first");
@@ -440,6 +448,43 @@ public class RollbackService {
         }
         sprintRepo.save(sprint);
         activity.recordEdit(log.getProjectId(), ProjectActivity.SPRINT, sprint.getId(), "SPRINT_UPDATED", actor, "sprint " + sprint.getName(), changes);
+    }
+
+    // ── Workspaces ────────────────────────────────────────────────────────────
+
+    private void undoWorkspace(ActivityLog log) {
+        int id = log.getWorkspaceId();
+        Workspace workspace = workspaceRepo.findById(id).orElseThrow(() -> new WorkspaceNotFound("Workspace not found"));
+        permissions.reload(workspace);
+        switch (log.getAction()) {
+            case "WORKSPACE_CREATED" -> {
+                expect("Active", WorkspaceAdminService.status(workspace));
+                workspaceService.changeStatus(id, "Inactive");
+            }
+            case "WORKSPACE_STATUS_CHANGED" -> {
+                expect(log.getNewValue(), WorkspaceAdminService.status(workspace));
+                workspaceService.changeStatus(id, log.getOldValue());
+            }
+            default -> {
+                Map<String, Optional<String>> now = new HashMap<>();
+                now.put("name", text(workspace.getWorkspaceName()));
+                now.put("city", text(workspace.getCity()));
+                now.put("state", text(workspace.getState()));
+                now.put("country", text(workspace.getCountry()));
+                now.put("address", text(workspace.getAddress()));
+                now.put("headquarters", text(workspace.getHeadquartersName()));
+                Map<String, String> old = previous(log, now);
+                now.forEach((field, value) -> {
+                    if (!old.containsKey(field)) { // a field that was empty before is there with null
+                        old.put(field, value.orElse(null));
+                    }
+                });
+                if (old.get("name") == null) {
+                    throw new RollbackNotPossibleException("The workspace had no name before, and needs one");
+                }
+                workspaceService.updateWorkspace(id, new SaveWorkspaceRequestDTO(old.get("name"), old.get("city"), old.get("state"), old.get("country"), old.get("address"), old.get("headquarters")));
+            }
+        }
     }
 
     // ── Departments and people ────────────────────────────────────────────────

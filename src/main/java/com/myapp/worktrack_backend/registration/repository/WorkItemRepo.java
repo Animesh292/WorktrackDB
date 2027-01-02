@@ -17,12 +17,12 @@ import java.util.Optional;
 @Repository
 public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecificationExecutor<WorkItem> {
 
-    /** A project in use: not closed, not retired, and its department is active. The same rule as ProjectScope.openOnly(). */
+    /** A project in use: not closed, not retired, and its department and workspace are active. The same rule as ProjectScope.openOnly(). */
     String IN_USE = ".status NOT IN ('COMPLETED', 'CANCELLED', 'RETIRED') AND NOT EXISTS (SELECT 1 FROM Department off"
             + " WHERE off.departmentwkspc.wId = ";
 
     /** Nothing can be done about items in other projects, so they are neither blocked nor overdue nor waiting. */
-    String OPEN_PROJECT = " AND w.project" + IN_USE + "w.project.workspace.wId AND off.departmentwkspc.deptId = w.project.deptId AND (off.status IS NULL OR LOWER(off.status) <> 'active'))";
+    String OPEN_PROJECT = " AND w.project" + IN_USE + "w.project.workspace.wId AND off.departmentwkspc.deptId = w.project.deptId AND (off.status IS NULL OR LOWER(off.status) <> 'active' OR off.workspace.status IS NULL OR LOWER(off.workspace.status) <> 'active'))";
 
     /** The same rule as ProjectPermissionService, for the employee :empId. */
     String VISIBLE = " AND (EXISTS (SELECT 1 FROM ProjectMember m WHERE m.project = w.project AND m.employee.empId = :empId AND m.status = 'ACTIVE')"

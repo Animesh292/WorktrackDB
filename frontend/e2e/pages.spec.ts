@@ -12,7 +12,7 @@ async function check(page: Page, path: string) {
 }
 
 test('no page breaks a WCAG 2.2 AA rule that can be tested automatically, and every page fits a phone', async ({ page, request }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(90_000)
   const { admin, path } = await project(request, 'AXE', 'Accessible project')
   const item = await admin('POST', `${path}/work-items`, { title: 'Readable for everyone', type: 'WORK_ITEM', assigneeEmpId: 'EM000004', dueDate: '2026-12-01' })
   await admin('PATCH', `${path}/work-items/${item.id}/status`, { newStatus: 'IN_PROGRESS' })
@@ -24,8 +24,24 @@ test('no page breaks a WCAG 2.2 AA rule that can be tested automatically, and ev
 
   for (const address of ['/login', '/register', '/registration']) await check(page, address)
   await open(page, 'kiran@worktrack.test', '/')
-  const pages = ['/', '/projects', path, `${path}/work-items`, `${path}/work-items?view=plan`, `${path}/work-items?view=list`, `${path}/work-items/${item.id}`, `${path}/sprints`, `${path}/sprints/${sprint.id}`, `${path}/members`, `${path}/history`, '/audit-log', '/departments', '/departments/1/D1', '/work', '/people', '/people/employees', '/notifications', '/change-password', '/nowhere']
+  const pages = ['/', '/projects', path, `${path}/work-items`, `${path}/work-items?view=plan`, `${path}/work-items?view=list`, `${path}/work-items/${item.id}`, `${path}/sprints`, `${path}/sprints/${sprint.id}`, `${path}/members`, `${path}/history`, '/audit-log', '/departments', '/departments/1/D1', '/workspaces/1', '/work', '/people', '/people/employees', '/notifications', '/change-password', '/nowhere']
   for (const address of pages) await check(page, address)
+  await open(page, 'asha@worktrack.test', '/')
+  const organisation = ['/departments', '/departments/1/D1', '/departments/2/D1', '/workspaces/1', '/workspaces/2', '/audit-log']
+  for (const address of organisation) await check(page, address)
+  for (const [address, button] of [['/departments', 'New workspace'], ['/departments', 'New department'], ['/workspaces/2', 'Add Admin']] as const) {
+    await page.goto(address)
+    await page.getByRole('button', { name: button }).click()
+    expect.soft((await new AxeBuilder({ page }).include('dialog').analyze()).violations.map((v) => v.id), button).toEqual([])
+  }
+  await page.setViewportSize({ width: 360, height: 740 })
+  for (const address of organisation) {
+    await page.goto(address)
+    await page.waitForLoadState('networkidle')
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), address).toBeLessThanOrEqual(360)
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await open(page, 'kiran@worktrack.test', '/')
   await page.goto(`${path}/work-items`)
   await page.getByRole('button', { name: 'New item' }).click()
   expect.soft((await new AxeBuilder({ page }).include('dialog').analyze()).violations.map((v) => v.id)).toEqual([])

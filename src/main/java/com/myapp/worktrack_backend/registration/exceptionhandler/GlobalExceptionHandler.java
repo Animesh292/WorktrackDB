@@ -110,6 +110,16 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.CONFLICT, "DEPARTMENT_IS_INACTIVE", e.getMessage(), request, Map.of());
     }
 
+    @ExceptionHandler(DuplicateWorkspaceException.class)
+    public ResponseEntity<ApiError> handleDuplicateWorkspace(DuplicateWorkspaceException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "DUPLICATE_WORKSPACE", e.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(WorkspaceHasAdminException.class)
+    public ResponseEntity<ApiError> handleWorkspaceHasAdmin(WorkspaceHasAdminException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "WORKSPACE_HAS_ADMIN", e.getMessage(), request, Map.of());
+    }
+
     @ExceptionHandler(DuplicateDepartmentException.class)
     public ResponseEntity<ApiError> handleDuplicateDepartment(DuplicateDepartmentException e, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "DUPLICATE_DEPARTMENT", e.getMessage(), request, Map.of());
