@@ -268,7 +268,8 @@ function Member({ empId, name }: { empId: string; name: string }) {
 }
 
 function CardSlot({ item, lane, dragged, aimed, enabled, children }: { item: Item; lane: string; dragged: boolean; aimed: boolean; enabled: boolean; children: ReactNode }) {
-  const { setNodeRef, listeners } = useDraggable({ id: `item:${item.id}`, data: { item, lane }, disabled: !enabled })
+  // The lane is part of the id: after a move a card can be in both lanes for a moment, and with one id the library would forget the card that stays
+  const { setNodeRef, listeners } = useDraggable({ id: `item:${lane}:${item.id}`, data: { item, lane }, disabled: !enabled })
   return <li ref={setNodeRef} data-card={item.id} data-dragged={dragged || undefined} className={[enabled && 'movable', aimed && 'card-aimed'].filter(Boolean).join(' ') || undefined} {...listeners}>{children}</li>
 }
 
