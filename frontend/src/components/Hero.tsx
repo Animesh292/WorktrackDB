@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 
-export function Hero({ place, title, children }: { place: ReactNode; title: string; children?: ReactNode }) {
+export function Hero({ place, title, compact, children }: { place: ReactNode; title: string; compact?: boolean; children?: ReactNode }) {
   return (
-    <section className="hero">
+    <section className={compact ? 'hero hero-compact' : 'hero'}>
       <title>{`${title}, WorkTrack`}</title>
       <div className="wide">
         <p className="place">{place}</p>

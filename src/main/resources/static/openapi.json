@@ -977,6 +977,63 @@
         }
       }
     },
+    "/projects/key-check": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "checkProjectKey",
+        "summary": "Whether a project key is free in a department, and a similar one that is. For those who may create a project there",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectKeyCheckDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/projects/{projectId}": {
       "get": {
         "tags": [
@@ -1886,6 +1943,24 @@
             }
           },
           {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Without completed and cancelled items"
+          },
+          {
+            "name": "unplanned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only items that are in no sprint"
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -2259,6 +2334,65 @@
           },
           "422": {
             "$ref": "#/components/responses/InvalidTransition"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/work-items/{itemId}/place": {
+      "put": {
+        "tags": [
+          "Work items"
+        ],
+        "operationId": "placeWorkItem",
+        "summary": "Put a work item directly before or after another one in the order of the project. Give exactly one of the two fields. Needs MANAGE_BACKLOG",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceWorkItemRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -7473,6 +7607,16 @@
             "type": "string",
             "example": "2027-01-01T14:30:00",
             "description": "Local time of the server, without an offset"
+          },
+          "partsTotal": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items that belong to this one, without cancelled ones. Only in the list of a project, otherwise null"
+          },
+          "partsDone": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of them are completed"
           }
         }
       },
@@ -7861,6 +8005,34 @@
               "Active",
               "Inactive"
             ]
+          }
+        }
+      },
+      "PlaceWorkItemRequestDTO": {
+        "type": "object",
+        "properties": {
+          "beforeItemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "afterItemId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProjectKeyCheckDTO": {
+        "type": "object",
+        "properties": {
+          "projectKey": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "suggestion": {
+            "type": "string",
+            "description": "The key itself, or the next similar one that is free"
           }
         }
       }

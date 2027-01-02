@@ -46,8 +46,9 @@ Each stage has its own branch, which starts from the one before. The first start
 | 10. Files to run everything on a Windows PC | In review | `review/local-setup`, contains stages 1 to 10 |
 | 11. Dashboard, audit log, retiring of projects | In review | `review/frontend-10-dashboard`, contains everything. Changes the API, see "API changes with the dashboard" |
 | 12. Departments page, rollback from the audit log, dropdowns | In review | `review/frontend-11-departments-rollback`, contains everything. **Adds migration V10**, see "API changes with departments and rollback" |
+| 13. New project screen, board and plan for work items | In review | `claude/project-thread-bmtwq7`, contains everything. **Adds migration V11**, see "API changes with the board" |
 
-All 81 operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), the older lists and figures that `/portfolio/...` and `/audit-log` replaced (`GET /projects/mine`, `/workspaces/.../projects`, `/projects/{id}/activity`, `/dashboards/super-admin`, `/dashboards/department/{workspaceId}/{deptId}` with its `/activity` and `/sprints`, `/dashboards/staff/activity`), `/projects/{id}/members/me` and `/sprints/active`, and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
+All operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), the older lists and figures that `/portfolio/...` and `/audit-log` replaced (`GET /projects/mine`, `/workspaces/.../projects`, `/projects/{id}/activity`, `/dashboards/super-admin`, `/dashboards/department/{workspaceId}/{deptId}` with its `/activity` and `/sprints`, `/dashboards/staff/activity`), `/projects/{id}/members/me` and `/sprints/active`, and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
 
 Limits that come from the API, not from the frontend:
 
@@ -101,7 +102,7 @@ V1 to V8 are frozen exactly as published, and they never ran on MySQL:
 - V1-V6 use `CREATE INDEX IF NOT EXISTS`, which MySQL does not support.
 - V8 alters `sprint`; the table is `sprints`.
 
-The owner chose option B on 2027-01-01: V1 to V8 stay unchanged and a Flyway baseline migration, `B8__complete_schema.sql`, holds the complete schema as of V8. `V9__one_pending_registration_per_email.sql` follows it: one Pending registration per email, enforced by the database. `V10__audit_log_origin_and_rollback.sql` follows V9: five empty columns and two indexes for `activity_logs`. It changes no existing value. Option A (`review/phase1-migrations`, corrected V1 to V8) is rejected. Never combine the two.
+The owner chose option B on 2027-01-01: V1 to V8 stay unchanged and a Flyway baseline migration, `B8__complete_schema.sql`, holds the complete schema as of V8. `V9__one_pending_registration_per_email.sql` follows it: one Pending registration per email, enforced by the database. `V10__audit_log_origin_and_rollback.sql` follows V9: five empty columns and two indexes for `activity_logs`. It changes no existing value. `V11__work_item_board_position.sql` follows V10: one column, `work_items.board_position`, with the default 0. Option A (`review/phase1-migrations`, corrected V1 to V8) is rejected. Never combine the two.
 
 A later migration could not repair this, because Flyway runs versions in order and stops at V1. Flyway runs B8 *instead of* V1 to V8, but only in a schema history that is still empty. In a history that already has entries, B8 is ignored.
 
@@ -111,13 +112,13 @@ Nothing here is a universal procedure. Run the preflight first (see "Preflight")
 
 | Case | Situation | Flyway runs | Flyway skips | Old history table | Second history table | Baseline |
 |------|-----------|-------------|--------------|-------------------|----------------------|----------|
-| 1 | V1-V8 successful, checksums equal the published files | V9, V10 | V1-V8 (already recorded), B8 | Kept and continued | No | None |
-| 2a | V1-V8 successful with other files, and those files still exist | V9, V10 | V1-V8 (already recorded). B8 is not in the folder | Kept and continued | No | None |
-| 2b | As 2a, but the files are lost or the owner prefers the published set | V9, V10 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
-| 3 | At least one failed entry, or a history that ends before V8 | V9, V10 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
-| 4 | Some WorkTrack objects, no history | V9, V10 | V1-V8, B8 | There is none | No | 8, only after the schema was completed |
-| 5 | Complete schema, no history | V9, V10 | V1-V8, B8 | There is none | No | 8 (9 if V9 is `COMPLETE` too) |
-| 6 | New, empty database | B8, then V9 and V10 | V1-V8 | There is none | No | None |
+| 1 | V1-V8 successful, checksums equal the published files | V9, V10, V11 | V1-V8 (already recorded), B8 | Kept and continued | No | None |
+| 2a | V1-V8 successful with other files, and those files still exist | V9, V10, V11 | V1-V8 (already recorded). B8 is not in the folder | Kept and continued | No | None |
+| 2b | As 2a, but the files are lost or the owner prefers the published set | V9, V10, V11 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
+| 3 | At least one failed entry, or a history that ends before V8 | V9, V10, V11 | V1-V8, B8 | Kept unchanged, no longer used | Yes | 8 |
+| 4 | Some WorkTrack objects, no history | V9, V10, V11 | V1-V8, B8 | There is none | No | 8, only after the schema was completed |
+| 5 | Complete schema, no history | V9, V10, V11 | V1-V8, B8 | There is none | No | 8 (9 if V9 is `COMPLETE` too) |
+| 6 | New, empty database | B8, then V9, V10 and V11 | V1-V8 | There is none | No | None |
 
 In cases 2b to 5 the baseline is a record in the history that says "everything up to 8 is there". Flyway does not check whether that is true. Only the preflight does, and that is why it is not optional: `WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true` alone accepts an incomplete schema without any message. `MySqlAdoptionTest` shows this.
 
@@ -148,7 +149,7 @@ Before:
 
 After:
 
-1. The preflight shows V1 to V10 `COMPLETE` and no row in section 3.
+1. The preflight shows V1 to V11 `COMPLETE` and no row in section 3.
 2. Section 4 shows the history described for the case, with no failed entry in the table that is in use.
 3. The old history table, if there was one, has the same rows as in step 4 above.
 4. Row counts of all tables are the same as before.
@@ -159,10 +160,10 @@ After:
 The published files cannot produce this on MySQL, so first find out how this history came about. The usual explanation is that corrected files were run and the checksums were rewritten afterwards with `flyway repair`. Equal checksums therefore prove nothing about the schema.
 
 1. All eight checksums in section 4 equal the table above, every entry is successful, and there is no entry above 8.
-2. V1 to V8 must be `COMPLETE` and section 3 empty. If not, stop: Flyway would continue without noticing. The missing or different objects need their own reviewed migration (V11 or later), approved by the owner.
+2. V1 to V8 must be `COMPLETE` and section 3 empty. If not, stop: Flyway would continue without noticing. The missing or different objects need their own reviewed migration (V12 or later), approved by the owner.
 3. Start with `WORKTRACK_FLYWAY_ENABLED=true`. No other Flyway variable is needed.
 
-Flyway validates V1 to V8 against the published files, ignores B8 and runs V9 and V10.
+Flyway validates V1 to V8 against the published files, ignores B8 and runs V9, V10 and V11.
 
 ### Case 2. Successful V1 to V8 from other files
 
@@ -170,9 +171,9 @@ With the published files the application refuses to start: "Migration checksum m
 
 **2a. Keep the one history.** Possible only if the exact files that were used still exist.
 
-1. Put the V1 to V8 files that were used and copies of V9 and V10 from this repository into one folder outside the repository. Do not add B8. A folder with two files for the same version is refused, so it cannot be combined with `classpath:db/migration`.
+1. Put the V1 to V8 files that were used and copies of V9, V10 and V11 from this repository into one folder outside the repository. Do not add B8. A folder with two files for the same version is refused, so it cannot be combined with `classpath:db/migration`.
 2. Start with `WORKTRACK_FLYWAY_ENABLED=true` and `WORKTRACK_FLYWAY_LOCATIONS=filesystem:<folder>`.
-3. Keep that setting and that folder for this database permanently, and copy every later migration (V11 and up) into it with each release. This duty is the price of 2a. If a migration is forgotten, Flyway does not complain. The application only refuses to start if the forgotten migration added a column or table, as V10 does, and not for an index or a constraint. Without the setting the application refuses to start and changes nothing.
+3. Keep that setting and that folder for this database permanently, and copy every later migration (V12 and up) into it with each release. This duty is the price of 2a. If a migration is forgotten, Flyway does not complain. The application only refuses to start if the forgotten migration added a column or table, as V10 and V11 do, and not for an index or a constraint. Without the setting the application refuses to start and changes nothing.
 
 Flyway validates V1 to V8 against the files that were really used, so nothing is hidden.
 
@@ -199,11 +200,11 @@ Flyway refuses to start: "Detected failed migration to version ...". With the pu
 
 ### Case 5. Complete schema without history
 
-V1 to V8 are `COMPLETE` and section 3 is empty. Do only step 4 of case 4. If V9 is `COMPLETE` as well, use `WORKTRACK_FLYWAY_BASELINE_VERSION=9`; Flyway then runs only V10. If Flyway is enabled without a baseline, the application refuses to start and changes nothing.
+V1 to V8 are `COMPLETE` and section 3 is empty. Do only step 4 of case 4. If V9 is `COMPLETE` as well, use `WORKTRACK_FLYWAY_BASELINE_VERSION=9`; Flyway then runs only V10 and V11. If Flyway is enabled without a baseline, the application refuses to start and changes nothing.
 
 ### Case 6. New, empty database
 
-The preflight says `EMPTY`. Start with `WORKTRACK_FLYWAY_ENABLED=true`. Flyway runs B8, V9 and V10 and creates `flyway_schema_history`. No approval or baseline is needed.
+The preflight says `EMPTY`. Start with `WORKTRACK_FLYWAY_ENABLED=true`. Flyway runs B8, V9, V10 and V11 and creates `flyway_schema_history`. No approval or baseline is needed.
 
 If the data of an old database is not needed, this is also the simplest way out of cases 1 to 5: create a new database beside it and leave the old one alone.
 
@@ -452,6 +453,8 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
+**`claude/project-thread-bmtwq7`, which adds 5 more:** the first command gives 482 run, 482 passed, 0 skipped, 0 failed, 0 errors. The frontend gives 82 unit tests and 70 browser tests in Chromium. The last complete browser run had 2 failures (the board was wider than a phone, and a test that looked for a project on the first page only). Both were corrected, and those files and the board tests were repeated and passed. Dragging was tested with a mouse, not with a finger on a real phone.
+
 **`review/frontend-11-departments-rollback`, which adds 14 more:** the first command gives 477 run, 477 passed, 0 skipped, 0 failed, 0 errors (`MySqlAdoptionTest` was corrected and repeated on its own) on JDK 21. The frontend gives 62 unit tests and 65 browser tests, all passed.
 
 **`review/frontend-10-dashboard`, which adds 9 more:** the first command gives 463 run, 463 passed, 0 skipped, 0 failed, 0 errors on JDK 21. The frontend gives 58 unit tests and 62 browser tests, all passed.
@@ -522,7 +525,7 @@ Earlier branches, with MySQL set. None had a failed or skipped test:
 
 Phase 2 shows fewer tests than `review/phase1-migrations-frozen`, because that branch received more preflight and adoption tests later.
 
-`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All 81 operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
+`OpenApiContractTest` compares `openapi.json` with the routes, bodies, fields and public access of the application, without MySQL. In addition every answer received in the MySQL API tests is checked against it: status, field names, types and allowed values. All operations are called successfully at least once. After adding a route or a field, change `openapi.json` as well.
 
 Not tested: case 1 with a history that grew naturally (the test rewrites the checksums of a real history, because MySQL cannot produce one), macOS (`lower_case_table_names=2`), other MySQL versions and MariaDB. The `mysql --force` step was tried once by hand with the MySQL 8.0.46 client; the tests run the same statements through JDBC.
 
@@ -538,7 +541,7 @@ Not ready for production until every row is done. Nothing below may be dropped w
 |-------------|--------|
 | A password change ends every earlier token of that account at once | Done in Phase 1. Tokens carry a keyed fingerprint of the password hash, checked on every request |
 | Login rate limit per account | Done in Phase 1. 10 attempts per 15 minutes, then 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After`. Also covers the current password in a password change |
-| Login limit shared between instances | Open, **required before running more than one instance**. It needs a new table (V10) or a shared cache, which is the owner's choice. Counts are in memory, so each instance has its own and a restart clears them |
+| Login limit shared between instances | Open, **required before running more than one instance**. It needs a new table (a new migration) or a shared cache, which is the owner's choice. Counts are in memory, so each instance has its own and a restart clears them |
 | Rate limit per client address, for login and registration | Done in Phase 8. Behind a proxy set `WORKTRACK_FORWARD_HEADERS_STRATEGY` and `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`, otherwise all clients count as one |
 | Login answers faster for an unknown email than for a known one | Done in Phase 8 |
 | Tokens issued before a suspension stay invalid after activation through the API | Open, needs the owner's decision. Today only a password change ends them |
@@ -726,6 +729,19 @@ Asked for by the owner on 2027-01-01.
 - The audit log now also records departments and people: created, changed, active or inactive, head, approved, rejected, suspended, activated, terminated, role, password reset. A Super-Admin sees all, an Admin those of their departments, Staff none. Such an entry has no project. In the table its `project_id` is 0, because that column must not be empty.
 - Every entry has the IP address of the request, except entries from before V10. It is `request.getRemoteAddr()`, so the remarks about a trusted proxy under "Production readiness" apply. On a PC that runs the backend itself it is `127.0.0.1` or `::1`. Only an Admin in scope or a Super-Admin sees it. An IP address is personal data; how long entries are kept is not decided.
 - The frontend shows audit times in Indian time with seconds, for every reader, and its day filters use Indian days. The API still sends UTC.
+
+---
+
+## API CHANGES WITH THE BOARD
+
+**Migration V11** adds `work_items.board_position` (`BIGINT NOT NULL DEFAULT 0`). It changes no other value. Items that were never arranged all have 0 and keep the order in which they were created.
+
+- `PUT /projects/{id}/work-items/{itemId}/place` with exactly one of `beforeItemId` and `afterItemId` puts an item directly before or after another one of the project, and answers 204. It needs `MANAGE_BACKLOG`. There is one order per project, used by the board and by the plan. A new item goes to the end.
+- The order is not written to the audit log and does not change `updatedAt`. Changes of status and sprint are, as before.
+- `GET /projects/{id}/work-items` has the filters `open` and `unplanned`, and returns `partsTotal` and `partsDone` for each item.
+- `GET /projects/key-check?workspaceId&deptId&key` returns `projectKey`, `available` and `suggestion` (WEB is followed by WEB2), for those who may create a project there. The database still decides: `uq_project_key_workspace_dept` makes a key unique in one department. Two departments may use the same key, and the key of a closed project stays taken.
+
+The colour of a card is calculated in `frontend/src/work/heat.ts` from priority, deadline and progress. Progress is the share of completed parts, or an estimate from the status for an item without parts. It is not stored.
 
 ---
 

@@ -4,7 +4,7 @@ import { api, data } from '../../api/client'
 import type { components } from '../../api/schema'
 import { ApiError } from '../../api/errors'
 import { useMe } from '../../auth/useMe'
-import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
+import { Dialog, ErrorNote, Field, Intro, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { nameAndId, useNames } from '../../work/names'
 import { ROLE_LABEL, ROLES, useChange, useProject, type ProjectRole } from '../../work/project'
 
@@ -31,6 +31,7 @@ export function ProjectMembers() {
         <h2 id="members">Members</h2>
         {manage && <button type="button" onClick={() => setOpen({ kind: 'add' })}>Add a member</button>}
       </div>
+      <Intro>Everyone who works on this project. The role decides what a person can do here: owners and managers plan and review, contributors work on the items assigned to them, and viewers only read and comment.</Intro>
       <ErrorNote error={members.error} onRetry={() => void members.refetch()} />
       {members.isPending && <Loading />}
       {members.data?.content?.length === 0 && <p>This project has no members.</p>}

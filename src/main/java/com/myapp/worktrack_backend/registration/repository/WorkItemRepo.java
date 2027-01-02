@@ -49,6 +49,32 @@ public interface WorkItemRepo extends JpaRepository<WorkItem, Long>, JpaSpecific
 
     List<WorkItem> findByProjectProjectIdAndAssigneeEmployeeIdAndStatusNotIn(Long projectId, Long employeeId, List<com.myapp.worktrack_backend.registration.entity.WorkItemStatus> finishedStatuses);
 
+    @Query("SELECT coalesce(max(w.boardPosition), 0) FROM WorkItem w WHERE w.project.projectId = :projectId")
+    long findMaxBoardPositionByProjectId(@Param("projectId") Long projectId);
+
+    interface Place {
+        Long getId();
+        long getPosition();
+    }
+
+    @Query("SELECT w.id AS id, w.boardPosition AS position FROM WorkItem w WHERE w.project.projectId = :projectId ORDER BY w.boardPosition, w.itemNumber")
+    List<Place> findPlaces(@Param("projectId") Long projectId);
+
+    /** Written directly, so that arranging cards does not count as a change of the item (updatedAt). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE WorkItem w SET w.boardPosition = :position WHERE w.id = :id")
+    void setBoardPosition(@Param("id") Long id, @Param("position") long position);
+
+    interface Parts {
+        Long getParentId();
+        long getTotal();
+        long getDone();
+    }
+
+    /** Cancelled parts do not count. */
+    @Query("SELECT w.parent.id AS parentId, COUNT(w) AS total, SUM(CASE WHEN w.status = 'COMPLETED' THEN 1 ELSE 0 END) AS done FROM WorkItem w WHERE w.parent.id IN :parentIds AND w.status <> 'CANCELLED' GROUP BY w.parent.id")
+    List<Parts> countParts(@Param("parentIds") List<Long> parentIds);
+
     @Query("SELECT coalesce(max(w.itemNumber), 0) FROM WorkItem w WHERE w.project.projectId = :projectId")
     int findMaxItemNumberByProjectId(@Param("projectId") Long projectId);
 

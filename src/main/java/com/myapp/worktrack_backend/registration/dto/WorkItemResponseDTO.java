@@ -28,9 +28,16 @@ public record WorkItemResponseDTO(
         LocalDate startDate,
         LocalDate dueDate,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        /** How many items belong to this one, without cancelled ones, and how many of them are completed. Only in the list of a project, otherwise null. */
+        Integer partsTotal,
+        Integer partsDone
 ) {
     public static WorkItemResponseDTO fromEntity(WorkItem w) {
+        return fromEntity(w, null, null);
+    }
+
+    public static WorkItemResponseDTO fromEntity(WorkItem w, Integer partsTotal, Integer partsDone) {
         return new WorkItemResponseDTO(
                 w.getId(),
                 w.getProject().getProjectId(),
@@ -54,7 +61,9 @@ public record WorkItemResponseDTO(
                 w.getStartDate(),
                 w.getDueDate(),
                 w.getCreatedAt(),
-                w.getUpdatedAt()
+                w.getUpdatedAt(),
+                partsTotal,
+                partsDone
         );
     }
 }

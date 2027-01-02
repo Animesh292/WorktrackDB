@@ -12,7 +12,7 @@ const list = (page: Page) => page.getByRole('list', { name: 'Work items', exact:
 
 test('an item travels from creation over review to completion', async ({ page, request }) => {
   const { path } = await project(request, 'FLOW', 'Flow project')
-  await open(page, KIRAN, `${path}/work-items`)
+  await open(page, KIRAN, `${path}/work-items?view=list`)
   await expect(page.getByText('Create the first item')).toBeVisible()
   await button(page, 'New item').click()
   await dialog(page).getByLabel('Title').fill('Print the <i>invoice</i>')
@@ -89,7 +89,7 @@ test('items are found, filtered and keep the filter after a reload', async ({ pa
     { title: 'Payment fails on weekends', type: 'DEFECT', priority: 'CRITICAL' },
     { title: 'Late report', type: 'WORK_ITEM', dueDate: '2026-12-01' },
   ]) await admin('POST', `${path}/work-items`, body)
-  await open(page, RAVI, `${path}/work-items`)
+  await open(page, RAVI, `${path}/work-items?view=list`)
   await expect(list(page)).toHaveCount(3)
   await page.getByLabel('Search').fill('payment')
   await page.keyboard.press('Enter')
@@ -134,7 +134,7 @@ test('parts belong to an item, with only the types that fit', async ({ page, req
   await page.getByRole('link', { name: 'TREE-1 Reach new cities' }).click()
   await expect(page.getByRole('list', { name: 'Parts' }).getByRole('listitem')).toContainText(['First city open'])
 
-  await page.goto(`${path}/work-items`)
+  await page.goto(`${path}/work-items?view=list`)
   await button(page, 'New item').click()
   await dialog(page).getByLabel('Title').fill('Find an office')
   await dialog(page).getByLabel('Belongs to').selectOption({ label: 'TREE-1 Reach new cities' })
@@ -162,7 +162,7 @@ test('a viewer and a closed project offer no changes', async ({ page, request })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Look at me')
     await expect(page.getByRole('list', { name: 'History' })).toContainText('created READ-1')
     await expect(page.getByRole('main').getByRole('button')).toHaveText(offered)
-    await page.goto(`${path}/work-items`)
+    await page.goto(`${path}/work-items?view=list`)
     await expect(list(page)).toHaveCount(1)
     await expect(button(page, 'New item')).toBeHidden()
   }

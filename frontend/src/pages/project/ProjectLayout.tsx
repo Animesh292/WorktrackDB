@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useParams } from 'react-router'
+import { Link, NavLink, Outlet, useMatch, useParams } from 'react-router'
 import { Hero } from '../../components/Hero'
 import { Track } from '../../components/Track'
 import { ErrorNote } from '../../components/ui'
@@ -33,11 +33,13 @@ export function ProjectLayout() {
   const context = useProject()
   const { project, projectId, permissions } = context
   const metrics = useProjectQueries(projectId).metrics
+  // The board shows the same numbers and needs the room
+  const onWork = Boolean(useMatch('/projects/:projectId/work-items'))
   return (
     <>
-      <Hero place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
+      <Hero compact={onWork} place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
         <p className="hero-status"><Status status={project.status} /> {readOnlyReason(project, permissions)}</p>
-        {metrics.data && <Track label="Work items of this project by status" {...workLine(metrics.data.itemsByStatus)} />}
+        {metrics.data && !onWork && <Track label="Work items of this project by status" {...workLine(metrics.data.itemsByStatus)} />}
       </Hero>
       <nav className="tabs" aria-label="Project">
         <div className="wide">

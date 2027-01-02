@@ -6,7 +6,7 @@ import { ErrorNote, Field, TextField } from '../../components/ui'
 import { useChange, useProject } from '../../work/project'
 import type { Sprint } from '../../work/sprint'
 
-export function SprintForm({ sprint, onClose }: { sprint?: Sprint; onClose: () => void }) {
+export function SprintForm({ sprint, stay, onClose }: { sprint?: Sprint; stay?: boolean; onClose: () => void }) {
   const { projectId } = useProject()
   const navigate = useNavigate()
   const [before] = useState({ name: sprint?.name ?? '', goal: sprint?.goal ?? '', startDate: sprint?.startDate ?? '', endDate: sprint?.endDate ?? '' })
@@ -21,7 +21,7 @@ export function SprintForm({ sprint, onClose }: { sprint?: Sprint; onClose: () =
     },
     (saved) => {
       onClose()
-      if (!sprint) void navigate(`/projects/${projectId}/sprints/${saved.id}`)
+      if (!sprint && !stay) void navigate(`/projects/${projectId}/sprints/${saved.id}`)
     },
   )
   const fields = save.error instanceof ApiError ? save.error.fieldErrors : {}

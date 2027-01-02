@@ -55,9 +55,11 @@ public class WorkItemController {
             @RequestParam(required = false) Long sprintId,
             @RequestParam(required = false) Long parentId,
             @RequestParam(required = false) Boolean overdue,
+            @RequestParam(required = false) Boolean open,
+            @RequestParam(required = false) Boolean unplanned,
             @PageableDefault(size = 20) Pageable pageable) {
         Page<WorkItemResponseDTO> response = workItemService.getWorkItems(
-                projectId, new WorkItemFilter(q, type, status, priority, assigneeEmpId, unassigned, reporterEmpId, sprintId, parentId, overdue), pageable);
+                projectId, new WorkItemFilter(q, type, status, priority, assigneeEmpId, unassigned, reporterEmpId, sprintId, parentId, overdue, open, unplanned), pageable);
         return ResponseEntity.ok(response);
     }
 
@@ -93,6 +95,16 @@ public class WorkItemController {
             @Valid @RequestBody ChangeWorkItemStatusRequestDTO request) {
         WorkItemResponseDTO response = workItemService.updateStatus(projectId, itemId, request);
         return ResponseEntity.ok(response);
+    }
+
+    /** Changes the order on the board and in the plan. The status and the sprint stay as they are. */
+    @PutMapping("/work-items/{itemId}/place")
+    public ResponseEntity<Void> placeWorkItem(
+            @PathVariable Long projectId,
+            @PathVariable Long itemId,
+            @RequestBody PlaceWorkItemRequestDTO request) {
+        workItemService.placeWorkItem(projectId, itemId, request);
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/work-items/{itemId}/assignee")

@@ -69,6 +69,7 @@ Inside a project never decide by the system role. `GET /projects/{id}/members/me
 | Edit or move an item | `UPDATE_ANY_WORK_ITEMS`, or `UPDATE_OWN_WORK_ITEMS` and the item is assigned to the caller |
 | Assign | `ASSIGN_WORK_ITEMS` |
 | Complete or reopen an item | `REVIEW_WORK` |
+| Arrange items by dragging (`PUT .../work-items/{itemId}/place`) | `MANAGE_BACKLOG` |
 | Plan, start and close sprints | `MANAGE_SPRINTS` |
 | Nothing that changes anything | `readOnly` is true, because the project is completed or cancelled |
 
@@ -107,6 +108,12 @@ Sprints: `PLANNED` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED` or `CANCE
 | `NOT_ALLOWED` | Somebody else may do it |
 
 `POST /audit-log/{entryId}/rollback` answers 204. 409 `ROLLBACK_NOT_POSSIBLE` says why not, usually because the same thing was changed again. Load everything again afterwards. An entry with `rollbackOf` is itself a rollback. Entries about departments and people have no `projectId`.
+
+## Board and project keys
+
+- The order of a project's items is changed with `PUT /projects/{id}/work-items/{itemId}/place` and either `{ "beforeItemId": 5 }` or `{ "afterItemId": 5 }`. Status and sprint are changed by their own requests.
+- `GET /projects/{id}/work-items` takes `open=true` (not completed or cancelled) and `unplanned=true` (in no sprint).
+- Ask `GET /projects/key-check` before a project is created. Somebody else can still take the key in between, so handle 409 as well.
 
 ## Things that surprise
 

@@ -44,7 +44,8 @@ class MySqlAdoptionTest {
     private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
     private static final String V9 = "V9__one_pending_registration_per_email.sql";
     private static final String V10 = "V10__audit_log_origin_and_rollback.sql";
-    private static final int LATEST = 10;
+    private static final String V11 = "V11__work_item_board_position.sql";
+    private static final int LATEST = 11;
     /** Table, column, index or foreign key already exists. */
     private static final Set<Integer> ALREADY_EXISTS = Set.of(1050, 1060, 1061, 1826);
     /** Listed in HANDOFF.md to tell case 1 from case 2. */
@@ -88,7 +89,7 @@ class MySqlAdoptionTest {
     private void adoptWithBaseline8(String history) throws Exception {
         assertSchemaCompleteUpTo(8);
         startApplication(table(history), "WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true", "WORKTRACK_FLYWAY_BASELINE_VERSION=8");
-        assertEquals(List.of("8 BASELINE << Flyway Baseline >>", "9 SQL " + V9, "10 SQL " + V10), executed(history));
+        assertEquals(List.of("8 BASELINE << Flyway Baseline >>", "9 SQL " + V9, "10 SQL " + V10, "11 SQL " + V11), executed(history));
         assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing(table(history));
     }
@@ -248,8 +249,8 @@ class MySqlAdoptionTest {
 
         assertKept(before);
         List<String> executed = executed(HISTORY);
-        assertEquals(10, executed.size(), executed.toString());
-        assertEquals(List.of("9 SQL " + V9, "10 SQL " + V10), executed.subList(8, 10));
+        assertEquals(11, executed.size(), executed.toString());
+        assertEquals(List.of("9 SQL " + V9, "10 SQL " + V10, "11 SQL " + V11), executed.subList(8, 11));
         assertFalse(executed.toString().contains("B8__"), "the baseline migration is ignored");
         assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing();
@@ -282,16 +283,17 @@ class MySqlAdoptionTest {
         String files = "WORKTRACK_FLYWAY_LOCATIONS=filesystem:" + used;
         String both = startFails("WORKTRACK_FLYWAY_LOCATIONS=classpath:db/migration,filesystem:" + used);
         assertTrue(both.contains("more than one migration with version"), both);
-        String forgotten = startFails(files); // V9 and V10 were not copied. Hibernate misses a column of V10, Flyway says nothing
+        String forgotten = startFails(files); // V9 to V11 were not copied. Hibernate misses a column of V10, Flyway says nothing
         assertTrue(forgotten.contains("missing column"), forgotten);
         assertEquals(8, executed(HISTORY).size());
         Files.copy(MIGRATIONS.resolve(V9), used.resolve(V9));
         Files.copy(MIGRATIONS.resolve(V10), used.resolve(V10));
+        Files.copy(MIGRATIONS.resolve(V11), used.resolve(V11));
 
         startApplication(files);
 
         assertKept(before);
-        assertEquals(List.of("9 SQL " + V9, "10 SQL " + V10), executed(HISTORY).subList(8, 10));
+        assertEquals(List.of("9 SQL " + V9, "10 SQL " + V10, "11 SQL " + V11), executed(HISTORY).subList(8, 11));
         assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing(files);
         assertTrue(startFails().contains("checksum mismatch"), "forgetting WORKTRACK_FLYWAY_LOCATIONS is refused");
@@ -452,7 +454,7 @@ class MySqlAdoptionTest {
         insertSampleData();
         var before = allRows();
         startApplication("WORKTRACK_FLYWAY_BASELINE_ON_MIGRATE=true", "WORKTRACK_FLYWAY_BASELINE_VERSION=9");
-        assertEquals(List.of("9 BASELINE << Flyway Baseline >>", "10 SQL " + V10), executed(HISTORY));
+        assertEquals(List.of("9 BASELINE << Flyway Baseline >>", "10 SQL " + V10, "11 SQL " + V11), executed(HISTORY));
         assertKept(before);
         assertSchemaCompleteUpTo(LATEST);
         laterStartsChangeNothing();
@@ -463,7 +465,7 @@ class MySqlAdoptionTest {
     @Test
     void case6_emptyDatabaseRunsB8AndTheLaterMigrations() throws Exception {
         startApplication();
-        assertEquals(List.of("8 SQL_BASELINE B8__complete_schema.sql", "9 SQL " + V9, "10 SQL " + V10), executed(HISTORY));
+        assertEquals(List.of("8 SQL_BASELINE B8__complete_schema.sql", "9 SQL " + V9, "10 SQL " + V10, "11 SQL " + V11), executed(HISTORY));
         assertSchemaCompleteUpTo(LATEST);
         insertSampleData();
         laterStartsChangeNothing();

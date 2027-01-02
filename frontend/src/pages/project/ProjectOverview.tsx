@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, data } from '../../api/client'
-import { Dialog, ErrorNote } from '../../components/ui'
+import { Dialog, ErrorNote, Intro } from '../../components/ui'
 import { longDate } from '../../work/dates'
 import { useNames } from '../../work/names'
 import { useChange, useProject, useProjectQueries, type ProjectStatus } from '../../work/project'
@@ -40,6 +40,7 @@ export function ProjectOverview() {
 
   return (
     <>
+      <Intro>The project at a glance: what it is for, how far it is and when it should be finished. Start, complete or retire it here.</Intro>
       <div className="overview">
         <section aria-labelledby="about">
           <h2 id="about">About this project</h2>

@@ -4,11 +4,11 @@ import { useSearchParams } from 'react-router'
 import { api, data } from '../api/client'
 import { useMe } from '../auth/useMe'
 import { ProjectRows } from '../components/ProjectRows'
-import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../components/ui'
+import { Dialog, ErrorNote, Field, Intro, Loading, Pager, SelectField, usePage } from '../components/ui'
 import { HEALTH, HEALTHS, NEEDS_ATTENTION, type Health } from '../work/health'
 import { PROJECT_STATUS, type ProjectStatus } from '../work/project'
 import { useDepartments } from './people/useDepartments'
-import { ProjectForm } from './project/ProjectForm'
+import { NewProject } from './project/NewProject'
 
 const ORDERS = { ATTENTION: 'Needs attention first', DEADLINE: 'Next target date', NAME: 'Name' } as const
 type Order = keyof typeof ORDERS
@@ -61,6 +61,7 @@ export function Projects() {
         <h1>Projects</h1>
         {leads && <button type="button" onClick={() => setCreating(true)}>New project</button>}
       </div>
+      <Intro>A project brings together the people, the work and the dates of one goal. Projects that need attention come first.</Intro>
       <form className="filters" onSubmit={(e) => e.preventDefault()}>
         <Field label="Search" type="search" placeholder="Name or key" value={text} onChange={(e) => setText(e.target.value)} />
         <SelectField label="State" value={state} onChange={(e) => {
@@ -100,7 +101,7 @@ export function Projects() {
       )}
       <ProjectRows projects={projects.data?.content ?? []} label="Projects" withRole />
       {projects.data && <Pager data={projects.data} />}
-      {creating && <Dialog title="New project" onClose={() => setCreating(false)}><ProjectForm onClose={() => setCreating(false)} /></Dialog>}
+      {creating && <Dialog wide title="New project" onClose={() => setCreating(false)}><NewProject onClose={() => setCreating(false)} /></Dialog>}
     </div>
   )
 }

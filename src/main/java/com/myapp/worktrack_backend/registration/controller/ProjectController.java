@@ -50,6 +50,15 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.getMyProjects(status, pageable));
     }
 
+    /** For the form of a new project. Creating checks the key again, and the database has the last word. */
+    @GetMapping("/projects/key-check")
+    public ResponseEntity<ProjectKeyCheckDTO> checkProjectKey(
+            @RequestParam int workspaceId,
+            @RequestParam String deptId,
+            @RequestParam String key) {
+        return ResponseEntity.ok(projectService.checkProjectKey(workspaceId, deptId, key));
+    }
+
     @GetMapping("/projects/{projectId}")
     public ResponseEntity<ProjectResponseDTO> getProject(@PathVariable Long projectId) {
         return ResponseEntity.ok(projectService.getProject(projectId));

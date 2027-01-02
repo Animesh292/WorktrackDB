@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, data } from '../../api/client'
-import { Dialog, ErrorNote, Loading, Pager, usePage } from '../../components/ui'
+import { Dialog, ErrorNote, Intro, Loading, Pager, usePage } from '../../components/ui'
 import { longDate } from '../../work/dates'
 import { useProject } from '../../work/project'
 import { localToday, SPRINT_STATE, timeLeft, type Sprint } from '../../work/sprint'
@@ -23,6 +23,7 @@ export function Sprints() {
         <h2 id="sprints">Sprints</h2>
         {can('MANAGE_SPRINTS') && <button type="button" onClick={() => setCreating(true)}>New sprint</button>}
       </div>
+      <Intro>A sprint is a short period, usually one to four weeks, in which the team finishes a chosen set of work items. One sprint runs at a time. <Link to={`/projects/${projectId}/work-items?view=plan`}>Plan them by dragging cards</Link>.</Intro>
       <ErrorNote error={sprints.error ?? active.error} onRetry={() => { void sprints.refetch(); void active.refetch() }} />
       {sprints.isPending && <Loading />}
       {sprints.data?.totalElements === 0 && <p>No sprint is planned yet.</p>}
