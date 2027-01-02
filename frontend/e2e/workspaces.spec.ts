@@ -78,7 +78,7 @@ test('details and state of a workspace change on its page and come back from the
 
   await page.goto('/workspaces/2')
   await details.getByRole('link', { name: 'Audit log' }).click()
-  await expect(page.getByLabel('Department')).toHaveValue('2:')
+  await expect(page.getByLabel('Department', { exact: true })).toHaveValue('2:')
   const off = page.getByRole('list', { name: 'History' }).getByRole('listitem').filter({ hasText: 'made workspace Pune inactive' })
   await off.getByRole('button', { name: 'Roll back' }).click()
   await dialog(page).getByRole('button', { name: 'Roll back' }).click()
