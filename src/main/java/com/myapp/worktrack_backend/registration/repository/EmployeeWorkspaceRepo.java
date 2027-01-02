@@ -20,6 +20,9 @@ public interface EmployeeWorkspaceRepo extends JpaRepository<EmpWorkspace, EmpWo
     @Query(value = "select count(*) from emp_workspace where emp_id=:empId and work_id=:workId", nativeQuery = true)
     long isAssignedToWorkspace(@Param("empId") String empId, @Param("workId") int workId);
 
+    @Query(value = "select emp_id from emp_workspace where work_id=:workId and dept_id=:deptId and emp_id in (:empIds)", nativeQuery = true)
+    java.util.Set<String> findAssignedAmong(@Param("workId") int workId, @Param("deptId") String deptId, @Param("empIds") java.util.Collection<String> empIds);
+
     @Query(value = "select count(*) from emp_workspace where emp_id=:empId and work_id=:workId and dept_id=:deptId", nativeQuery = true)
     long isAssignedToWorkspaceAndDepartment(@Param("empId") String empId, @Param("workId") int workId, @Param("deptId") String deptId);
 
@@ -27,6 +30,19 @@ public interface EmployeeWorkspaceRepo extends JpaRepository<EmpWorkspace, EmpWo
             + " FROM EmpWorkspace a, Department d WHERE a.empWorkspaceId.empId = :empId"
             + " AND d.departmentwkspc.wId = a.empWorkspaceId.workSpaceId AND d.departmentwkspc.deptId = a.deptId ORDER BY d.departmentwkspc.wId")
     List<MyDepartmentDTO> findDepartmentsOf(@Param("empId") String empId);
+
+    interface Assignment {
+        String getEmpId();
+        int getWorkspaceId();
+        String getWorkspaceName();
+        String getDeptId();
+        String getDeptName();
+    }
+
+    @Query("SELECT a.empWorkspaceId.empId AS empId, d.departmentwkspc.wId AS workspaceId, d.workspace.workspaceName AS workspaceName, d.departmentwkspc.deptId AS deptId, d.deptName AS deptName"
+            + " FROM EmpWorkspace a, Department d WHERE a.empWorkspaceId.empId IN :empIds"
+            + " AND d.departmentwkspc.wId = a.empWorkspaceId.workSpaceId AND d.departmentwkspc.deptId = a.deptId ORDER BY d.departmentwkspc.wId")
+    List<Assignment> findDepartmentsOfAll(@Param("empIds") java.util.Collection<String> empIds);
 }
 
 // query for scope -> select count(*) from emp_workspace where targetId=7 and work_id in (select work_id from emp_workspace where ActorId=3);

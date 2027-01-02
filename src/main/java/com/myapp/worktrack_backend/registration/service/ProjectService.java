@@ -19,6 +19,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -140,6 +142,28 @@ public class ProjectService {
                 actor.getEmpId() + " created project " + saved.getProjectKey(), null, saved.getStatus());
 
         return toResponseDTO(saved);
+    }
+
+    /** Only for who may create a project there, because the answer tells which keys exist. Keys differ by more than upper and lower case. */
+    @Transactional(readOnly = true)
+    public ProjectKeyCheckDTO checkProjectKey(int workspaceId, String deptId, String requested) {
+        authorizeProjectWrite(authEmpDetails.getAuthEmployeeDetails(), workspaceId, deptId);
+        String key = requested.trim().toUpperCase(Locale.ROOT);
+        if (!key.matches("[A-Z0-9_-]{1,50}")) {
+            throw new IllegalArgumentException("A project key has 1 to 50 letters, digits, hyphens or underscores");
+        }
+        // WEB is followed by WEB2, and WEB2 by WEB3
+        String stem = key.replaceFirst("[0-9]{1,6}$", "");
+        long number = stem.length() == key.length() ? 1 : Long.parseLong(key.substring(stem.length()));
+        Set<String> taken = new HashSet<>();
+        projectRepo.findKeysStartingWith(stem, workspaceId, deptId).forEach(k -> taken.add(k.toUpperCase(Locale.ROOT)));
+        String suggestion = key;
+        while (taken.contains(suggestion)) {
+            number++;
+            String end = String.valueOf(number);
+            suggestion = stem.substring(0, Math.min(stem.length(), 50 - end.length())) + end;
+        }
+        return new ProjectKeyCheckDTO(key, !taken.contains(key), suggestion);
     }
 
     // ── READ ──────────────────────────────────────────────────────────────────

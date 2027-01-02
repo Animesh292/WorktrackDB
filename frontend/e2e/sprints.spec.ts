@@ -48,8 +48,8 @@ test('a sprint is planned, started, completed, and the rest moves to the next on
   await expect(page).toHaveURL(`${path}/sprints/${next.id}`)
   await expect(items(page)).toContainText(['Unfinished work'])
   await page.getByRole('link', { name: 'Unfinished work' }).click()
-  await expect(page.getByRole('link', { name: 'Sprint 2' })).toBeVisible()
-  await page.getByRole('link', { name: 'a sprint' }).first().click()
+  await expect(page.getByRole('region', { name: 'Facts' }).getByRole('link', { name: 'Sprint 2' })).toBeVisible()
+  await page.getByRole('list', { name: 'History' }).getByRole('link', { name: 'Sprint 2' }).first().click()
   await expect(page).toHaveURL(`${path}/sprints/${next.id}`)
 })
 
@@ -71,7 +71,7 @@ test('a second sprint cannot start and a sprint can be cancelled', async ({ page
   await button(page, 'Cancel sprint').click()
   await dialog(page).getByRole('button', { name: 'Cancel sprint' }).click()
   await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Hide']) // of the next steps of the project
 })
 
 test('a contributor sees sprints without changing them', async ({ page, request }) => {
@@ -80,7 +80,8 @@ test('a contributor sees sprints without changing them', async ({ page, request 
   await admin('POST', `${path}/sprints/${sprint.id}/start`)
   await open(page, RAVI, `${path}/sprints`)
   await expect(button(page, 'New sprint')).toBeHidden()
-  await page.getByRole('list', { name: 'All sprints' }).getByRole('link', { name: 'Visible' }).click()
+  await expect(page.getByRole('list', { name: 'All sprints' }).getByRole('listitem')).toHaveCount(0) // the running one stands above, once
+  await page.getByRole('link', { name: /^Visible Active/ }).click()
   await expect(page.getByText('Nothing is planned for this sprint yet.')).toBeVisible()
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
 })

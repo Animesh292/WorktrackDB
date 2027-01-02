@@ -25,7 +25,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class WorkItemService {
@@ -112,6 +115,7 @@ public class WorkItemService {
         workItem.setAcceptanceCriteria(request.acceptanceCriteria());
         workItem.setStartDate(request.startDate());
         workItem.setDueDate(request.dueDate());
+        workItem.setBoardPosition(workItemRepo.findMaxBoardPositionByProjectId(projectId) + PLACE_GAP);
 
         WorkItem saved = workItemRepo.save(workItem);
         activity.record(projectId, ProjectActivity.WORK_ITEM, saved.getId(), "ITEM_CREATED", actor,
@@ -148,7 +152,15 @@ public class WorkItemService {
         projectPermissionService.assertPermission(actor, project, ProjectPermission.VIEW_PROJECT);
 
         Specification<WorkItem> inProject = (root, query, cb) -> cb.equal(root.get("project").get("projectId"), projectId);
-        return workItemRepo.findAll(inProject.and(filter.toSpecification()), pageable).map(WorkItemResponseDTO::fromEntity);
+        Page<WorkItem> items = workItemRepo.findAll(inProject.and(filter.toSpecification()), pageable);
+        Map<Long, WorkItemRepo.Parts> parts = new HashMap<>();
+        if (items.hasContent()) {
+            workItemRepo.countParts(items.map(WorkItem::getId).toList()).forEach(p -> parts.put(p.getParentId(), p));
+        }
+        return items.map(item -> {
+            WorkItemRepo.Parts own = parts.get(item.getId());
+            return WorkItemResponseDTO.fromEntity(item, own == null ? 0 : (int) own.getTotal(), own == null ? 0 : (int) own.getDone());
+        });
     }
 
     @Transactional(readOnly = true)
@@ -227,6 +239,52 @@ public class WorkItemService {
         WorkItem saved = workItemRepo.save(item);
         activity.recordEdit(projectId, ProjectActivity.WORK_ITEM, itemId, "ITEM_UPDATED", actor, item.getItemKey(), changes);
         return WorkItemResponseDTO.fromEntity(saved);
+    }
+
+    /** Free room between two neighbours, so that most moves write one row. */
+    private static final long PLACE_GAP = 1L << 16;
+
+    /**
+     * Puts an item directly before or after another one of the project. There is one order per project: the board shows
+     * it per status and the plan per sprint, so the two never contradict each other. It is not in the audit log, because
+     * nothing about the work changes.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void placeWorkItem(Long projectId, Long itemId, PlaceWorkItemRequestDTO request) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        Project project = getProjectOrThrow(projectId);
+        projectPermissionService.assertPermission(actor, project, ProjectPermission.MANAGE_BACKLOG);
+        if ((request.beforeItemId() == null) == (request.afterItemId() == null)) {
+            throw new IllegalArgumentException("Give either beforeItemId or afterItemId");
+        }
+        Long neighbour = request.beforeItemId() != null ? request.beforeItemId() : request.afterItemId();
+        if (neighbour.equals(itemId)) {
+            throw new IllegalArgumentException("An item cannot be placed next to itself");
+        }
+        projectPermissionService.lockOpenProject(project);
+        getItemOrThrow(projectId, itemId);
+        getItemOrThrow(projectId, neighbour);
+
+        List<WorkItemRepo.Place> others = workItemRepo.findPlaces(projectId).stream().filter(p -> !p.getId().equals(itemId)).toList();
+        int index = 0;
+        while (!others.get(index).getId().equals(neighbour)) {
+            index++;
+        }
+        if (request.afterItemId() != null) {
+            index++;
+        }
+        long next = index < others.size() ? others.get(index).getPosition() : others.get(others.size() - 1).getPosition() + 2 * PLACE_GAP;
+        long previous = index > 0 ? others.get(index - 1).getPosition() : next - 2 * PLACE_GAP;
+        if (next - previous >= 2) {
+            workItemRepo.setBoardPosition(itemId, previous + (next - previous) / 2);
+            return;
+        }
+        // No room, or nobody has arranged this project yet
+        List<Long> order = new ArrayList<>(others.stream().map(WorkItemRepo.Place::getId).toList());
+        order.add(index, itemId);
+        for (int i = 0; i < order.size(); i++) {
+            workItemRepo.setBoardPosition(order.get(i), (i + 1) * PLACE_GAP);
+        }
     }
 
     private static <T> T value(String field, T requested, T current, Set<String> clear) {
@@ -365,20 +423,11 @@ public class WorkItemService {
                 .orElseThrow(() -> new EmployeeNotFoundException("Assignee employee not found with empId: " + empId));
 
         if (!"Active".equalsIgnoreCase(assignee.getEmployeeStatus())) {
-            throw new IllegalArgumentException("Cannot assign work item to inactive employee: " + empId);
+            throw new IllegalArgumentException(projectPermissionService.personIn(project, empId) + " has no active account and cannot be given work");
         }
-
-        boolean inScope = employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(
-                assignee.getEmpId(),
-                project.getWorkspace().getWId(),
-                project.getDeptId()
-        ) > 0;
-
-        if (!inScope) {
-            throw new IllegalArgumentException(String.format(
-                    "Assignee '%s' does not belong to project workspace %d and department '%s'",
-                    empId, project.getWorkspace().getWId(), project.getDeptId()
-            ));
+        if (!projectPermissionService.inDepartment(assignee, project)) {
+            throw new IllegalArgumentException(projectPermissionService.personIn(project, empId) + " does not belong to " + projectPermissionService.placeOf(project)
+                    + " and cannot be given work in this project");
         }
         projectPermissionService.assertCanWorkOnItems(assignee, project);
         return assignee;

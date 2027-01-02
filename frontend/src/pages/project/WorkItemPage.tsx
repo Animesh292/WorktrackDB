@@ -10,12 +10,14 @@ import { Journey } from '../../components/Track'
 import { Dialog, ErrorNote, SelectField } from '../../components/ui'
 import { longDate } from '../../work/dates'
 import { PARENT_TYPES, PRIORITY_LABEL, stepLabel, TYPE_LABEL, useAssignees, type Item } from '../../work/item'
+import { useBack } from '../../work/back'
 import { useNames } from '../../work/names'
 import { readOnlyReason, useChange, useProject } from '../../work/project'
 import { LINE, STATUS_LABEL, type WorkStatus } from '../../work/status'
 import { canEdit, nextSteps } from '../../work/steps'
 import { Comments } from './Comments'
 import { ItemEditor } from './ItemEditor'
+import { ProjectTabs } from './ProjectTabs'
 
 const STATIONS = LINE.map((status) => ({ label: STATUS_LABEL[status], tone: status.toLowerCase() }))
 
@@ -44,9 +46,10 @@ function ItemPage({ itemId }: { itemId: number }) {
     (newStatus: WorkStatus) => data(api.PATCH('/projects/{projectId}/work-items/{itemId}/status', { params: { path }, body: { newStatus } })),
     () => setDialog(null),
   )
+  const toWork = useBack(projectId)
   const back = <><Link to={`/projects/${projectId}`}>{project.name}</Link>, <Link to={`/projects/${projectId}/work-items`}>Work</Link></>
-  if (!valid) return <Hero place={back} title="Work item not found" />
-  if (!item.data) return <Hero place={back} title={item.error ? 'This item cannot be shown' : 'Loading the item…'}><ErrorNote error={item.error} onRetry={() => void item.refetch()} /></Hero>
+  if (!valid) return <Hero compact back={toWork} place={back} title="Work item not found" />
+  if (!item.data) return <Hero compact back={toWork} place={back} title={item.error ? 'This item cannot be shown' : 'Loading the item…'}><ErrorNote error={item.error} onRetry={() => void item.refetch()} /></Hero>
 
   const it = item.data
   const status = it.status ?? 'BACKLOG'
@@ -56,7 +59,7 @@ function ItemPage({ itemId }: { itemId: number }) {
 
   return (
     <>
-      <Hero place={<>{back}, {it.itemKey}</>} title={it.title ?? ''}>
+      <Hero compact back={toWork} place={<>{back}, {it.itemKey}</>} title={it.title ?? ''}>
         {status === 'CANCELLED'
           ? <p className="hero-status"><span className="status tone-cancelled">Cancelled</span></p>
           : <Journey stations={STATIONS} at={LINE.indexOf(blocked ? 'IN_PROGRESS' : status)} siding={blocked ? { label: 'Blocked', tone: 'blocked', after: LINE.indexOf('IN_PROGRESS') } : undefined} />}
@@ -73,8 +76,9 @@ function ItemPage({ itemId }: { itemId: number }) {
         {dialog !== 'cancel' && <ErrorNote error={move.error} />}
         {permissions.readOnly && <p className="hero-status">{readOnlyReason(project, permissions)}</p>}
       </Hero>
+      <ProjectTabs guide={false} />
 
-      <div className="wide page overview">
+      <div className="wide page split item-page">
         <div>
           <section aria-labelledby="description">
             <div className="title-row">
@@ -85,13 +89,14 @@ function ItemPage({ itemId }: { itemId: number }) {
           </section>
           {it.acceptanceCriteria && <section aria-labelledby="done"><h2 id="done">Done when</h2><p className="prose">{it.acceptanceCriteria}</p></section>}
         </div>
-        <section aria-labelledby="facts">
+        <div className="item-side">
+        <section className="aside" aria-labelledby="facts">
           <h2 id="facts">Facts</h2>
           <dl className="details">
             <dt>Assignee</dt>
             <dd>
               {it.assigneeEmpId ? names.of(it.assigneeEmpId) : 'Nobody'}{it.assigneeEmpId && it.assigneeEmpId === me?.empId && ' (you)'}
-              {can('ASSIGN_WORK_ITEMS') && <> <button type="button" className="button-text" onClick={() => setDialog('assign')}>Change assignee</button></>}
+              {can('ASSIGN_WORK_ITEMS') && <button type="button" className="button-text beside" onClick={() => setDialog('assign')}>Change assignee</button>}
             </dd>
             <dt>Type</dt><dd>{it.type && TYPE_LABEL[it.type]}</dd>
             <dt>Priority</dt><dd>{it.priority && PRIORITY_LABEL[it.priority]}</dd>
@@ -103,10 +108,14 @@ function ItemPage({ itemId }: { itemId: number }) {
             <dt>Reported by</dt><dd>{names.of(it.reporterEmpId)}</dd>
           </dl>
         </section>
-      </div>
-
+        <section className="item-history" aria-labelledby="history">
+          <h2 id="history">History</h2>
+          <ActivityList projectId={projectId} queryKey={['work', projectId, 'activity', itemId]} load={(page) => data(api.GET('/projects/{projectId}/activity/{entityType}/{entityId}', { params: { path: { projectId, entityType: 'WORK_ITEM', entityId: itemId }, query: { page, size: 10 } } }))} />
+        </section>
+        </div>
+        <div>
       {(parentOfSomething || Boolean(children.data?.length)) && (
-        <section className="wide page" aria-labelledby="parts">
+        <section aria-labelledby="parts">
           <div className="title-row">
             <h2 id="parts">Parts of this item</h2>
             {can('CREATE_WORK_ITEMS') && parentOfSomething && <button type="button" className="button-quiet" onClick={() => setDialog('child')}>Add a part</button>}
@@ -117,12 +126,8 @@ function ItemPage({ itemId }: { itemId: number }) {
         </section>
       )}
 
-      <div className="wide page overview">
         <Comments itemId={itemId} />
-        <section aria-labelledby="history">
-          <h2 id="history">History</h2>
-          <ActivityList projectId={projectId} queryKey={['work', projectId, 'activity', itemId]} load={(page) => data(api.GET('/projects/{projectId}/activity/{entityType}/{entityId}', { params: { path: { projectId, entityType: 'WORK_ITEM', entityId: itemId }, query: { page, size: 10 } } }))} />
-        </section>
+        </div>
       </div>
 
       {dialog === 'edit' && <Dialog title={`Edit ${it.itemKey}`} onClose={() => setDialog(null)}><ItemEditor item={it} onClose={() => setDialog(null)} /></Dialog>}

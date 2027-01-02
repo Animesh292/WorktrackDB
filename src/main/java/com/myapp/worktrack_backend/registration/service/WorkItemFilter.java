@@ -24,7 +24,9 @@ public record WorkItemFilter(
         String reporterEmpId,
         Long sprintId,
         Long parentId,
-        Boolean overdue
+        Boolean overdue,
+        Boolean open,
+        Boolean unplanned
 ) {
     private static final char ESCAPE = '!';
 
@@ -71,6 +73,12 @@ public record WorkItemFilter(
             if (Boolean.TRUE.equals(overdue)) {
                 all.add(cb.lessThan(root.get("dueDate"), LocalDate.now()));
                 all.add(cb.not(root.get("status").in(WorkItemStatus.COMPLETED, WorkItemStatus.CANCELLED)));
+            }
+            if (Boolean.TRUE.equals(open)) {
+                all.add(cb.not(root.get("status").in(WorkItemStatus.COMPLETED, WorkItemStatus.CANCELLED)));
+            }
+            if (Boolean.TRUE.equals(unplanned)) {
+                all.add(cb.isNull(root.get("sprintId")));
             }
             return cb.and(all.toArray(new Predicate[0]));
         };

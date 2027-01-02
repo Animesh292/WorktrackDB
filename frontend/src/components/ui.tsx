@@ -45,6 +45,11 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
   )
 }
 
+/** One or two sentences below a heading: what this part is for. */
+export function Intro({ children }: { children: ReactNode }) {
+  return <p className="lead intro">{children}</p>
+}
+
 export function Loading() {
   return <p className="loading" role="status">Loading…</p>
 }
@@ -59,7 +64,7 @@ export function TextField({ label, error, hint, ...area }: Shared & TextareaHTML
 }
 
 /** The browser's own dialog: it keeps the focus inside and closes with Escape. Without `onClose` only a button inside can close it. */
-export function Dialog({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, wide, children }: { title: string; onClose?: () => void; wide?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -75,7 +80,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose?: 
     else dialog.showModal()
   }
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose?.() }} onClose={closedByBrowser}>
+    <dialog ref={ref} className={wide ? 'dialog-wide' : undefined} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose?.() }} onClose={closedByBrowser}>
       <h2 id={id}>{title}</h2>
       {children}
     </dialog>

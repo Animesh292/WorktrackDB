@@ -72,7 +72,7 @@ export function Comments({ itemId }: { itemId: number }) {
       {can('COMMENT') && (
         <form ref={form} onSubmit={submit}>
           <ErrorNote error={add.error} />
-          <TextField label="Add a comment" maxLength={5000} required hint="Write @ and an employee id, such as @EM000123, to notify someone" value={text} onChange={(e) => setText(e.target.value)} />
+          <TextField label="Add a comment" maxLength={5000} required hint="To notify somebody, choose them below" value={text} onChange={(e) => setText(e.target.value)} />
           <Mention onChoose={mention} />
           <button type="submit" disabled={add.isPending || !text.trim()}>{add.isPending ? 'Sending…' : 'Comment'}</button>
         </form>

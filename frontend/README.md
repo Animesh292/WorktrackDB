@@ -43,6 +43,7 @@ They create one database named `worktrack_e2e_<random>`, use only that one, and 
 | `@tanstack/react-query` | Loading, caching and refreshing what the backend returns |
 | `@fontsource-variable/archivo` | The typeface (open licence), served with the site, so nothing is loaded from a third party |
 | `recharts` (MIT) and `react-is`, which it requires | The charts of the start page: animation, tooltips and axes that fit every width. Only `src/components/charts.tsx` uses it, and it is loaded after the page, so the other pages do not get larger (122 kB compressed). Every chart also has a table or labels with the same numbers |
+| `@dnd-kit/core` (MIT) | Dragging cards on the board and the plan, with a mouse or a finger. Without dragging, every card has a "Move" button, which also works with the keyboard |
 | `openapi-fetch`, `openapi-typescript` | Requests checked against the API description. A wrong path or field name does not compile |
 | `vite`, `vitest`, `@playwright/test`, `@axe-core/playwright` (accessibility rules), `mysql2` and types | Building and testing only. Not part of the site |
 

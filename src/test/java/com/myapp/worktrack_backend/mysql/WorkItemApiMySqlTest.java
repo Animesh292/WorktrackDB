@@ -255,4 +255,85 @@ class WorkItemApiMySqlTest extends MySqlApiTestBase {
         assertEquals("{\"priority\":\"HIGH\"}", log.get(2).get("newValue").asString());
         assertEquals(emp(STAFF_D1), log.get(0).get("actorEmpId").asString());
     }
+
+    // ── The order of the cards ────────────────────────────────────────────────
+
+    private List<Long> order() {
+        Reply r = as(VIEWER, "GET", items() + "?sort=boardPosition,itemNumber,asc&size=100", null);
+        assertEquals(200, r.status(), r.toString());
+        return StreamSupport.stream(r.json().get("content").spliterator(), false).map(n -> n.get("id").asLong()).toList();
+    }
+
+    private Reply place(long actor, long item, String where, Long neighbour) {
+        return as(actor, "PUT", items() + "/" + item + "/place", "{\"" + where + "\":" + neighbour + "}");
+    }
+
+    @Test
+    void cardsKeepTheOrderPeopleGaveThem() {
+        long a = created(MANAGER, ""), b = created(MANAGER, ""), c = created(MANAGER, ""), d = created(MANAGER, "");
+        jdbc.update("update work_items set board_position = 0, updated_at = '2026-01-01 00:00:00'"); // as after V11
+        assertEquals(List.of(a, b, c, d), order());
+        assertEquals(204, place(MANAGER, d, "beforeItemId", a).status());
+        assertEquals(List.of(d, a, b, c), order());
+        assertEquals(204, place(ADMIN_D1, d, "afterItemId", b).status());
+        assertEquals(List.of(a, b, d, c), order());
+        assertEquals(204, place(MANAGER, a, "afterItemId", c).status());
+        assertEquals(List.of(b, d, c, a), order());
+        long e = created(STAFF_D1, "");
+        assertEquals(List.of(b, d, c, a, e), order(), "a new item comes last");
+        for (int i = 0; i < 40; i++) { // more often than the room between two neighbours can be halved
+            assertEquals(204, place(MANAGER, i % 2 == 0 ? c : d, "afterItemId", b).status());
+        }
+        assertEquals(List.of(b, d, c, a, e), order());
+        assertEquals(4, count("select count(*) from work_items where updated_at = '2026-01-01 00:00:00'"), "arranging is not a change of the item");
+        assertEquals(0, count("select count(*) from activity_logs where action = 'ITEM_UPDATED'"));
+    }
+
+    @Test
+    void onlyWhoManagesTheBacklogArrangesCardsAndOnlyWithinTheProject() {
+        long own = assignedTo(STAFF_D1), other = created(MANAGER, "");
+        long foreign = item(ADMIN_D1, project(ADMIN_D1, "B", "D1"), null).json().get("id").asLong();
+        for (long denied : List.of(STAFF_D1, VIEWER, OUTSIDER)) {
+            assertEquals(403, place(denied, own, "afterItemId", other).status());
+        }
+        assertEquals(404, place(MANAGER, own, "afterItemId", foreign).status());
+        assertEquals(404, place(MANAGER, foreign, "afterItemId", own).status());
+        assertEquals(400, place(MANAGER, own, "afterItemId", own).status());
+        assertEquals(400, place(MANAGER, own, "afterItemId", null).status());
+        assertEquals(400, as(MANAGER, "PUT", items() + "/" + own + "/place", "{\"afterItemId\":%d,\"beforeItemId\":%d}".formatted(other, other)).status());
+        assertEquals(List.of(own, other), order());
+        as(ADMIN_D1, "PATCH", "/projects/" + p + "/status", "{\"newStatus\":\"CANCELLED\"}");
+        assertEquals("PROJECT_CLOSED", place(MANAGER, own, "afterItemId", other).code());
+    }
+
+    @Test
+    void cardsMovedAtTheSameMomentAllKeepAPlace() throws Exception {
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            ids.add(created(MANAGER, ""));
+        }
+        jdbc.update("update work_items set board_position = 0");
+        List<Callable<Reply>> calls = new ArrayList<>();
+        for (long id : ids.subList(1, 8)) {
+            calls.add(() -> place(MANAGER, id, "beforeItemId", ids.get(0)));
+        }
+        assertEquals(7, having(together(calls), 204));
+        assertEquals(ids.get(0), order().get(7));
+        assertEquals(8, count("select count(distinct board_position) from work_items where project_id = ?", p));
+    }
+
+    @Test
+    void theListCountsPartsAndFindsOpenAndUnplannedItems() {
+        long parent = as(MANAGER, "POST", items(), "{\"title\":\"parent\",\"type\":\"MISSION\"}").json().get("id").asLong();
+        long done = created(MANAGER, "\"parentId\":" + parent), dropped = created(MANAGER, "\"parentId\":" + parent);
+        created(MANAGER, "\"parentId\":" + parent + ",\"sprintId\":" + sprint(MANAGER, p));
+        force(done, "COMPLETED");
+        force(dropped, "CANCELLED");
+        JsonNode row = as(VIEWER, "GET", items() + "?q=parent", null).json().get("content").get(0);
+        assertEquals(2, row.get("partsTotal").asInt(), "a cancelled part does not count");
+        assertEquals(1, row.get("partsDone").asInt());
+        assertEquals(List.of("parent", "t"), titles(VIEWER, "?open=true"));
+        assertEquals(List.of("parent"), titles(VIEWER, "?open=true&unplanned=true"));
+        assertEquals(List.of("parent", "t", "t"), titles(VIEWER, "?unplanned=true"));
+    }
 }

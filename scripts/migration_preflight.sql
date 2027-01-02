@@ -1,7 +1,7 @@
 -- ============================================================
 -- migration_preflight.sql  (MySQL 8.0, read-only)
 --
--- Compares one database with every WorkTrack migration, V1 to V10: tables, columns, indexes, foreign keys,
+-- Compares one database with every WorkTrack migration, V1 to V11: tables, columns, indexes, foreign keys,
 -- checks and triggers. MySQL keeps the finished part of a failed migration, so a missing flyway_schema_history
 -- does not prove that a database is untouched.
 --
@@ -17,8 +17,8 @@
 -- GRANTEE of the privilege views are utf8mb3_general_ci and would treat them as one. Every comparison here
 -- therefore converts to utf8mb4 and uses utf8mb4_bin.
 --
--- The expected definitions were read from MySQL 8.0 after running V1 to V10 with the known errors of V1-V6 and V8
--- corrected, which equals B8, V9 and V10. MySqlPreflightTest fails if they no longer match the migrations.
+-- The expected definitions were read from MySQL 8.0 after running V1 to V11 with the known errors of V1-V6 and V8
+-- corrected, which equals B8, V9, V10 and V11. MySqlPreflightTest fails if they no longer match the migrations.
 -- ============================================================
 
 SET NAMES utf8mb4 COLLATE utf8mb4_bin;
@@ -246,7 +246,8 @@ SET @expected = CAST('[
 [10, "COLUMN", "activity_logs", "undo_value", "mediumtext NULL"],
 [10, "COLUMN", "activity_logs", "workspace_id", "int NULL"],
 [10, "INDEX", "activity_logs", "idx_activity_department", "(workspace_id, dept_id)"],
-[10, "INDEX", "activity_logs", "uq_activity_rollback_of", "UNIQUE (rollback_of)"]
+[10, "INDEX", "activity_logs", "uq_activity_rollback_of", "UNIQUE (rollback_of)"],
+[11, "COLUMN", "work_items", "board_position", "bigint NOT NULL DEFAULT 0"]
 ]' AS JSON);
 
 -- Both sides of each join are bound to @schema and compared in utf8mb4_bin, so a second database whose name differs only

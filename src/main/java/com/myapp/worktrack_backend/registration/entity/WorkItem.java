@@ -89,6 +89,11 @@ public class WorkItem {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
+    /** The order on the board and in the plan. Lower comes first, and equal positions are ordered by item number. */
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "board_position", nullable = false)
+    private long boardPosition;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

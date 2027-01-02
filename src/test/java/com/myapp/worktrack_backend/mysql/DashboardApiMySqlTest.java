@@ -70,6 +70,37 @@ class DashboardApiMySqlTest extends MySqlApiTestBase {
         return java.util.Arrays.stream(fields).map(f -> node.get(f).asInt()).toList();
     }
 
+    private List<String> people(long actor, String query) {
+        return StreamSupport.stream(get(actor, "/dashboards/employees?size=100" + query).get("content").spliterator(), false).map(n -> n.get("empId").asString()).toList();
+    }
+
+    private List<String> emps(long... ids) {
+        return java.util.Arrays.stream(ids).mapToObj(MySqlApiTestBase::emp).sorted().toList();
+    }
+
+    @Test
+    void aSuperAdminFindsEverybodyAndAnAdminOnlyTheirDepartments() {
+        assertEquals(emps(PSA, TEMP_SA, ADMIN_D1, STAFF_D1, STAFF2_D1, STAFF_D2, ADMIN_D2, PSA2, ADMIN_W2, TEMP_SA2, MANAGER, OUTSIDER), people(PSA, ""));
+        assertEquals(emps(ADMIN_D1, STAFF_D1, STAFF2_D1, STAFF_D2, ADMIN_D2, MANAGER, OUTSIDER), people(PSA, "&workspaceId=1"));
+        assertEquals(emps(STAFF_D2, ADMIN_D2), people(PSA, "&workspaceId=1&deptId=D2"));
+        assertEquals(emps(STAFF_D1), people(PSA, "&q=" + emp(STAFF_D1).toLowerCase()));
+        List<String> own = emps(ADMIN_D1, STAFF_D1, STAFF2_D1, MANAGER, OUTSIDER);
+        assertEquals(own, people(ADMIN_D1, ""));
+        assertEquals(own, people(ADMIN_D1, "&workspaceId=1"));
+        assertEquals(List.of(), people(ADMIN_D1, "&workspaceId=1&deptId=D2"));
+        assertEquals(List.of(), people(ADMIN_D1, "&workspaceId=2"));
+        assertEquals(403, as(STAFF_D1, "GET", "/dashboards/employees", null).status());
+        assertEquals(400, as(PSA, "GET", "/dashboards/employees?deptId=D1", null).status());
+
+        JsonNode staff = get(PSA, "/dashboards/employees?q=" + emp(STAFF_D1)).get("content").get(0);
+        assertEquals(List.of(3, 1, 0, 1, 1), numbers(staff, "openItems", "inReviewItems", "blockedItems", "overdueItems", "completedItems"));
+        assertEquals("Dev", staff.get("departments").get(0).get("deptName").asString());
+        // Somebody who is also in another workspace: an Admin sees neither that department nor the work there
+        jdbc.update("insert into emp_workspace(emp_id, work_id, dept_id) values (?, 2, 'D1')", emp(STAFF_D1));
+        assertEquals(2, get(PSA, "/dashboards/employees?q=" + emp(STAFF_D1)).get("content").get(0).get("departments").size());
+        assertEquals(1, get(ADMIN_D1, "/dashboards/employees?q=" + emp(STAFF_D1)).get("content").get(0).get("departments").size());
+    }
+
     @Test
     void personalFiguresMatchThePersonalLists() {
         JsonNode mine = get(STAFF_D1, "/dashboards/staff");

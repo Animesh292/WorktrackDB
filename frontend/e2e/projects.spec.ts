@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { open } from './fixtures'
 import { apiAs, project } from './work'
 
-const row = (page: Page, empId: string) => page.getByRole('region', { name: 'Members' }).getByRole('listitem').filter({ hasText: empId })
+const row = (page: Page, empId: string) => page.getByRole('region', { name: 'People' }).getByRole('listitem').filter({ hasText: empId })
 const dialog = (page: Page) => page.getByRole('dialog')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -34,23 +34,43 @@ test('an Admin creates, edits, starts and completes a project', async ({ page })
   await dialog(page).getByRole('button', { name: 'Complete project' }).click()
   await expect(page.getByText('This project is closed and can only be read')).toBeVisible()
   await expect(button(page, 'Edit details')).toBeHidden()
-  await page.getByRole('link', { name: 'Members' }).click()
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'People' }).click()
   await expect(row(page, 'EM000002')).toBeVisible()
-  await expect(button(page, 'Add a member')).toBeHidden()
+  await expect(button(page, 'Add people')).toBeHidden()
 })
 
-test('a key that is already used is explained and the entries stay', async ({ page, request }) => {
+test('the key is made from the name, and a key that is already used is refused before anything is sent', async ({ page, request }) => {
   const admin = await apiAs(request, 'kiran@worktrack.test')
   await admin('POST', '/projects', { projectKey: 'TWICE', name: 'First', workspaceId: 1, deptId: 'D1' })
+  await admin('POST', '/projects', { projectKey: 'GC', name: 'Green campus', workspaceId: 1, deptId: 'D1' })
   await open(page, 'kiran@worktrack.test', '/projects')
   await button(page, 'New project').click()
-  await dialog(page).getByLabel('Name').fill('Second')
-  await dialog(page).getByLabel('Key').fill('TWICE')
-  await button(page, 'Create project').click()
+  const key = dialog(page).getByLabel('Key')
+  const create = button(page, 'Create project')
+  await dialog(page).getByLabel('Name').fill('Grand  central')
+  await expect(key).toHaveValue('GC2')
+  await expect(dialog(page).getByText('free in this department')).toBeVisible()
+
+  await key.fill('twice')
+  await expect(key).toHaveValue('TWICE')
+  await expect(dialog(page).getByText('TWICE is already used in this department.')).toBeVisible()
+  await expect(create).toBeDisabled()
+  await button(page, 'Use TWICE2').click()
+  await expect(dialog(page).getByText('TWICE2 is free.')).toBeVisible()
+  await expect(create).toBeEnabled()
+  await button(page, 'Make it from the name').click()
+  await expect(key).toHaveValue('GC2')
+
+  // Somebody else takes the key between the check and the creation: the backend refuses, and the entries stay
+  await admin('POST', '/projects', { projectKey: 'GC2', name: 'Faster', workspaceId: 1, deptId: 'D1' })
+  await create.click()
   await expect(dialog(page).getByRole('alert')).toContainText('already exists')
-  await expect(dialog(page).getByLabel('Name')).toHaveValue('Second')
-  await page.keyboard.press('Escape')
-  await expect(dialog(page)).toBeHidden()
+  await expect(dialog(page).getByLabel('Name')).toHaveValue('Grand  central')
+  await expect(key).toHaveValue('GC3')
+  await button(page, '1 month').click()
+  await expect(dialog(page).getByLabel('Target end date')).not.toHaveValue('')
+  await create.click()
+  await expect(page.getByText('GC3, Bengaluru')).toBeVisible()
 })
 
 test('members are added, changed, made owner and removed', async ({ page, request }) => {
@@ -58,13 +78,16 @@ test('members are added, changed, made owner and removed', async ({ page, reques
   const { projectId } = await admin('POST', '/projects', { projectKey: 'TEAM', name: 'Team project', workspaceId: 1, deptId: 'D1' })
   await open(page, 'kiran@worktrack.test', `/projects/${projectId}/members`)
 
-  await button(page, 'Add a member').click()
-  await dialog(page).getByLabel('Employee id').fill('EM999999')
-  await button(page, 'Add').click()
-  await expect(dialog(page).getByRole('alert')).toBeVisible()
-  await dialog(page).getByLabel('Employee id').fill('EM000004')
-  await button(page, 'Add').click()
-  await expect(row(page, 'EM000004')).toContainText('Contributor')
+  // Several at once, from the department
+  await button(page, 'Add people').click()
+  await expect(button(page, 'Add')).toBeDisabled()
+  await expect(dialog(page).getByText('Kiran Shah')).toHaveCount(0) // is already here
+  await dialog(page).getByLabel(/Noor Khan/).check()
+  await dialog(page).getByLabel(/Ravi Iyer/).check()
+  await button(page, 'Add 2 people').click()
+  await expect(dialog(page)).toBeHidden()
+  await expect(row(page, 'EM000003')).toContainText('Contributor')
+  await expect(row(page, 'EM000004')).toContainText('0 open cards')
 
   await row(page, 'EM000002').getByRole('button', { name: 'Remove' }).click()
   await button(page, 'Remove').last().click()
@@ -95,21 +118,28 @@ test('what a member may not do is not offered', async ({ page, request }) => {
   const { id } = await admin('POST', `/projects/${projectId}/members`, { empId: 'EM000004', role: 'CONTRIBUTOR' })
   await open(page, 'ravi@worktrack.test', '/projects')
   await expect(button(page, 'New project')).toBeHidden()
+  // The other tests leave more projects than one page holds
+  await page.getByLabel('Search').fill('Roles project')
   await page.getByRole('link', { name: 'Roles project' }).click()
   await expect(page.getByRole('heading', { name: 'About this project' })).toBeVisible()
   await expect(button(page, 'Edit details')).toBeHidden()
   await expect(button(page, 'Start project')).toBeHidden()
-  await page.getByRole('link', { name: 'Members' }).click()
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'People' }).click()
   await expect(row(page, 'EM000004')).toContainText('(you)')
-  await expect(page.getByRole('region', { name: 'Members' }).getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'People' }).getByRole('button')).toHaveCount(0)
 
   // A manager manages members, but not owners
   await admin('PUT', `/projects/${projectId}/members/${id}/role`, { role: 'MANAGER' })
   await page.reload()
-  await expect(button(page, 'Add a member')).toBeVisible()
+  await expect(button(page, 'Add people')).toBeVisible()
   await expect(row(page, 'EM000002').getByRole('button')).toHaveCount(0)
-  await button(page, 'Add a member').click()
+  await button(page, 'Add people').click()
   await expect(dialog(page).getByLabel('Role').getByRole('option')).toHaveText(['Manager', 'Contributor', 'Viewer'])
+  // Staff choose from the same list: active people of the department who are not in the project
+  await expect(dialog(page)).not.toContainText('EM000002')
+  await dialog(page).getByRole('checkbox', { name: /EM000003/ }).check()
+  await button(page, 'Add').click()
+  await expect(row(page, 'EM000003')).toContainText('Contributor')
 })
 
 test('a project of others is not shown', async ({ page, request }) => {
@@ -170,4 +200,50 @@ test('a retired project can be restored, and the audit log tells who did it', as
   await entries.nth(0).getByRole('link', { name: 'Resting project' }).click()
   await expect(page).toHaveURL(`${path}/history`)
   await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible()
+})
+
+test('the overview says what needs attention, and a suspended person is marked and gets no work', async ({ page, request }) => {
+  const { admin, projectId, path } = await project(request, 'ATT', 'Attention project')
+  await admin('POST', `${path}/work-items`, { title: 'Late work', type: 'WORK_ITEM', priority: 'HIGH', assigneeEmpId: 'EM000004', dueDate: '2026-12-01' })
+  const free = await admin('POST', `${path}/work-items`, { title: 'Later work', type: 'WORK_ITEM', priority: 'LOW' })
+  await open(page, 'kiran@worktrack.test', path)
+  const attention = page.getByRole('region', { name: 'Needs attention' })
+  await expect(attention.getByRole('listitem')).toHaveCount(1)
+  await expect(attention).toContainText('Late work')
+  await attention.getByRole('link', { name: '1 overdue' }).click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/work-items\\?view=list&overdue=true`))
+
+  const superAdmin = await apiAs(request, 'asha@worktrack.test')
+  await superAdmin('POST', '/employee-action/suspend/EM000004')
+  try {
+    await page.goto(`${path}/members`)
+    const ravi = page.getByRole('listitem').filter({ hasText: 'EM000004' })
+    await expect(ravi).toContainText('Suspended')
+    await expect(ravi).toContainText('1 open card')
+    await page.goto(`${path}/work-items/${free.id}`)
+    await page.getByRole('button', { name: 'Change assignee' }).click()
+    const choices = page.getByRole('dialog').getByRole('option')
+    await expect(choices.filter({ hasText: 'Kiran Shah' })).toHaveCount(1)
+    await expect(choices.filter({ hasText: 'Ravi Iyer' })).toHaveCount(0)
+  } finally {
+    await superAdmin('POST', '/employee-action/activate/EM000004')
+  }
+})
+
+test('a Super-Admin who creates a project manages it and is not offered for cards', async ({ page, request }) => {
+  const superAdmin = await apiAs(request, 'asha@worktrack.test')
+  const { projectId } = await superAdmin('POST', '/projects', { projectKey: 'OWN', name: 'Made by a Super-Admin', workspaceId: 1, deptId: 'D1' })
+  const path = `/projects/${projectId}`
+  await superAdmin('POST', `${path}/members`, { empId: 'EM000004', role: 'CONTRIBUTOR' })
+  await superAdmin('POST', `${path}/work-items`, { title: 'For somebody', type: 'WORK_ITEM' })
+  await open(page, 'asha@worktrack.test', `${path}/members`)
+  await expect(page.getByRole('listitem').filter({ hasText: 'EM000001' })).toContainText('Manages, takes no cards')
+  await page.goto(`${path}/work-items`)
+  const strip = page.getByRole('group', { name: 'People' })
+  await expect(strip).toContainText('Ravi Iyer')
+  await expect(strip).not.toContainText('Asha Rao')
+  await page.getByRole('button', { name: /^Edit OWN-1/ }).click()
+  const assignee = page.getByRole('form', { name: 'Edit OWN-1' }).getByLabel('Assignee')
+  await expect(assignee.getByRole('option')).toHaveText(['Nobody', 'Ravi Iyer'])
+  await expect(page.getByLabel('Assignee', { exact: true }).first().getByRole('option', { name: /Asha/ })).toHaveCount(0)
 })

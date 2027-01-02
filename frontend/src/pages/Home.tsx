@@ -15,7 +15,7 @@ import { HEALTH, HEALTHS, NEEDS_ATTENTION, percent } from '../work/health'
 import { personName } from '../work/names'
 import { headline, movement, workLine } from '../work/status'
 import { useDepartments, type Place } from './people/useDepartments'
-import { ProjectForm } from './project/ProjectForm'
+import { NewProject } from './project/NewProject'
 import { QUEUE, QueueList, queueQuery, QUEUES, type Queue, type Scope, type Whose } from './Work'
 
 const FlowChart = lazy(() => import('../components/charts').then((m) => ({ default: m.FlowChart })))
@@ -100,7 +100,7 @@ function LeaderHome({ me }: { me: Me }) {
         <WorkPanel scope={scope} work="ALL" />
         <AuditPanel scope={scope} title="Audit log" more={`/audit-log${query(scope)}`} />
       </div>
-      {creating && <Dialog title="New project" onClose={() => setCreating(false)}><ProjectForm onClose={() => setCreating(false)} /></Dialog>}
+      {creating && <Dialog wide title="New project" onClose={() => setCreating(false)}><NewProject onClose={() => setCreating(false)} /></Dialog>}
     </div>
   )
 }

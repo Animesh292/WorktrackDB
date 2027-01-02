@@ -235,4 +235,25 @@ class ProjectApiMySqlTest extends MySqlApiTestBase {
         assertEquals(400, as(ADMIN_D1, "GET", path + "?status=x", null).status());
         assertEquals(401, send("GET", path, null, null).status());
     }
+
+    @Test
+    void aKeyIsCheckedBeforeTheProjectIsCreated() {
+        String check = "/projects/key-check?workspaceId=1&deptId=D1&key=";
+        assertTrue(as(ADMIN_D1, "GET", check + "web", null).json().get("available").asBoolean());
+        project(ADMIN_D1, "WEB", "D1");
+        project(ADMIN_D1, "WEB2", "D1");
+        project(ADMIN_D1, "WEB3-X", "D1");
+        var taken = as(ADMIN_D1, "GET", check + "web", null).json();
+        assertFalse(taken.get("available").asBoolean());
+        assertEquals("WEB", taken.get("projectKey").asString());
+        assertEquals("WEB3", taken.get("suggestion").asString());
+        assertEquals("WEB3", as(ADMIN_D1, "GET", check + "WEB2", null).json().get("suggestion").asString());
+        assertTrue(as(PSA, "GET", check.replace("D1", "D2") + "WEB", null).json().get("available").asBoolean(), "another department may use the same key");
+        assertEquals(400, as(ADMIN_D1, "GET", check + "a%20b", null).status());
+        assertEquals(403, as(STAFF_D1, "GET", check + "WEB", null).status());
+        assertEquals(403, as(ADMIN_D2, "GET", check + "WEB", null).status());
+        // Whoever is faster gets the key, whatever the check said before
+        Reply second = as(ADMIN_D1, "POST", "/projects", "{\"projectKey\":\"web\",\"name\":\"n\",\"workspaceId\":1,\"deptId\":\"D1\"}");
+        assertEquals(409, second.status(), second.toString());
+    }
 }

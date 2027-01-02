@@ -4,11 +4,15 @@ import { Link, useParams } from 'react-router'
 import { api, data } from '../../api/client'
 import { Hero } from '../../components/Hero'
 import { ItemRow } from '../../components/ItemRow'
+import { Team } from '../../components/Person'
 import { Progress } from '../../components/Progress'
 import { Dialog, ErrorNote, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { longDate } from '../../work/dates'
+import { useNames } from '../../work/names'
 import { useChange, useProject } from '../../work/project'
 import { localToday, SPRINT_STATE, timeLeft, type Sprint } from '../../work/sprint'
+import { AssignPeople, useSprintCards } from './AssignPeople'
+import { ProjectTabs } from './ProjectTabs'
 import { SprintForm } from './SprintForm'
 
 export function SprintPage() {
@@ -27,8 +31,10 @@ function OneSprint({ sprintId }: { sprintId: number }) {
     queryFn: () => data(api.GET('/projects/{projectId}/sprints/{sprintId}/work-items', { params: { path, query: { page, size: 20, sort: 'itemNumber,asc' } } })),
     enabled: valid,
   })
-  const [dialog, setDialog] = useState<'edit' | 'add' | 'start' | 'complete' | 'cancel' | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'add' | 'assign' | 'start' | 'complete' | 'cancel' | null>(null)
   const close = () => setDialog(null)
+  const names = useNames(projectId)
+  const cards = useSprintCards(projectId, sprintId)
   const remove = useChange((itemId: number) => data(api.DELETE('/projects/{projectId}/sprints/{sprintId}/work-items/{itemId}', { params: { path: { ...path, itemId } } })))
   const back = <><Link to={`/projects/${projectId}`}>{project.name}</Link>, <Link to={`/projects/${projectId}/sprints`}>Sprints</Link></>
   const sprint = report.data?.sprint
@@ -45,7 +51,7 @@ function OneSprint({ sprintId }: { sprintId: number }) {
 
   return (
     <>
-      <Hero place={back} title={sprint.name ?? ''}>
+      <Hero compact back={{ to: `/projects/${projectId}/work-items?view=plan`, label: 'Back to plan' }} place={back} title={sprint.name ?? ''}>
         <p className="hero-status">
           <span className={`status tone-${state.tone}`}>{state.label}</span> {sprint.startDate && longDate(sprint.startDate)} to {sprint.endDate && longDate(sprint.endDate)}{left && `. ${left}`}
         </p>
@@ -66,9 +72,21 @@ function OneSprint({ sprintId }: { sprintId: number }) {
           </div>
         )}
       </Hero>
-      <div className="wide page">
+      <ProjectTabs />
+      <div className="wide page split sprint-page">
+        {(sprint.goal || open) && <div className="aside">
         {sprint.goal && <section aria-labelledby="goal"><h2 id="goal">Goal</h2><p className="prose">{sprint.goal}</p></section>}
-        <section className="sprint-items" aria-labelledby="items">
+        {open && (
+          <section aria-labelledby="team">
+            <div className="title-row">
+              <h2 id="team">Team</h2>
+              {manage && can('ASSIGN_WORK_ITEMS') && <button type="button" className="button-quiet" onClick={() => setDialog('assign')}>Assign people</button>}
+            </div>
+            {cards.data?.content?.length ? <Team items={cards.data.content} names={names} /> : <p className="hint">Add items, then assign people to them.</p>}
+          </section>
+        )}
+        </div>}
+        <section aria-labelledby="items">
           <div className="title-row">
             <h2 id="items">{open ? 'Items' : 'Finished in this sprint'}</h2>
             {manage && <button type="button" onClick={() => setDialog('add')}>Add items</button>}
@@ -87,6 +105,7 @@ function OneSprint({ sprintId }: { sprintId: number }) {
         </section>
       </div>
       {dialog === 'edit' && <Dialog title="Edit sprint" onClose={close}><SprintForm sprint={sprint} onClose={close} /></Dialog>}
+      {dialog === 'assign' && <AssignPeople sprint={sprint} onClose={close} />}
       {dialog === 'add' && <AddItems sprint={sprint} onClose={close} />}
       {(dialog === 'start' || dialog === 'complete' || dialog === 'cancel') && <ChangeState sprint={sprint} kind={dialog} unfinished={figures.unfinishedItems ?? 0} onClose={close} />}
     </>
@@ -99,7 +118,7 @@ const KINDS = {
   cancel: { action: 'Cancel sprint', text: 'The sprint is closed for good. Unfinished items go back to the backlog. All members are notified.' },
 }
 
-function ChangeState({ sprint, kind, unfinished, onClose }: { sprint: Sprint; kind: keyof typeof KINDS; unfinished: number; onClose: () => void }) {
+export function ChangeState({ sprint, kind, unfinished, onClose }: { sprint: Sprint; kind: keyof typeof KINDS; unfinished: number; onClose: () => void }) {
   const { projectId } = useProject()
   const params = { path: { projectId, sprintId: sprint.id! } }
   const [target, setTarget] = useState('')

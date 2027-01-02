@@ -69,7 +69,7 @@ for (const [i, role] of ROLES.entries()) {
     const commentId = (await admin('POST', `${path}/work-items/${itemId}/comments`, { content: 'By Kiran' })).id
     const members = (await admin('GET', `${path}/members`)).content as { id: number; empId: string }[]
     const member = (empId: string) => members.find((m) => m.empId === empId)!.id
-    const row = (text: string) => (p: Page) => p.getByRole('region', { name: 'Members' }).getByRole('listitem').filter({ hasText: text })
+    const row = (text: string) => (p: Page) => p.getByRole('region', { name: 'People' }).getByRole('listitem').filter({ hasText: text })
     const main = (p: Page) => p.getByRole('main')
 
     const shown: Record<string, boolean> = {}
@@ -85,7 +85,7 @@ for (const [i, role] of ROLES.entries()) {
     await look(`/work-items/${itemId}`, 'By Kiran', [['Edit'], ['Change assignee'], ['Add a part'], ['Comment'], ['Edit comment'], ['Delete comment']])
     await look('/sprints', 'Next', [['New sprint']])
     await look(`/sprints/${sprintId}`, 'Of Noor', [['Start sprint'], ['Cancel sprint'], ['Add items']])
-    await look('/members', 'EM000002', [['Add a member'], ['Change role', row('EM000003')], ['Remove', row('EM000003')], ['Transfer ownership', row('EM000002')], ['Change role', row('EM000002')], ['Remove', row('EM000002')]])
+    await look('/members', 'EM000002', [['Add people'], ['Change role', row('EM000003')], ['Remove', row('EM000003')], ['Transfer ownership', row('EM000002')], ['Change role', row('EM000002')], ['Remove', row('EM000002')]])
 
     // The same things through the API. The harmless ones first, closing the project last
     const call: Call = actor
@@ -105,12 +105,12 @@ for (const [i, role] of ROLES.entries()) {
       ['Cancel sprint', () => call('POST', `${path}/sprints/${sprintId}/cancel`)],
       ['Change role EM000003', () => call('PUT', `${path}/members/${member('EM000003')}/role`, { role: 'VIEWER' })],
       ['Remove EM000003', () => call('DELETE', `${path}/members/${member('EM000003')}`)],
-      ['Add a member', () => call('POST', `${path}/members`, { empId: 'EM000003', role: 'VIEWER' })],
+      ['Add people', () => call('POST', `${path}/members`, { empId: 'EM000003', role: 'VIEWER' })],
       ['Transfer ownership EM000002', () => call('POST', `${path}/members/transfer-ownership`, { currentOwnerEmpId: 'EM000002', newOwnerEmpId: 'EM000003' })],
     ]
     const accepted: Record<string, boolean> = {}
     for (const [name, run] of tries) {
-      if (name === 'Add a member' && accepted['Remove EM000003'] === false) await admin('DELETE', `${path}/members/${member('EM000003')}`)
+      if (name === 'Add people' && accepted['Remove EM000003'] === false) await admin('DELETE', `${path}/members/${member('EM000003')}`)
       accepted[name] = await allowed(run())
     }
     // Whoever may manage owners is stopped only by the rule about the last one

@@ -25,6 +25,10 @@ public interface ProjectRepo extends JpaRepository<Project, Long> {
     @Query("SELECT COUNT(p) > 0 FROM Project p WHERE p.projectKey = :projectKey AND p.workspace.wId = :workspaceId AND p.deptId = :deptId")
     boolean existsByProjectKeyAndWorkspaceWIdAndDeptId(@Param("projectKey") String projectKey, @Param("workspaceId") int workspaceId, @Param("deptId") String deptId);
 
+    /** The keys of a department that start like this. An underscore in the prefix matches more, which does no harm. */
+    @Query("SELECT p.projectKey FROM Project p WHERE p.workspace.wId = :workspaceId AND p.deptId = :deptId AND UPPER(p.projectKey) LIKE CONCAT(:prefix, '%')")
+    List<String> findKeysStartingWith(@Param("prefix") String prefix, @Param("workspaceId") int workspaceId, @Param("deptId") String deptId);
+
     /** All projects a specific employee created — useful for dashboards */
     @Query(value = "SELECT p AS project, m.role AS role FROM Project p JOIN ProjectMember m ON m.project = p WHERE m.employee.employeeId = :employeeId AND m.status = 'ACTIVE' AND (:status IS NULL OR p.status = :status)",
             countQuery = "SELECT COUNT(p) FROM Project p JOIN ProjectMember m ON m.project = p WHERE m.employee.employeeId = :employeeId AND m.status = 'ACTIVE' AND (:status IS NULL OR p.status = :status)")

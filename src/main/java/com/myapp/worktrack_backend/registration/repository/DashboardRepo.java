@@ -3,6 +3,7 @@ package com.myapp.worktrack_backend.registration.repository;
 import com.myapp.worktrack_backend.registration.dto.ActiveSprintProgressDTO;
 import com.myapp.worktrack_backend.registration.dto.DepartmentOverviewDTO;
 import com.myapp.worktrack_backend.registration.dto.EmployeeProgressDTO;
+import com.myapp.worktrack_backend.registration.dto.ProjectCandidateDTO;
 import com.myapp.worktrack_backend.registration.entity.Project;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +31,36 @@ public interface DashboardRepo extends Repository<Project, Long> {
             + EMPLOYEE_ITEMS + "w.status = 'COMPLETED'))" + EMPLOYEE_NAMES + EMPLOYEES + " ORDER BY e.empId",
             countQuery = "SELECT COUNT(e) FROM Employee e" + EMPLOYEES)
     Page<EmployeeProgressDTO> employeeProgress(@Param("wId") int workspaceId, @Param("deptId") String deptId, @Param("today") LocalDate today, Pageable pageable);
+
+    // The list of people. Without workspace and department it holds everybody, and with readerEmpId only what that Admin looks after
+    String LIST_ITEMS = "(SELECT COUNT(w) FROM WorkItem w WHERE w.assignee = e AND (:wId IS NULL OR w.project.workspace.wId = :wId) AND (:deptId IS NULL OR w.project.deptId = :deptId)"
+            + " AND (:readerEmpId IS NULL OR EXISTS (SELECT 1 FROM EmpWorkspace o WHERE o.empWorkspaceId.empId = :readerEmpId AND o.empWorkspaceId.workSpaceId = w.project.workspace.wId AND o.deptId = w.project.deptId)) AND ";
+    String LIST = " WHERE e.employeeStatus IN ('Active', 'Suspended')"
+            + " AND (:q IS NULL OR LOCATE(:q, LOWER(CONCAT(COALESCE(r.firstName, ''), ' ', COALESCE(r.lastName, '')))) > 0 OR LOCATE(:q, LOWER(e.empId)) > 0)"
+            + " AND ((:wId IS NULL AND :readerEmpId IS NULL) OR EXISTS (SELECT 1 FROM EmpWorkspace a WHERE a.empWorkspaceId.empId = e.empId"
+            + " AND (:wId IS NULL OR a.empWorkspaceId.workSpaceId = :wId) AND (:deptId IS NULL OR a.deptId = :deptId)"
+            + " AND (:readerEmpId IS NULL OR EXISTS (SELECT 1 FROM EmpWorkspace s WHERE s.empWorkspaceId.empId = :readerEmpId AND s.empWorkspaceId.workSpaceId = a.empWorkspaceId.workSpaceId AND s.deptId = a.deptId))))";
+
+    @Query(value = "SELECT new com.myapp.worktrack_backend.registration.dto.EmployeeProgressDTO(e.empId, r.firstName, r.lastName, e.role, e.employeeStatus, "
+            + LIST_ITEMS + UNFINISHED + "), "
+            + LIST_ITEMS + UNFINISHED + " AND w.status = 'IN_REVIEW'), "
+            + LIST_ITEMS + UNFINISHED + " AND w.status = 'BLOCKED'), "
+            + LIST_ITEMS + UNFINISHED + " AND w.dueDate < :today), "
+            + LIST_ITEMS + "w.status = 'COMPLETED'))" + EMPLOYEE_NAMES + LIST + " ORDER BY e.empId",
+            countQuery = "SELECT COUNT(e)" + EMPLOYEE_NAMES + LIST)
+    Page<EmployeeProgressDTO> people(@Param("wId") Integer workspaceId, @Param("deptId") String deptId, @Param("readerEmpId") String readerEmpId, @Param("q") String q,
+                                     @Param("today") LocalDate today, Pageable pageable);
+
+    String CANDIDATES = EMPLOYEE_NAMES + ", Project p WHERE p.projectId = :projectId AND e.employeeStatus = 'Active'"
+            + " AND EXISTS (SELECT 1 FROM EmpWorkspace a WHERE a.empWorkspaceId.empId = e.empId AND a.empWorkspaceId.workSpaceId = p.workspace.wId AND a.deptId = p.deptId)"
+            + " AND NOT EXISTS (SELECT 1 FROM ProjectMember m WHERE m.project = p AND m.employee = e AND m.status = 'ACTIVE')"
+            + " AND (:q IS NULL OR LOCATE(:q, LOWER(CONCAT(COALESCE(r.firstName, ''), ' ', COALESCE(r.lastName, '')))) > 0 OR LOCATE(:q, LOWER(e.empId)) > 0)";
+
+    @Query(value = "SELECT new com.myapp.worktrack_backend.registration.dto.ProjectCandidateDTO(e.empId, r.firstName, r.lastName, "
+            + "(SELECT COUNT(w) FROM WorkItem w WHERE w.assignee = e AND w.project.workspace.wId = p.workspace.wId AND w.project.deptId = p.deptId AND " + UNFINISHED + "))"
+            + CANDIDATES + " ORDER BY r.firstName, r.lastName, e.empId",
+            countQuery = "SELECT COUNT(e)" + CANDIDATES)
+    Page<ProjectCandidateDTO> candidates(@Param("projectId") Long projectId, @Param("q") String q, Pageable pageable);
 
     @Query(value = "SELECT new com.myapp.worktrack_backend.registration.dto.ActiveSprintProgressDTO(s.id, s.name, s.endDate, s.project.projectId, s.project.projectKey, s.project.name, "
             + "(SELECT COUNT(w) FROM WorkItem w WHERE w.sprintId = s.id), "

@@ -1,5 +1,6 @@
-import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, type QueryKey } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { api, data } from '../api/client'
 import { changesIn, summary, type Entry } from '../work/activity'
 import { useNames, type Names } from '../work/names'
 import { istTime, parseTime } from '../work/time'
@@ -11,10 +12,16 @@ type EntryPage = { content?: Entry[]; number?: number; last?: boolean }
 export function EntryText({ entry, names }: { entry: Entry; names: Names }) {
   return (
     <>
-      <p>{names.inText(summary(entry))}{entry.action === 'ITEM_SPRINT_CHANGED' && entry.newValue && <> to <Link to={`/projects/${entry.projectId}/sprints/${entry.newValue}`}>a sprint</Link></>}</p>
+      <p>{names.inText(summary(entry))}{entry.action === 'ITEM_SPRINT_CHANGED' && entry.newValue && <> to <SprintLink projectId={entry.projectId!} sprintId={Number(entry.newValue)} /></>}</p>
       {changesIn(entry).map((c) => <p key={c.field} className="change">{c.field}: <del>{names.inText(c.from)}</del> to <ins>{names.inText(c.to)}</ins></p>)}
     </>
   )
+}
+
+/** The history keeps only the number of a sprint. */
+function SprintLink({ projectId, sprintId }: { projectId: number; sprintId: number }) {
+  const sprint = useQuery({ queryKey: ['project', projectId, 'sprint-name', sprintId], queryFn: () => data(api.GET('/projects/{projectId}/sprints/{sprintId}', { params: { path: { projectId, sprintId } } })), retry: false })
+  return <Link to={`/projects/${projectId}/sprints/${sprintId}`}>{sprint.data?.name ?? 'a sprint'}</Link>
 }
 
 export function ActivityList({ projectId, queryKey, load }: { projectId: number; queryKey: QueryKey; load: (page: number) => Promise<EntryPage> }) {

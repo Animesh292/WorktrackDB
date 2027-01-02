@@ -24,11 +24,14 @@ test('no page breaks a WCAG 2.2 AA rule that can be tested automatically, and ev
 
   for (const address of ['/login', '/register', '/registration']) await check(page, address)
   await open(page, 'kiran@worktrack.test', '/')
-  const pages = ['/', '/projects', path, `${path}/work-items`, `${path}/work-items/${item.id}`, `${path}/sprints`, `${path}/sprints/${sprint.id}`, `${path}/members`, `${path}/history`, '/audit-log', '/departments', '/departments/1/D1', '/work', '/people', '/people/employees', '/notifications', '/change-password', '/nowhere']
+  const pages = ['/', '/projects', path, `${path}/work-items`, `${path}/work-items?view=plan`, `${path}/work-items?view=list`, `${path}/work-items/${item.id}`, `${path}/sprints`, `${path}/sprints/${sprint.id}`, `${path}/members`, `${path}/history`, '/audit-log', '/departments', '/departments/1/D1', '/work', '/people', '/people/employees', '/notifications', '/change-password', '/nowhere']
   for (const address of pages) await check(page, address)
   await page.goto(`${path}/work-items`)
   await page.getByRole('button', { name: 'New item' }).click()
   expect.soft((await new AxeBuilder({ page }).include('dialog').analyze()).violations.map((v) => v.id)).toEqual([])
+  await page.goto('/projects')
+  await page.getByRole('button', { name: 'New project' }).click()
+  expect.soft((await new AxeBuilder({ page }).include('dialog').analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
 
   await page.setViewportSize({ width: 360, height: 740 })
   for (const address of pages) {

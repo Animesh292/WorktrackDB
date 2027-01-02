@@ -1,31 +1,60 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, data } from '../../api/client'
 import { useMe } from '../../auth/useMe'
 import { ItemRow } from '../../components/ItemRow'
 import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
-import { PRIORITY_LABEL, TYPE_LABEL, useAssignees, type ItemType, type Priority } from '../../work/item'
+import { PRIORITY_LABEL, TYPE_LABEL, useAssigneeFilter, type ItemType, type Priority } from '../../work/item'
 import { useNames } from '../../work/names'
 import { useProject } from '../../work/project'
 import { STATUS_LABEL, type WorkStatus } from '../../work/status'
 import { ItemEditor } from './ItemEditor'
+import { Board } from './work/Board'
+import { Plan } from './work/Plan'
+import { ViewRow } from './work/ViewRow'
 
 const SORTS = { 'updatedAt,desc': 'Last changed', 'itemNumber,desc': 'Newest', 'dueDate,asc': 'Due date', 'title,asc': 'Title' }
 
 /** A value from the address is used only if it is one the API knows. */
 const known = <T extends string>(value: string | null, labels: Record<T, string>) => (value && value in labels ? (value as T) : undefined)
 
+const VIEWS = {
+  board: 'Board',
+  plan: 'Plan',
+  list: 'List',
+}
+type View = keyof typeof VIEWS
+const LIST_FILTERS = ['q', 'status', 'type', 'priority', 'overdue', 'assignee', 'sort', 'page']
+
 export function WorkItems() {
+  const { can } = useProject()
+  const [params] = useSearchParams()
+  const [creating, setCreating] = useState(false)
+  // An address with a filter and without a view comes from a link that means the list
+  const view: View = known<View>(params.get('view'), { board: '', plan: '', list: '' }) ?? (LIST_FILTERS.some((name) => params.has(name)) ? 'list' : 'board')
+  return (
+    <section aria-labelledby="work">
+      <div className="title-row work-head">
+        <h2 id="work">Work items</h2>
+        <nav className="views" aria-label="View">{Object.entries(VIEWS).map(([name, label]) => <Link key={name} to={`?view=${name}`} aria-current={name === view ? 'page' : undefined}>{label}</Link>)}</nav>
+        {can('CREATE_WORK_ITEMS') && <button type="button" onClick={() => setCreating(true)}>New item</button>}
+      </div>
+      {view === 'board' ? <Board /> : view === 'plan' ? <Plan /> : <ItemList />}
+      {creating && <Dialog title="New item" onClose={() => setCreating(false)}><ItemEditor onClose={() => setCreating(false)} /></Dialog>}
+    </section>
+  )
+}
+
+function ItemList() {
   const { projectId, can } = useProject()
   const me = useMe().data
   const [params, setParams] = useSearchParams()
   const page = usePage()
-  const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState(params.get('q') ?? '')
   const names = useNames(projectId)
-  const assignees = useAssignees(projectId)
   const assignee = params.get('assignee') ?? ''
+  const assignees = useAssigneeFilter(projectId, assignee)
   const query = {
     q: params.get('q') || undefined,
     status: known<WorkStatus>(params.get('status'), STATUS_LABEL),
@@ -48,6 +77,7 @@ export function WorkItems() {
     const next = new URLSearchParams(params)
     if (value) next.set(name, value)
     else next.delete(name)
+    next.set('view', 'list')
     next.delete('page')
     setParams(next)
   }
@@ -63,11 +93,8 @@ export function WorkItems() {
   }
 
   return (
-    <section aria-labelledby="work">
-      <div className="title-row">
-        <h2 id="work">Work items</h2>
-        {can('CREATE_WORK_ITEMS') && <button type="button" onClick={() => setCreating(true)}>New item</button>}
-      </div>
+    <>
+      <ViewRow text="Search, filter and sort everything." />
       <form role="search" className="filters" onSubmit={submit}>
         <Field label="Search" type="search" placeholder="Title, key or description" value={search} onChange={(e) => { setSearch(e.target.value); if (!e.target.value) choose('q', '') }} />
         {filter('status', 'Status', STATUS_LABEL)}
@@ -89,10 +116,9 @@ export function WorkItems() {
       <ErrorNote error={items.error} onRetry={() => void items.refetch()} />
       {items.isPending && <Loading />}
       {items.data && <p className="hint" role="status">{items.data.totalElements === 1 ? '1 item' : `${items.data.totalElements} items`}{filtered && ' match'}</p>}
-      {items.data?.totalElements === 0 && !filtered && <p>Nothing is planned yet.{can('CREATE_WORK_ITEMS') && ' Create the first item.'}</p>}
+      {items.data?.totalElements === 0 && !filtered && <p className="empty-state"><strong>Nothing is planned yet.</strong>{can('CREATE_WORK_ITEMS') && 'Create the first item.'}</p>}
       <ul className="item-list" aria-label="Work items">{items.data?.content?.map((item) => <ItemRow key={item.id} item={item} />)}</ul>
       {items.data && <Pager data={items.data} />}
-      {creating && <Dialog title="New item" onClose={() => setCreating(false)}><ItemEditor onClose={() => setCreating(false)} /></Dialog>}
-    </section>
+    </>
   )
 }

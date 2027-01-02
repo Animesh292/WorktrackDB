@@ -1,15 +1,20 @@
 import { useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { api, data } from '../../api/client'
-import type { components } from '../../api/schema'
-import { ApiError } from '../../api/errors'
 import { useMe } from '../../auth/useMe'
-import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
-import { nameAndId, useNames } from '../../work/names'
+import { Avatar } from '../../components/Person'
+import { Dialog, ErrorNote, Field, Intro, Loading, Pager, SelectField, usePage } from '../../components/ui'
+import { canTakeWork, type Member } from '../../work/item'
+import { personName, useNames } from '../../work/names'
 import { ROLE_LABEL, ROLES, useChange, useProject, type ProjectRole } from '../../work/project'
+import { loadOf } from '../../work/share'
+import { useOpen } from './useOpen'
 
-type Member = components['schemas']['ProjectMemberResponseDTO']
-type Open = { kind: 'add' } | { kind: 'role' | 'remove' | 'transfer'; member: Member } | null
+type Open = { kind: 'role' | 'remove' | 'transfer'; member: Member } | null
+
+/** From elsewhere, such as the Super-Admin who created the project */
+const manages = (m: Member) => !canTakeWork(m) && m.employeeStatus === 'Active' && m.role !== 'VIEWER'
 
 export function ProjectMembers() {
   const { projectId, can, permissions } = useProject()
@@ -17,6 +22,13 @@ export function ProjectMembers() {
   const names = useNames(projectId)
   const page = usePage()
   const [open, setOpen] = useState<Open>(null)
+  const link = useOpen()
+  const work = useQuery({
+    queryKey: ['work', projectId, 'open-cards'],
+    queryFn: () => data(api.GET('/projects/{projectId}/work-items', { params: { path: { projectId }, query: { open: true, size: 100 } } })),
+  }).data
+  // With more cards than one answer holds, a number would be wrong
+  const load = work && (work.totalElements ?? 0) <= 100 ? new Map(loadOf(work.content ?? []).map((l) => [l.empId, l.cards])) : null
   const members = useQuery({
     queryKey: ['project', projectId, 'members', page],
     queryFn: () => data(api.GET('/projects/{projectId}/members', { params: { path: { projectId }, query: { page, size: 20 } } })),
@@ -28,19 +40,25 @@ export function ProjectMembers() {
   return (
     <section aria-labelledby="members">
       <div className="title-row">
-        <h2 id="members">Members</h2>
-        {manage && <button type="button" onClick={() => setOpen({ kind: 'add' })}>Add a member</button>}
+        <h2 id="members">People</h2>
+        {manage && <button type="button" onClick={() => link.open('add')}>Add people</button>}
       </div>
+      <Intro>{manage ? 'Who is in this project. Add more from its department, set roles, see who has how much to do.' : 'Who is in this project, and who has how much to do.'}</Intro>
       <ErrorNote error={members.error} onRetry={() => void members.refetch()} />
       {members.isPending && <Loading />}
       {members.data?.content?.length === 0 && <p>This project has no members.</p>}
-      <ul className="members">
+      <ul className={manage || manageOwners ? 'members members-managed' : 'members'}>
         {members.data?.content?.map((member) => {
           const owner = member.role === 'OWNER'
           const editable = owner ? manageOwners : manage
           return (
             <li key={member.id}>
-              <div><strong>{names.of(member.empId)}{member.empId === me?.empId && ' (you)'}</strong><span>{member.role && ROLE_LABEL[member.role]}, {member.empId}</span></div>
+              <div className="member">
+                <Avatar name={names.of(member.empId)} />
+                <div><strong>{names.of(member.empId)}{member.empId === me?.empId && ' (you)'}</strong><span>{member.empId}</span></div>
+              </div>
+              <p className="member-role">{member.role && ROLE_LABEL[member.role]}{member.employeeStatus !== 'Active' && <span className="status tone-cancelled">{member.employeeStatus}</span>}</p>
+              <div className="member-load">{manages(member) && !load?.get(member.empId ?? '') ? <span title="Only people of the department of this project can be given cards">Manages, takes no cards</span> : load && member.role !== 'VIEWER' && <Link to={`/projects/${projectId}/work-items?view=board&assignee=${member.empId}`}>{load.get(member.empId ?? '') ?? 0} open {load.get(member.empId ?? '') === 1 ? 'card' : 'cards'}</Link>}</div>
               {editable && (
                 <div className="actions">
                   {owner && <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'transfer', member })}>Transfer ownership</button>}
@@ -53,7 +71,7 @@ export function ProjectMembers() {
         })}
       </ul>
       {members.data && <Pager data={members.data} />}
-      {open?.kind === 'add' && <AddMember owners={manageOwners} onClose={close} />}
+      {link.kind === 'add' && manage && <AddPeople owners={manageOwners} onClose={link.close} />}
       {open?.kind === 'role' && <ChangeRole member={open.member} owners={manageOwners} onClose={close} />}
       {open?.kind === 'remove' && <RemoveMember member={open.member} onClose={close} />}
       {open?.kind === 'transfer' && <TransferOwnership member={open.member} onClose={close} />}
@@ -61,40 +79,63 @@ export function ProjectMembers() {
   )
 }
 
-function RoleSelect({ value, onChange, owners, label = 'Role' }: { value: ProjectRole; onChange: (role: ProjectRole) => void; owners: boolean; label?: string }) {
+function RoleSelect({ value, onChange, owners, hint, label = 'Role' }: { hint?: string; value: ProjectRole; onChange: (role: ProjectRole) => void; owners: boolean; label?: string }) {
   return (
-    <SelectField label={label} value={value} onChange={(e) => onChange(e.target.value as ProjectRole)}>
+    <SelectField label={label} hint={hint} value={value} onChange={(e) => onChange(e.target.value as ProjectRole)}>
       {ROLES.filter((role) => owners || role !== 'OWNER').map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}
     </SelectField>
   )
 }
 
-/** Only administrators may list a department, so others type the employee id. */
-function useColleagues() {
-  const { project } = useProject()
-  const me = useMe().data
-  return useQuery({
-    queryKey: ['dashboard', 'department', project.workspaceId, project.deptId, 'employees'],
-    queryFn: () => data(api.GET('/dashboards/department/{workspaceId}/{deptId}/employees', { params: { path: { workspaceId: project.workspaceId!, deptId: project.deptId! }, query: { size: 100 } } })),
-    enabled: me?.role !== 'Staff',
-  }).data?.content?.filter((e) => e.employeeStatus === 'Active') ?? []
-}
+const ROLE_HINT: Record<ProjectRole, string> = { OWNER: 'Everything, also owners', MANAGER: 'Plans, assigns and reviews', CONTRIBUTOR: 'Works on assigned cards', VIEWER: 'Reads and comments' }
 
-function AddMember({ owners, onClose }: { owners: boolean; onClose: () => void }) {
+/** Several people at once from the department of the project. Only who can be added is offered. */
+function AddPeople({ owners, onClose }: { owners: boolean; onClose: () => void }) {
   const { projectId } = useProject()
-  const colleagues = useColleagues()
-  const [empId, setEmpId] = useState('')
+  const me = useMe().data
+  const [chosen, setChosen] = useState<string[]>([])
+  const [search, setSearch] = useState('')
   const [role, setRole] = useState<ProjectRole>('CONTRIBUTOR')
-  const add = useChange(() => data(api.POST('/projects/{projectId}/members', { params: { path: { projectId } }, body: { empId: empId.trim(), role } })), onClose)
+  const q = search.trim()
+  const people = useQuery({
+    queryKey: ['project', projectId, 'members', 'candidates', q],
+    queryFn: () => data(api.GET('/projects/{projectId}/members/candidates', { params: { path: { projectId }, query: { q: q || undefined, size: 50 } } })),
+    placeholderData: keepPreviousData,
+  })
+  const shown = people.data?.content ?? []
+  const more = (people.data?.totalElements ?? 0) - shown.length
+  const ids = chosen
+  // One after the other. Whoever was added before an error leaves the list, so that the rest can be tried again
+  const add = useChange(async () => { for (const id of ids) { await data(api.POST('/projects/{projectId}/members', { params: { path: { projectId } }, body: { empId: id, role } })); setChosen((old) => old.filter((other) => other !== id)) } }, onClose)
   const submit = (event: FormEvent) => { event.preventDefault(); add.mutate(undefined) }
+  const all = shown.length > 0 && shown.every((e) => chosen.includes(e.empId!))
   return (
-    <Dialog title="Add a member" onClose={onClose}>
+    <Dialog title="Add people" onClose={onClose}>
       <form onSubmit={submit}>
-        <ErrorNote error={add.error} />
-        <Field label="Employee id" required placeholder="EM000123" list="colleagues" autoComplete="off" error={add.error instanceof ApiError ? add.error.fieldErrors.empId : undefined} value={empId} onChange={(e) => setEmpId(e.target.value)} />
-        <datalist id="colleagues">{colleagues.map((c) => <option key={c.empId} value={c.empId}>{nameAndId(c)}, {c.role}</option>)}</datalist>
-        <RoleSelect value={role} onChange={setRole} owners={owners} />
-        <Buttons action="Add" pending={add.isPending} onClose={onClose} />
+        <ErrorNote error={add.error ?? people.error} />
+        {people.isPending && <Loading />}
+        {people.data && (shown.length === 0 && !q
+          ? <p>Everybody in this department is already here.{me?.role !== 'Staff' && <> <Link to="/people">Approve new colleagues</Link></>}</p>
+          : (
+            <>
+              {(q || shown.length > 8) && <Field label="Search" type="search" placeholder="Name or employee id" value={search} onChange={(e) => setSearch(e.target.value)} />}
+              <fieldset className="choices people-choices">
+                <legend>From the department of this project</legend>
+                {shown.length > 1 && <label><input type="checkbox" checked={all} onChange={() => setChosen((old) => (all ? old.filter((id) => !shown.some((e) => e.empId === id)) : [...new Set([...old, ...shown.map((e) => e.empId!)])]))} /><span>Everybody ({shown.length})</span></label>}
+                {shown.map((e) => (
+                  <label key={e.empId}>
+                    <input type="checkbox" checked={chosen.includes(e.empId!)} onChange={(event) => setChosen((old) => (event.target.checked ? [...old, e.empId!] : old.filter((id) => id !== e.empId)))} />
+                    <Avatar name={personName(e)} />
+                    <span>{personName(e)} <small>{e.empId}, {e.openItems ?? 0} open cards in all projects</small></span>
+                  </label>
+                ))}
+                {shown.length === 0 && <p className="hint">Nobody matches.</p>}
+                {more > 0 && <p className="hint">{more} more. Search to find them.</p>}
+              </fieldset>
+            </>
+          ))}
+        <div className="people-role"><RoleSelect value={role} onChange={setRole} owners={owners} hint={ROLE_HINT[role]} /></div>
+        <Buttons action={ids.length > 1 ? `Add ${ids.length} people` : 'Add'} pending={add.isPending} disabled={ids.length === 0} onClose={onClose} />
       </form>
     </Dialog>
   )
@@ -110,7 +151,7 @@ function ChangeRole({ member, owners, onClose }: { member: Member; owners: boole
     <Dialog title={`Change the role of ${names.withId(member.empId)}`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorNote error={change.error} />
-        <RoleSelect value={role} onChange={setRole} owners={owners} />
+        <RoleSelect value={role} onChange={setRole} owners={owners && (member.role === 'OWNER' || Boolean(member.inProjectDepartment))} hint={ROLE_HINT[role]} />
         {role === 'VIEWER' && member.role !== 'VIEWER' && <p className="note">A viewer cannot work on items. Their open items become unassigned.</p>}
         <Buttons action="Change role" pending={change.isPending} disabled={role === member.role} onClose={onClose} />
       </form>
@@ -154,7 +195,7 @@ function TransferOwnership({ member, onClose }: { member: Member; onClose: () =>
         <ErrorNote error={transfer.error ?? members.error} />
         <SelectField label="New owner" required value={next} onChange={(e) => setNext(e.target.value)}>
           <option value="">Choose a member</option>
-          {members.data?.content?.filter((m) => m.role !== 'OWNER').map((m) => <option key={m.id} value={m.empId}>{names.withId(m.empId)}, {m.role && ROLE_LABEL[m.role]}</option>)}
+          {members.data?.content?.filter((m) => m.role !== 'OWNER' && m.employeeStatus === 'Active' && m.inProjectDepartment).map((m) => <option key={m.id} value={m.empId}>{names.withId(m.empId)}, {m.role && ROLE_LABEL[m.role]}</option>)}
         </SelectField>
         <RoleSelect label={`New role of ${names.of(member.empId)}`} value={after} onChange={(role) => role !== 'OWNER' && setAfter(role)} owners={false} />
         <Buttons action="Transfer" pending={transfer.isPending} onClose={onClose} />

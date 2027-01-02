@@ -4,6 +4,7 @@ import java.util.List;
 import com.myapp.worktrack_backend.registration.dto.TransferOwnershipRequestDTO;
 import com.myapp.worktrack_backend.registration.dto.MyProjectPermissionsDTO;
 import com.myapp.worktrack_backend.registration.dto.AddProjectMemberRequestDTO;
+import com.myapp.worktrack_backend.registration.dto.ProjectCandidateDTO;
 import com.myapp.worktrack_backend.registration.dto.ProjectMemberResponseDTO;
 import com.myapp.worktrack_backend.registration.dto.ProjectPersonDTO;
 import com.myapp.worktrack_backend.registration.dto.UpdateMemberRoleRequestDTO;
@@ -56,6 +57,13 @@ public class ProjectMemberController {
     @GetMapping("/people")
     public ResponseEntity<List<ProjectPersonDTO>> getPeople(@PathVariable Long projectId) {
         return ResponseEntity.ok(projectMemberService.getPeople(projectId));
+    }
+
+    /** Who can still be added, for everyone who may add members. */
+    @GetMapping("/candidates")
+    public ResponseEntity<Page<ProjectCandidateDTO>> getCandidates(
+            @PathVariable Long projectId, @RequestParam(required = false) String q, @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(projectMemberService.getCandidates(projectId, q, pageable));
     }
 
     @GetMapping("/me")

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState, type FormEvent } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { api, data } from '../../api/client'
 import type { components } from '../../api/schema'
@@ -21,14 +21,29 @@ export function Employees() {
   const page = usePage()
   const [params, setParams] = useSearchParams()
   const { places, error, everywhere } = useDepartments()
-  const place = places.find((p) => placeKey(p) === params.get('department')) ?? places[0]
+  const place = places.find((p) => placeKey(p) === params.get('department'))
+  const workspaces = [...new Map(places.map((p) => [p.workspaceId, p.workspaceName]))]
+  const workspaceId = place?.workspaceId ?? workspaces.find(([id]) => String(id) === params.get('workspace'))?.[0]
+  const q = params.get('q') ?? ''
+  const [text, setText] = useState(q)
   const [open, setOpen] = useState<Open>(null)
   const close = () => setOpen(null)
-  const path = { workspaceId: place?.workspaceId ?? 0, deptId: place?.deptId ?? '' }
   const list = useQuery({
-    queryKey: ['dashboard', 'department', path.workspaceId, path.deptId, 'employees', page],
-    queryFn: () => data(api.GET('/dashboards/department/{workspaceId}/{deptId}/employees', { params: { path, query: { page, size: 20 } } })),
-    enabled: Boolean(place),
+    queryKey: ['dashboard', 'employees', workspaceId, place?.deptId, q, page],
+    queryFn: () => data(api.GET('/dashboards/employees', { params: { query: { workspaceId, deptId: place?.deptId, q: q || undefined, page, size: 20 } } })),
+    enabled: places.length > 0 || !params.has('department') && !params.has('workspace'), // first know the departments the address speaks of
+    placeholderData: keepPreviousData,
+  })
+  const choose = (changes: Record<string, string>) => setParams((old) => {
+    const next = new URLSearchParams(old)
+    for (const [name, value] of Object.entries(changes)) { if (value) next.set(name, value); else next.delete(name) }
+    next.delete('page')
+    return next
+  })
+  useEffect(() => {
+    if (text.trim() === q) return
+    const timer = setTimeout(() => choose({ q: text.trim() }), 300)
+    return () => clearTimeout(timer)
   })
 
   return (
@@ -37,13 +52,21 @@ export function Employees() {
         <h2 id="employees">Employees</h2>
         {everywhere && <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'by-id' })}>Manage by employee id</button>}
       </div>
-      {places.length > 1 && (
-        <div className="filters">
-          <SelectField label="Department" value={place ? placeKey(place) : ''} onChange={(e) => setParams({ department: e.target.value })}>
-            {places.map((p) => <option key={placeKey(p)} value={placeKey(p)}>{p.deptName}, {p.workspaceName}</option>)}
+      <form className="filters" role="search" onSubmit={(e) => e.preventDefault()}>
+        <Field label="Search" type="search" placeholder="Name or employee id" value={text} onChange={(e) => setText(e.target.value)} />
+        {workspaces.length > 1 && (
+          <SelectField label="Workspace" value={workspaceId ?? ''} onChange={(e) => choose({ workspace: e.target.value, department: '' })}>
+            <option value="">All workspaces</option>
+            {workspaces.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </SelectField>
-        </div>
-      )}
+        )}
+        {places.length > 1 && (
+          <SelectField label="Department" value={place ? placeKey(place) : ''} onChange={(e) => choose({ department: e.target.value, workspace: workspaceId ? String(workspaceId) : '' })}>
+            <option value="">All departments</option>
+            {places.filter((p) => !workspaceId || p.workspaceId === workspaceId).map((p) => <option key={placeKey(p)} value={placeKey(p)}>{p.deptName}, {p.workspaceName}</option>)}
+          </SelectField>
+        )}
+      </form>
       {everywhere && place && (
         <p className="note">
           <span>Department head: <strong>{place.head ? place.headName : 'nobody'}</strong>{!place.head && '. Applications to this department cannot be approved without one.'}</span>
@@ -52,14 +75,15 @@ export function Employees() {
       )}
       <ErrorNote error={error ?? list.error} onRetry={() => void list.refetch()} />
       {list.isLoading && <Loading />}
-      {list.data?.totalElements === 0 && <p>Nobody works in this department yet.</p>}
+      {list.data && <p className="hint" role="status">{list.data.totalElements === 1 ? '1 person' : `${list.data.totalElements} people`}</p>}
+      {list.data?.totalElements === 0 && <p>{q ? 'Nobody matches.' : 'Nobody works here yet.'}</p>}
       <ul className="item-list" aria-label="Employees">
         {list.data?.content?.map((e) => (
           <li key={e.empId} className="item-row">
             <span className={`status tone-${TONE[e.employeeStatus ?? 'Active']}`}>{e.employeeStatus}</span>
             <div>
               <strong>{personName(e)}{e.empId === me?.empId && ' (you)'}</strong>
-              <span>{e.role}, {e.empId}</span>
+              <span>{[e.role, e.empId, ...(e.departments?.length ? e.departments.map((d) => `${d.deptName}, ${d.workspaceName}`) : ['No department'])].join(' · ')}</span>
             </div>
             <span className="when">{[`${e.openItems} open`, `${e.inReviewItems} in review`, e.blockedItems ? `${e.blockedItems} blocked` : '', e.overdueItems ? `${e.overdueItems} overdue` : '', `${e.completedItems} completed`].filter(Boolean).join(', ')}</span>
             {me && actionsFor(me, e).length > 0 && (
@@ -127,7 +151,7 @@ function ActionDialog({ action, employee, onClose }: { action: Action; employee:
   )
 }
 
-/** Super-Admins belong to no department, so no list contains them. */
+/** For who is not in the list, such as somebody terminated. */
 function ById({ onChoose, onClose }: { onChoose: (action: Action, empId: string) => void; onClose: () => void }) {
   const [empId, setEmpId] = useState('')
   const [action, setAction] = useState<Action>('role')
@@ -135,7 +159,7 @@ function ById({ onChoose, onClose }: { onChoose: (action: Action, empId: string)
   return (
     <Dialog title="Manage by employee id" onClose={onClose}>
       <form onSubmit={submit}>
-        <p>For Super-Admins and others who are in no department.</p>
+        <p>When you know the id and do not want to search.</p>
         <Field label="Employee id" required placeholder="EM000123" autoComplete="off" value={empId} onChange={(e) => setEmpId(e.target.value)} />
         <SelectField label="Action" value={action} onChange={(e) => setAction(e.target.value as Action)}>
           {Object.entries(LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

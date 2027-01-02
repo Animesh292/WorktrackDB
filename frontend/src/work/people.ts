@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type SystemRole = components['schemas']['SystemRole']
-export type Employee = components['schemas']['EmployeeProgressDTO']
+export type Employee = components['schemas']['EmployeeListDTO']
 export type Action = 'suspend' | 'activate' | 'terminate' | 'role' | 'password'
 
 export const SYSTEM_ROLES: SystemRole[] = ['Staff', 'Admin', 'Super-Admin']

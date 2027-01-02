@@ -69,6 +69,7 @@ Inside a project never decide by the system role. `GET /projects/{id}/members/me
 | Edit or move an item | `UPDATE_ANY_WORK_ITEMS`, or `UPDATE_OWN_WORK_ITEMS` and the item is assigned to the caller |
 | Assign | `ASSIGN_WORK_ITEMS` |
 | Complete or reopen an item | `REVIEW_WORK` |
+| Arrange items by dragging (`PUT .../work-items/{itemId}/place`) | `MANAGE_BACKLOG` |
 | Plan, start and close sprints | `MANAGE_SPRINTS` |
 | Nothing that changes anything | `readOnly` is true, because the project is completed or cancelled |
 
@@ -108,6 +109,12 @@ Sprints: `PLANNED` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED` or `CANCE
 
 `POST /audit-log/{entryId}/rollback` answers 204. 409 `ROLLBACK_NOT_POSSIBLE` says why not, usually because the same thing was changed again. Load everything again afterwards. An entry with `rollbackOf` is itself a rollback. Entries about departments and people have no `projectId`.
 
+## Board and project keys
+
+- The order of a project's items is changed with `PUT /projects/{id}/work-items/{itemId}/place` and either `{ "beforeItemId": 5 }` or `{ "afterItemId": 5 }`. Status and sprint are changed by their own requests.
+- `GET /projects/{id}/work-items` takes `open=true` (not completed or cancelled) and `unplanned=true` (in no sprint).
+- Ask `GET /projects/key-check` before a project is created. Somebody else can still take the key in between, so handle 409 as well.
+
 ## Things that surprise
 
 - Some names are misspelled or capitalized in the API and must be used like this: `departmantName`, `worspaceId` (`GET /workspace/{id}/departments`), `RegistrationUUID`, `Status` (`GET /register/{uuid}`).
@@ -115,6 +122,7 @@ Sprints: `PLANNED` to `ACTIVE` or `CANCELLED`, `ACTIVE` to `COMPLETED` or `CANCE
 - Null in `PUT .../work-items/{id}` means "leave unchanged". To empty a field, name it in `clear`: `{ "clear": ["dueDate"] }`.
 - The assignee is removed with `PATCH .../assignee` and `{ "assigneeEmpId": null }`.
 - Approving a registration returns the temporary password once. Show it to the Admin immediately, it cannot be read again.
+- `inProjectDepartment: false` in `GET /projects/{id}/members` marks somebody who manages the project and cannot be given work, such as a Super-Admin who created it. Do not offer them as assignee. `GET /projects/{id}/members/candidates` lists who can still be added.
 - Most answers name people by employee id only. `GET /projects/{projectId}/members/people` returns the names for all ids that appear in a project. The employee list of a department, the department overview and applications contain names. A name can be null.
 - `GET /projects/{id}/sprints/active` and `/members/me` give 404 when there is none. That is normal, not an error to show.
 - Nothing is pushed. Ask `GET /notifications/unread-count` from time to time, for example every 60 seconds while the page is visible.

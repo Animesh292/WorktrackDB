@@ -1,11 +1,10 @@
-import { Link, NavLink, Outlet, useParams } from 'react-router'
+import { Link, Outlet, useParams } from 'react-router'
 import { Hero } from '../../components/Hero'
-import { Track } from '../../components/Track'
 import { ErrorNote } from '../../components/ui'
 import { useNames } from '../../work/names'
 import { readOnlyReason, useProject, useProjectQueries, type ProjectContext } from '../../work/project'
-import { workLine } from '../../work/status'
 import { Status } from '../Projects'
+import { ProjectTabs } from './ProjectTabs'
 
 /** Loads the project and what the person may do in it, for every page below /projects/:projectId. */
 export function ProjectGate() {
@@ -26,28 +25,18 @@ export function ProjectGate() {
     permissions: granted,
     can: (permission) => !granted.readOnly && (granted.permissions?.includes(permission) ?? false),
   }
-  return <Outlet context={context} />
+  return <div className="project-area"><Outlet context={context} /></div>
 }
 
 export function ProjectLayout() {
   const context = useProject()
-  const { project, projectId, permissions } = context
-  const metrics = useProjectQueries(projectId).metrics
+  const { project, permissions } = context
   return (
     <>
-      <Hero place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
+      <Hero compact place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
         <p className="hero-status"><Status status={project.status} /> {readOnlyReason(project, permissions)}</p>
-        {metrics.data && <Track label="Work items of this project by status" {...workLine(metrics.data.itemsByStatus)} />}
       </Hero>
-      <nav className="tabs" aria-label="Project">
-        <div className="wide">
-          <NavLink to="." end>Overview</NavLink>
-          <NavLink to="work-items">Work</NavLink>
-          <NavLink to="sprints">Sprints</NavLink>
-          <NavLink to="members">Members</NavLink>
-          <NavLink to="history">Audit log</NavLink>
-        </div>
-      </nav>
+      <ProjectTabs />
       <div className="wide page"><Outlet context={context} /></div>
     </>
   )
