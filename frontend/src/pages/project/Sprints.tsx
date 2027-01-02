@@ -23,7 +23,7 @@ export function Sprints() {
         <h2 id="sprints">Sprints</h2>
         {can('MANAGE_SPRINTS') && <button type="button" onClick={() => setCreating(true)}>New sprint</button>}
       </div>
-      <Intro>A sprint is a short period, usually one to four weeks, in which the team finishes a chosen set of work items. One sprint runs at a time. <Link to={`/projects/${projectId}/work-items?view=plan`}>Plan them by dragging cards</Link>.</Intro>
+      <Intro>Pick cards, assign people, start. One sprint runs at a time. <Link to={`/projects/${projectId}/work-items?view=plan`}>Open the plan</Link></Intro>
       <ErrorNote error={sprints.error ?? active.error} onRetry={() => { void sprints.refetch(); void active.refetch() }} />
       {sprints.isPending && <Loading />}
       {sprints.data?.totalElements === 0 && <p>No sprint is planned yet.</p>}

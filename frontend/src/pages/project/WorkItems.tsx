@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api, data } from '../../api/client'
 import { useMe } from '../../auth/useMe'
 import { ItemRow } from '../../components/ItemRow'
-import { Dialog, ErrorNote, Field, Intro, Loading, Pager, SelectField, usePage } from '../../components/ui'
+import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { PRIORITY_LABEL, TYPE_LABEL, useAssignees, type ItemType, type Priority } from '../../work/item'
 import { useNames } from '../../work/names'
 import { useProject } from '../../work/project'
@@ -20,9 +20,9 @@ const SORTS = { 'updatedAt,desc': 'Last changed', 'itemNumber,desc': 'Newest', '
 const known = <T extends string>(value: string | null, labels: Record<T, string>) => (value && value in labels ? (value as T) : undefined)
 
 const VIEWS = {
-  board: { label: 'Board', text: 'Each column is a stage. Drag a card to the stage it has reached, or up and down to show what comes first.' },
-  plan: { label: 'Plan', text: 'The backlog is on the left and the sprints are on the right. Drag cards between them to decide what is done when.' },
-  list: { label: 'List', text: 'Every item, also finished and cancelled ones, to search, filter and sort.' },
+  board: { label: 'Board', text: 'Drag cards from stage to stage. Most important on top.' },
+  plan: { label: 'Plan', text: 'Drag cards from the backlog into a sprint, then assign people.' },
+  list: { label: 'List', text: 'Search, filter and sort everything.' },
 }
 type View = keyof typeof VIEWS
 const LIST_FILTERS = ['q', 'status', 'type', 'priority', 'overdue', 'assignee', 'sort', 'page']
@@ -35,16 +35,15 @@ export function WorkItems() {
   const view: View = known<View>(params.get('view'), { board: '', plan: '', list: '' }) ?? (LIST_FILTERS.some((name) => params.has(name)) ? 'list' : 'board')
   return (
     <section aria-labelledby="work">
-      <div className="title-row">
+      <div className="title-row work-head">
         <h2 id="work">Work items</h2>
+        <nav className="views" aria-label="View">{Object.entries(VIEWS).map(([name, { label }]) => <Link key={name} to={`?view=${name}`} aria-current={name === view ? 'page' : undefined}>{label}</Link>)}</nav>
         {can('CREATE_WORK_ITEMS') && <button type="button" onClick={() => setCreating(true)}>New item</button>}
       </div>
-      <Intro>A work item is one piece of work, such as a task, a defect or a deliverable. It has a person who does it, the details, a status and often a deadline, so everyone sees what is left to do.</Intro>
       <div className="view-row">
-        <nav className="views" aria-label="View">{Object.entries(VIEWS).map(([name, { label }]) => <Link key={name} to={`?view=${name}`} aria-current={name === view ? 'page' : undefined}>{label}</Link>)}</nav>
         <p>{VIEWS[view].text}</p>
+        {view !== 'list' && <HeatLegend />}
       </div>
-      {view !== 'list' && <HeatLegend />}
       {view === 'board' ? <Board /> : view === 'plan' ? <Plan /> : <ItemList />}
       {creating && <Dialog title="New item" onClose={() => setCreating(false)}><ItemEditor onClose={() => setCreating(false)} /></Dialog>}
     </section>

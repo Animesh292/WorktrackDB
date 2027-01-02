@@ -113,7 +113,7 @@ export function NewProject({ onClose }: { onClose: () => void }) {
         </p>
         <p className="preview-note">Its work items will be numbered</p>
         <ul aria-hidden="true">{[1, 2, 3].map((n) => <li key={n}><b>{key.value || 'KEY'}-{n}</b><i /></li>)}</ul>
-        <p className="preview-note">It starts as a draft with you as its owner. Nobody is notified until you add members.</p>
+        <p className="preview-note">Next: add people, add cards, plan a sprint.</p>
       </aside>
       <div className="actions">
         <button type="submit" disabled={save.isPending || !key.ready}>{save.isPending ? 'Creating…' : 'Create project'}</button>

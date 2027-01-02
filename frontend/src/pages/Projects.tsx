@@ -61,7 +61,7 @@ export function Projects() {
         <h1>Projects</h1>
         {leads && <button type="button" onClick={() => setCreating(true)}>New project</button>}
       </div>
-      <Intro>A project brings together the people, the work and the dates of one goal. Projects that need attention come first.</Intro>
+      <Intro>People, work and dates in one place. Urgent projects first.</Intro>
       <form className="filters" onSubmit={(e) => e.preventDefault()}>
         <Field label="Search" type="search" placeholder="Name or key" value={text} onChange={(e) => setText(e.target.value)} />
         <SelectField label="State" value={state} onChange={(e) => {

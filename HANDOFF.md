@@ -453,7 +453,7 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
-**`claude/project-thread-bmtwq7`, which adds 5 more:** the first command gives 482 run, 482 passed, 0 skipped, 0 failed, 0 errors. The frontend gives 82 unit tests and 70 browser tests in Chromium. The last complete browser run had 2 failures (the board was wider than a phone, and a test that looked for a project on the first page only). Both were corrected, and those files and the board tests were repeated and passed. Dragging was tested with a mouse, not with a finger on a real phone.
+**`claude/project-thread-bmtwq7`, which adds 5 more:** the first command gives 482 run, 482 passed, 0 skipped, 0 failed, 0 errors. The frontend gives 85 unit tests and 73 browser tests in Chromium, all passed on the last state of the code. The browser tests ran in parts, each with its own database. Dragging was tested with a mouse, not with a finger on a real phone.
 
 **`review/frontend-11-departments-rollback`, which adds 14 more:** the first command gives 477 run, 477 passed, 0 skipped, 0 failed, 0 errors (`MySqlAdoptionTest` was corrected and repeated on its own) on JDK 21. The frontend gives 62 unit tests and 65 browser tests, all passed.
 
@@ -742,6 +742,13 @@ Asked for by the owner on 2027-01-01.
 - `GET /projects/key-check?workspaceId&deptId&key` returns `projectKey`, `available` and `suggestion` (WEB is followed by WEB2), for those who may create a project there. The database still decides: `uq_project_key_workspace_dept` makes a key unique in one department. Two departments may use the same key, and the key of a closed project stays taken.
 
 The colour of a card is calculated in `frontend/src/work/heat.ts` from priority, deadline and progress. Progress is the share of completed parts, or an estimate from the status for an item without parts. It is not stored.
+
+### The way through a project
+
+- A strip below the tabs of a project shows what comes next: add people, add cards, plan a sprint, assign, start. It is only for who may do all of it, disappears when a sprint with a full team runs, and can be hidden per browser.
+- **People of a department get onto a project** in the tab People (the address is still `/members`): several at once from the department of the project. Staff who manage a project type the employee id, because only administrators can list a department.
+- **People get onto a sprint through its cards.** There is no table for the team of a sprint: the team is everybody who has a card in it. Cards are assigned on the card, by dragging a person onto it, or for a whole sprint in "Assign people", which can also share out the unassigned cards by points. Requests go one by one through the existing routes, so each is in the audit log and is checked. A separate table would only be needed for a planned capacity per person, or for people without cards.
+- Title, assignee, priority, due date and points are edited on the card. Everything else stays on the page of the item, which has a button back to the view it was opened from.
 
 ---
 

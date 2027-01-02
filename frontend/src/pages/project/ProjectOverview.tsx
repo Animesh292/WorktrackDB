@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, data } from '../../api/client'
 import { Dialog, ErrorNote, Intro } from '../../components/ui'
@@ -6,6 +7,7 @@ import { longDate } from '../../work/dates'
 import { useNames } from '../../work/names'
 import { useChange, useProject, useProjectQueries, type ProjectStatus } from '../../work/project'
 import { ProjectForm } from './ProjectForm'
+import { useOpen } from './useOpen'
 
 type Step = { to: ProjectStatus; action: string; explanation: string }
 const STEPS: Partial<Record<ProjectStatus, Step[]>> = {
@@ -29,18 +31,25 @@ export function ProjectOverview() {
   const names = useNames(projectId)
   const metrics = useProjectQueries(projectId).metrics
   const [editing, setEditing] = useState(false)
-  const [step, setStep] = useState<Step | null>(null)
+  const [chosen, setChosen] = useState<Step | null>(null)
+  const link = useOpen()
+  const members = useQuery({
+    queryKey: ['project', projectId, 'members', 'all'],
+    queryFn: () => data(api.GET('/projects/{projectId}/members', { params: { path: { projectId }, query: { size: 100 } } })),
+  })
   const change = useChange(
     (to: ProjectStatus) => data(api.PATCH('/projects/{projectId}/status', { params: { path: { projectId } }, body: { newStatus: to } })),
-    () => setStep(null),
+    () => closeStep(),
   )
   const steps = permissions.canChangeProjectStatus ? (STEPS[project.status ?? 'CANCELLED'] ?? []).filter((s) => s.to !== 'ACTIVE' || !permissions.departmentInactive) : []
-  const open = (next: Step | null) => { change.reset(); setStep(next) }
+  const step = chosen ?? (link.kind === 'start' ? steps.find((s) => s.to === 'ACTIVE') ?? null : null)
+  const open = (next: Step) => { change.reset(); setChosen(next) }
+  function closeStep() { change.reset(); setChosen(null); if (link.kind) link.close() }
   const m = metrics.data
 
   return (
     <>
-      <Intro>The project at a glance: what it is for, how far it is and when it should be finished. Start, complete or retire it here.</Intro>
+      <Intro>Goal, progress and dates. Start or close the project here.</Intro>
       <div className="overview">
         <section aria-labelledby="about">
           <h2 id="about">About this project</h2>
@@ -58,6 +67,7 @@ export function ProjectOverview() {
             {m && <><dt>Completed</dt><dd>{m.itemsByStatus?.COMPLETED ?? 0} of {m.totalWorkItems} work items</dd></>}
             {Boolean(m?.totalEstimationPoints) && m && <><dt>Points</dt><dd>{m.completedEstimationPoints} of {m.totalEstimationPoints}</dd></>}
             {m && <><dt>Active sprint</dt><dd>{m.activeSprintId ? <Link to={`/projects/${projectId}/sprints/${m.activeSprintId}`}>{m.activeSprintName}</Link> : 'None'}</dd></>}
+            {members.data && <><dt>People</dt><dd><Link to={`/projects/${projectId}/members`}>{members.data.totalElements}</Link></dd></>}
             <dt>Start</dt><dd>{project.startDate ? longDate(project.startDate) : 'Not set'}</dd>
             <dt>Target end</dt><dd>{project.targetEndDate ? longDate(project.targetEndDate) : 'Not set'}</dd>
             {project.actualCompletionDate && <><dt>Completed on</dt><dd>{longDate(project.actualCompletionDate)}</dd></>}
@@ -67,12 +77,12 @@ export function ProjectOverview() {
       </div>
       {editing && <Dialog title="Edit details" onClose={() => setEditing(false)}><ProjectForm project={project} onClose={() => setEditing(false)} /></Dialog>}
       {step && (
-        <Dialog title={`${step.action}?`} onClose={() => open(null)}>
+        <Dialog title={`${step.action}?`} onClose={closeStep}>
           <ErrorNote error={change.error} />
           <p>{step.explanation}</p>
           <div className="actions">
             <button type="button" disabled={change.isPending} onClick={() => change.mutate(step.to)}>{step.action}</button>
-            <button type="button" className="button-quiet" onClick={() => open(null)}>Keep as it is</button>
+            <button type="button" className="button-quiet" onClick={closeStep}>Keep as it is</button>
           </div>
         </Dialog>
       )}

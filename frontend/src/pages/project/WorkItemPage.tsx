@@ -10,12 +10,14 @@ import { Journey } from '../../components/Track'
 import { Dialog, ErrorNote, SelectField } from '../../components/ui'
 import { longDate } from '../../work/dates'
 import { PARENT_TYPES, PRIORITY_LABEL, stepLabel, TYPE_LABEL, useAssignees, type Item } from '../../work/item'
+import { useBack } from '../../work/back'
 import { useNames } from '../../work/names'
 import { readOnlyReason, useChange, useProject } from '../../work/project'
 import { LINE, STATUS_LABEL, type WorkStatus } from '../../work/status'
 import { canEdit, nextSteps } from '../../work/steps'
 import { Comments } from './Comments'
 import { ItemEditor } from './ItemEditor'
+import { ProjectTabs } from './ProjectTabs'
 
 const STATIONS = LINE.map((status) => ({ label: STATUS_LABEL[status], tone: status.toLowerCase() }))
 
@@ -44,9 +46,10 @@ function ItemPage({ itemId }: { itemId: number }) {
     (newStatus: WorkStatus) => data(api.PATCH('/projects/{projectId}/work-items/{itemId}/status', { params: { path }, body: { newStatus } })),
     () => setDialog(null),
   )
+  const toWork = useBack(projectId)
   const back = <><Link to={`/projects/${projectId}`}>{project.name}</Link>, <Link to={`/projects/${projectId}/work-items`}>Work</Link></>
-  if (!valid) return <Hero place={back} title="Work item not found" />
-  if (!item.data) return <Hero place={back} title={item.error ? 'This item cannot be shown' : 'Loading the item…'}><ErrorNote error={item.error} onRetry={() => void item.refetch()} /></Hero>
+  if (!valid) return <Hero compact back={toWork} place={back} title="Work item not found" />
+  if (!item.data) return <Hero compact back={toWork} place={back} title={item.error ? 'This item cannot be shown' : 'Loading the item…'}><ErrorNote error={item.error} onRetry={() => void item.refetch()} /></Hero>
 
   const it = item.data
   const status = it.status ?? 'BACKLOG'
@@ -56,7 +59,7 @@ function ItemPage({ itemId }: { itemId: number }) {
 
   return (
     <>
-      <Hero place={<>{back}, {it.itemKey}</>} title={it.title ?? ''}>
+      <Hero compact back={toWork} place={<>{back}, {it.itemKey}</>} title={it.title ?? ''}>
         {status === 'CANCELLED'
           ? <p className="hero-status"><span className="status tone-cancelled">Cancelled</span></p>
           : <Journey stations={STATIONS} at={LINE.indexOf(blocked ? 'IN_PROGRESS' : status)} siding={blocked ? { label: 'Blocked', tone: 'blocked', after: LINE.indexOf('IN_PROGRESS') } : undefined} />}
@@ -73,6 +76,7 @@ function ItemPage({ itemId }: { itemId: number }) {
         {dialog !== 'cancel' && <ErrorNote error={move.error} />}
         {permissions.readOnly && <p className="hero-status">{readOnlyReason(project, permissions)}</p>}
       </Hero>
+      <ProjectTabs guide={false} />
 
       <div className="wide page overview">
         <div>

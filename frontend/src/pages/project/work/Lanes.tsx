@@ -1,15 +1,21 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useSensor, useSensors } from '@dnd-kit/core'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { api } from '../../../api/client'
+import { useMe } from '../../../auth/useMe'
+import { Avatar, PersonSelect } from '../../../components/Person'
 import { Dialog, ErrorNote, SelectField } from '../../../components/ui'
-import { PRIORITY_LABEL, TYPE_LABEL, type Item, type ItemType, type Priority } from '../../../work/item'
+import { PRIORITY_LABEL, TYPE_LABEL, useAssignees, type Item, type ItemType, type Priority } from '../../../work/item'
 import { useNames } from '../../../work/names'
 import { useProject } from '../../../work/project'
+import { canEdit } from '../../../work/steps'
+import { assignTo } from '../AssignPeople'
+import { CardEditor, type EditStart } from './CardEditor'
 import { dropIndex, neighbourFor, orderAfter, type Neighbour } from './order'
 import { TypeIcon, WorkCard } from './WorkCard'
 
-export type Draft = { title: string; type: ItemType; priority: Priority; dueDate?: string }
+export type Draft = { title: string; type: ItemType; priority: Priority; dueDate?: string; assigneeEmpId?: string }
 export type Lane = {
   id: string
   title: string
@@ -30,7 +36,8 @@ type Props = {
   mayEnter: (item: Item, from: string, to: string) => boolean
   move: (item: Item, from: string, to: string) => Promise<unknown>
 }
-type Target = { lane: string; index: number }
+type Target = { lane: string; index: number; card?: number }
+type Dragged = { item: Item; lane: string } | { blank: ItemType } | { person: string }
 
 const BLANKS: { type: ItemType; text: string }[] = [
   { type: 'WORK_ITEM', text: 'Something to build or do' },
@@ -44,12 +51,16 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
   const { projectId, can } = useProject()
   const names = useNames(projectId)
   const queries = useQueryClient()
+  const me = useMe().data
   const arrange = can('MANAGE_BACKLOG')
+  const assign = can('ASSIGN_WORK_ITEMS')
+  const people = useAssignees(projectId, assign)
   const root = useRef<HTMLDivElement>(null)
-  const [dragged, setDragged] = useState<{ item: Item; lane: string } | { blank: ItemType } | null>(null)
+  const [dragged, setDragged] = useState<Dragged | null>(null)
   const [target, setTarget] = useState<Target | null>(null)
   const aim = useRef<Target | null>(null)
   const [composing, setComposing] = useState<{ lane: string; type: ItemType } | null>(null)
+  const [editing, setEditing] = useState<{ id: number; start: EditStart } | null>(null)
   const [moving, setMoving] = useState<{ item: Item; lane: string } | null>(null)
   // The new place is shown at once. It is kept until the server has answered and the lanes are loaded again
   const [pending, setPending] = useState<Record<string, Item[]> | null>(null)
@@ -63,7 +74,7 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
   const laneOf = (id: string) => lanes.find((lane) => lane.id === id)
   const enters = (item: Item, from: string, to: string) => (from === to ? arrange && laneOf(to)?.arranged !== false : mayEnter(item, from, to))
   const movable = (item: Item, from: string) => lanes.some((lane) => enters(item, from, lane.id))
-  const opens = (lane: Lane) => (!dragged ? true : 'blank' in dragged ? Boolean(lane.create) : enters(dragged.item, dragged.lane, lane.id))
+  const opens = (lane: Lane) => (!dragged || 'person' in dragged ? true : 'blank' in dragged ? Boolean(lane.create) : enters(dragged.item, dragged.lane, lane.id))
 
   // The place under the pointer. Measured from the page itself, so that it is also right while a lane scrolls
   useEffect(() => {
@@ -77,11 +88,14 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
       })
       const lane = element && laneOf(element.dataset.lane!)
       let next: Target | null = null
-      if (lane && opens(lane)) {
+      if (lane && dragged && 'person' in dragged) {
+        const card = [...element.querySelectorAll<HTMLElement>('[data-card]')].find((e) => { const box = e.getBoundingClientRect(); return at.clientY >= box.top && at.clientY <= box.bottom })
+        if (card) next = { lane: lane.id, index: -1, card: Number(card.dataset.card) }
+      } else if (lane && opens(lane)) {
         const middles = [...element.querySelectorAll<HTMLElement>('[data-card]:not([data-dragged])')].map((e) => { const box = e.getBoundingClientRect(); return box.top + box.height / 2 })
         next = { lane: lane.id, index: dropIndex(middles, at.clientY) }
       }
-      if (aim.current?.lane === next?.lane && aim.current?.index === next?.index) return
+      if (aim.current?.lane === next?.lane && aim.current?.index === next?.index && aim.current?.card === next?.card) return
       aim.current = next
       setTarget(next)
     }
@@ -121,6 +135,22 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
     setSaid(done)
   }
 
+  async function give(item: Item, empId: string) {
+    if (pending || item.assigneeEmpId === empId) return
+    let done = ''
+    setError(null)
+    setPending({}) // nothing moves, but nothing else may start meanwhile
+    try {
+      await assignTo(projectId, item.id!, empId)
+      done = `${item.itemKey} is now assigned to ${names.of(empId)}`
+    } catch (e) {
+      setError(e)
+    }
+    await refresh()
+    setPending(null)
+    setSaid(done)
+  }
+
   async function refresh() {
     for (const key of ['project', 'projects', 'dashboard', 'audit']) void queries.invalidateQueries({ queryKey: [key] })
     await queries.invalidateQueries({ queryKey: ['work'] })
@@ -130,20 +160,33 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
     const at = aim.current
     if (at && dragged) {
       if ('blank' in dragged) setComposing({ lane: at.lane, type: dragged.blank })
-      else void place(dragged.item, dragged.lane, at.lane, at.index)
+      else if ('person' in dragged) {
+        const item = lanes.flatMap(itemsOf).find((i) => i.id === at.card)
+        if (item) void give(item, dragged.person)
+      } else void place(dragged.item, dragged.lane, at.lane, at.index)
     }
     finish()
   }
 
   const first = lanes.find((lane) => lane.create)
   return (
-    <DndContext sensors={sensors} onDragStart={({ active }) => { setDragged(active.data.current as typeof dragged); setComposing(null) }} onDragEnd={drop} onDragCancel={finish}
+    <DndContext sensors={sensors} onDragStart={({ active }) => { setDragged(active.data.current as typeof dragged); if ('blank' in active.data.current!) setComposing(null) }} onDragEnd={drop} onDragCancel={finish}
       accessibility={{ announcements: SILENT, screenReaderInstructions: { draggable: '' } }}>
       <div ref={root}>
         {first && (
           <div className="tray" role="group" aria-label="New cards">
-            <p><strong>New cards</strong>Drag one to where it belongs, or press it.</p>
+            <p><strong>New cards</strong>Drag into a column, or press.</p>
             {BLANKS.map((blank) => <Blank key={blank.type} {...blank} onPick={() => setComposing({ lane: first.id, type: blank.type })} />)}
+          </div>
+        )}
+        {assign && (
+          <div className="crew" role="group" aria-label="People">
+            <p><strong>People</strong>Drag onto a card to assign.</p>
+            <div className="team">
+              {people.slice(0, CREW).map((p) => <Member key={p.empId} empId={p.empId} name={names.of(p.empId)} />)}
+              {people.length > CREW && <Link to={`/projects/${projectId}/members`}>{people.length - CREW} more</Link>}
+              {can('MANAGE_MEMBERS') && <Link to={`/projects/${projectId}/members?open=add`}>Add people</Link>}
+            </div>
           </div>
         )}
         <ErrorNote error={error} />
@@ -151,7 +194,7 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
         <div aria-busy={Boolean(pending)} className={`lanes lanes-${layout}${dragged ? ' dragging' : ''}`}>
           {lanes.map((lane) => {
             const items = itemsOf(lane)
-            const aimed = target?.lane === lane.id
+            const aimed = target?.lane === lane.id && !target.card
             const line = aimed && dragged && 'item' in dragged && arrange && lane.arranged !== false ? target.index : -1
             let position = 0
             return (
@@ -161,13 +204,15 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
                   {items.map((item) => {
                     const own = dragged && 'item' in dragged && dragged.item.id === item.id
                     const here = own ? -1 : position++
+                    const edited = editing?.id === item.id
                     return (
                       <Fragment key={item.id}>
                         {here === line && <li className="drop-line" aria-hidden="true" />}
-                        <CardSlot item={item} lane={lane.id} dragged={Boolean(own)} enabled={!pending && movable(item, lane.id)}>
-                          <WorkCard item={item} names={names} withStatus={layout === 'plan'}>
+                        <CardSlot item={item} lane={lane.id} dragged={Boolean(own)} aimed={target?.card === item.id} enabled={!pending && !edited && movable(item, lane.id)}>
+                          {edited ? <CardEditor item={item} start={editing!.start} refresh={refresh} onClose={() => setEditing(null)} /> : <WorkCard item={item} names={names} withStatus={layout === 'plan'} onAssign={assign ? () => setEditing({ id: item.id!, start: 'assignee' }) : undefined}>
+                            {canEdit(item, can, me?.empId) && <button type="button" className="card-move" aria-label={`Edit ${item.itemKey}`} title="Edit" onClick={() => setEditing({ id: item.id!, start: 'title' })}><Pencil /></button>}
                             {movable(item, lane.id) && <button type="button" className="card-move" aria-label={`Move ${item.itemKey}`} title="Move" disabled={Boolean(pending)} onClick={() => setMoving({ item, lane: lane.id })}><Dots /></button>}
-                          </WorkCard>
+                          </WorkCard>}
                         </CardSlot>
                       </Fragment>
                     )
@@ -188,6 +233,8 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
       <DragOverlay dropAnimation={null}>
         {dragged && ('blank' in dragged
           ? <div className="blank blank-flying"><TypeIcon type={dragged.blank} /><strong>{TYPE_LABEL[dragged.blank]}</strong></div>
+          : 'person' in dragged
+            ? <div className="person person-flying"><Avatar name={names.of(dragged.person)} />{names.of(dragged.person)}</div>
           : <div className="flying"><WorkCard item={dragged.item} names={names} withStatus={layout === 'plan'} /></div>)}
       </DragOverlay>
       {moving && (
@@ -205,9 +252,22 @@ function Dots() {
   return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500v13M1.500 8h13M5.800 3.700 8 1.500l2.200 2.200M5.800 12.300 8 14.500l2.200-2.200M3.700 5.800 1.500 8l2.200 2.200M12.300 5.800 14.500 8l-2.200 2.200" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
 }
 
-function CardSlot({ item, lane, dragged, enabled, children }: { item: Item; lane: string; dragged: boolean; enabled: boolean; children: ReactNode }) {
+function Pencil() {
+  return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10.500 2.800 2.700 2.700L5.700 13l-3.400.7.700-3.400ZM8.800 4.500l2.700 2.700" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+}
+
+/** How many people the strip shows before it points to the page with all of them */
+const CREW = 12
+
+/** Only for dragging. On every card the name itself opens the same choice for keyboard and screen readers. */
+function Member({ empId, name }: { empId: string; name: string }) {
+  const { setNodeRef, listeners } = useDraggable({ id: `person:${empId}`, data: { person: empId } })
+  return <span ref={setNodeRef} className="person person-movable" title={`Drag ${name} onto a card`} {...listeners}><Avatar name={name} />{name}</span>
+}
+
+function CardSlot({ item, lane, dragged, aimed, enabled, children }: { item: Item; lane: string; dragged: boolean; aimed: boolean; enabled: boolean; children: ReactNode }) {
   const { setNodeRef, listeners } = useDraggable({ id: `item:${item.id}`, data: { item, lane }, disabled: !enabled })
-  return <li ref={setNodeRef} data-card data-dragged={dragged || undefined} className={enabled ? 'movable' : undefined} {...listeners}>{children}</li>
+  return <li ref={setNodeRef} data-card={item.id} data-dragged={dragged || undefined} className={[enabled && 'movable', aimed && 'card-aimed'].filter(Boolean).join(' ') || undefined} {...listeners}>{children}</li>
 }
 
 function Blank({ type, text, onPick }: { type: ItemType; text: string; onPick: () => void }) {
@@ -217,7 +277,8 @@ function Blank({ type, text, onPick }: { type: ItemType; text: string; onPick: (
 
 /** Stays open after a card was added, so that several can be written one after the other. */
 function Composer({ lane, type: preset, create, onClose }: { lane: string; type: ItemType; create: (draft: Draft) => Promise<unknown>; onClose: () => void }) {
-  const [draft, setDraft] = useState<Draft>({ title: '', type: preset, priority: 'MEDIUM', dueDate: '' })
+  const [draft, setDraft] = useState<Draft>({ title: '', type: preset, priority: 'MEDIUM', dueDate: '', assigneeEmpId: '' })
+  const { projectId, can } = useProject()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const title = useRef<HTMLInputElement>(null)
@@ -227,7 +288,7 @@ function Composer({ lane, type: preset, create, onClose }: { lane: string; type:
     setBusy(true)
     setError(null)
     try {
-      await create({ ...draft, title: draft.title.trim(), dueDate: draft.dueDate || undefined })
+      await create({ ...draft, title: draft.title.trim(), dueDate: draft.dueDate || undefined, assigneeEmpId: draft.assigneeEmpId || undefined })
       setDraft((old) => ({ ...old, title: '' }))
       title.current?.focus()
     } catch (e) {
@@ -239,15 +300,16 @@ function Composer({ lane, type: preset, create, onClose }: { lane: string; type:
     <form className="composer" aria-label={`New card in ${lane}`} onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
       <ErrorNote error={error} />
       <input ref={title} aria-label="Title of the new card" placeholder="What needs to be done?" required pattern=".*\S.*" maxLength={255} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-      <div>
-        <select aria-label="Type of the new card" value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value as ItemType })}>
+      <div className="composer-fields">
+        <label>Type<select aria-label="Type of the new card" value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value as ItemType })}>
           {Object.entries(TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select aria-label="Priority of the new card" value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: e.target.value as Priority })}>
+        </select></label>
+        <label>Priority<select aria-label="Priority of the new card" value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: e.target.value as Priority })}>
           {Object.entries(PRIORITY_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        </select></label>
+        {can('ASSIGN_WORK_ITEMS') && <label>Assignee<PersonSelect aria-label="Assignee of the new card" projectId={projectId} value={draft.assigneeEmpId} onChange={(e) => setDraft({ ...draft, assigneeEmpId: e.target.value })} /></label>}
+        <label>Due<input aria-label="Due date of the new card" type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} /></label>
       </div>
-      <label>Due (optional)<input type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} /></label>
       <div className="actions">
         <button type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add card'}</button>
         <button type="button" className="button-quiet" onClick={onClose}>Close</button>

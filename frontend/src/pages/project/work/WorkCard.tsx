@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { initials } from '../../../components/AuditEntries'
+import { Avatar } from '../../../components/Person'
+import { useHere } from '../../../work/back'
 import { HEAT, heatOf } from '../../../work/heat'
 import { PRIORITY_LABEL, TYPE_LABEL, type Item, type ItemType } from '../../../work/item'
 import type { Names } from '../../../work/names'
@@ -17,11 +18,15 @@ export function TypeIcon({ type }: { type: ItemType }) {
   return <svg className="type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d={SHAPE[type]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
 }
 
+type CardProps = { item: Item; names: Names; withStatus?: boolean; onAssign?: () => void; children?: ReactNode }
+
 /** One work item. The colour joins priority, deadline and progress, and the words on the card say the same. */
-export function WorkCard({ item, names, withStatus, children }: { item: Item; names: Names; withStatus?: boolean; children?: ReactNode }) {
+export function WorkCard({ item, names, withStatus, onAssign, children }: CardProps) {
+  const here = useHere()
   const { heat, progress, gone, text } = heatOf(item, localToday())
   const percent = Math.round(progress * 100)
   const assignee = item.assigneeEmpId ? names.of(item.assigneeEmpId) : ''
+  const who = <><Avatar name={assignee} /><span className="card-who-name">{assignee || (onAssign ? 'Assign' : 'Unassigned')}</span></>
   return (
     <div className={`work-card heat-${heat}`}>
       <p className="card-top">
@@ -29,7 +34,7 @@ export function WorkCard({ item, names, withStatus, children }: { item: Item; na
         <span>{item.itemKey}</span>
         {item.priority && <span className={`severity severity-${item.priority.toLowerCase()}`}>{PRIORITY_LABEL[item.priority]}<span className="sr-only"> priority</span></span>}
       </p>
-      <Link className="card-title" draggable={false} to={`/projects/${item.projectId}/work-items/${item.id}`}>{item.title}</Link>
+      <Link className="card-title" draggable={false} to={`/projects/${item.projectId}/work-items/${item.id}`} state={here}>{item.title}</Link>
       <div className="gauge" title={gone === null ? `${percent}% of the work done` : `${percent}% of the work done, ${Math.round(gone * 100)}% of the time gone`}>
         <i style={{ width: `${percent}%` }} />
         {gone !== null && <b style={{ left: `${gone * 100}%` }} />}
@@ -39,11 +44,13 @@ export function WorkCard({ item, names, withStatus, children }: { item: Item; na
         <span className="card-due"><span className="sr-only">{HEAT[heat].label}: </span>{text}</span>
         {Boolean(item.partsTotal) && <span>{item.partsDone} of {item.partsTotal} parts</span>}
         {item.estimationPoints != null && <span>{item.estimationPoints} {item.estimationPoints === 1 ? 'pt' : 'pts'}</span>}
-        <span className="card-end">
-          {children}
-          {assignee ? <span className="avatar" title={assignee}><span aria-hidden="true">{initials(assignee)}</span><span className="sr-only">{assignee}</span></span> : <span className="avatar avatar-empty" title="Unassigned"><span aria-hidden="true">?</span><span className="sr-only">Unassigned</span></span>}
-        </span>
       </p>
+      <div className="card-foot">
+        {onAssign
+          ? <button type="button" className="card-who" title={assignee ? 'Change assignee' : 'Assign somebody'} onClick={onAssign}>{who}<span className="sr-only">{assignee ? `, change the assignee of ${item.itemKey}` : ` somebody to ${item.itemKey}`}</span></button>
+          : <span className="card-who">{who}</span>}
+        {children}
+      </div>
     </div>
   )
 }
@@ -52,7 +59,7 @@ export function HeatLegend() {
   return (
     <details className="heat-legend">
       <summary>What the colours mean</summary>
-      <p>The colour joins the priority of an item, its deadline and how far the work is. The bar on a card shows the work that is done, and the line on it shows how much of the time is gone. If the line is ahead of the bar, the item is behind.</p>
+      <p>Priority, deadline and progress together. Bar: work done. Line: time used. Line ahead of the bar: behind.</p>
       <dl>{Object.entries(HEAT).map(([heat, { label, meaning }]) => <div key={heat}><dt><i className={`heat-${heat}`} aria-hidden="true" />{label}</dt><dd>{meaning}</dd></div>)}</dl>
     </details>
   )

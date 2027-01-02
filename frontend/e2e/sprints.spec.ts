@@ -71,7 +71,7 @@ test('a second sprint cannot start and a sprint can be cancelled', async ({ page
   await button(page, 'Cancel sprint').click()
   await dialog(page).getByRole('button', { name: 'Cancel sprint' }).click()
   await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Hide']) // of the next steps of the project
 })
 
 test('a contributor sees sprints without changing them', async ({ page, request }) => {

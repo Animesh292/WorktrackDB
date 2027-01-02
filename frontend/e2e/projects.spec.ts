@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { open } from './fixtures'
 import { apiAs, project } from './work'
 
-const row = (page: Page, empId: string) => page.getByRole('region', { name: 'Members' }).getByRole('listitem').filter({ hasText: empId })
+const row = (page: Page, empId: string) => page.getByRole('region', { name: 'People' }).getByRole('listitem').filter({ hasText: empId })
 const dialog = (page: Page) => page.getByRole('dialog')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -34,9 +34,9 @@ test('an Admin creates, edits, starts and completes a project', async ({ page })
   await dialog(page).getByRole('button', { name: 'Complete project' }).click()
   await expect(page.getByText('This project is closed and can only be read')).toBeVisible()
   await expect(button(page, 'Edit details')).toBeHidden()
-  await page.getByRole('link', { name: 'Members' }).click()
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'People' }).click()
   await expect(row(page, 'EM000002')).toBeVisible()
-  await expect(button(page, 'Add a member')).toBeHidden()
+  await expect(button(page, 'Add people')).toBeHidden()
 })
 
 test('the key is made from the name, and a key that is already used is refused before anything is sent', async ({ page, request }) => {
@@ -78,13 +78,16 @@ test('members are added, changed, made owner and removed', async ({ page, reques
   const { projectId } = await admin('POST', '/projects', { projectKey: 'TEAM', name: 'Team project', workspaceId: 1, deptId: 'D1' })
   await open(page, 'kiran@worktrack.test', `/projects/${projectId}/members`)
 
-  await button(page, 'Add a member').click()
-  await dialog(page).getByLabel('Employee id').fill('EM999999')
-  await button(page, 'Add').click()
-  await expect(dialog(page).getByRole('alert')).toBeVisible()
-  await dialog(page).getByLabel('Employee id').fill('EM000004')
-  await button(page, 'Add').click()
-  await expect(row(page, 'EM000004')).toContainText('Contributor')
+  // Several at once, from the department
+  await button(page, 'Add people').click()
+  await expect(button(page, 'Add')).toBeDisabled()
+  await expect(dialog(page).getByText('Kiran Shah')).toHaveCount(0) // is already here
+  await dialog(page).getByLabel(/Noor Khan/).check()
+  await dialog(page).getByLabel(/Ravi Iyer/).check()
+  await button(page, 'Add 2 people').click()
+  await expect(dialog(page)).toBeHidden()
+  await expect(row(page, 'EM000003')).toContainText('Contributor')
+  await expect(row(page, 'EM000004')).toContainText('0 open cards')
 
   await row(page, 'EM000002').getByRole('button', { name: 'Remove' }).click()
   await button(page, 'Remove').last().click()
@@ -121,17 +124,24 @@ test('what a member may not do is not offered', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'About this project' })).toBeVisible()
   await expect(button(page, 'Edit details')).toBeHidden()
   await expect(button(page, 'Start project')).toBeHidden()
-  await page.getByRole('link', { name: 'Members' }).click()
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'People' }).click()
   await expect(row(page, 'EM000004')).toContainText('(you)')
-  await expect(page.getByRole('region', { name: 'Members' }).getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'People' }).getByRole('button')).toHaveCount(0)
 
   // A manager manages members, but not owners
   await admin('PUT', `/projects/${projectId}/members/${id}/role`, { role: 'MANAGER' })
   await page.reload()
-  await expect(button(page, 'Add a member')).toBeVisible()
+  await expect(button(page, 'Add people')).toBeVisible()
   await expect(row(page, 'EM000002').getByRole('button')).toHaveCount(0)
-  await button(page, 'Add a member').click()
+  await button(page, 'Add people').click()
   await expect(dialog(page).getByLabel('Role').getByRole('option')).toHaveText(['Manager', 'Contributor', 'Viewer'])
+  // Staff cannot list the department and type the id
+  await dialog(page).getByLabel('Employee id').fill('EM999999')
+  await button(page, 'Add').click()
+  await expect(dialog(page).getByRole('alert')).toBeVisible()
+  await dialog(page).getByLabel('Employee id').fill('EM000003')
+  await button(page, 'Add').click()
+  await expect(row(page, 'EM000003')).toContainText('Contributor')
 })
 
 test('a project of others is not shown', async ({ page, request }) => {

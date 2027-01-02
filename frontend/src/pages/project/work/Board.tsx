@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { api, data } from '../../../api/client'
 import { useMe } from '../../../auth/useMe'
@@ -9,14 +9,15 @@ import { useNames } from '../../../work/names'
 import { useProject } from '../../../work/project'
 import { STATUS_LABEL, type WorkStatus } from '../../../work/status'
 import { nextSteps } from '../../../work/steps'
+import { useOpenSprints } from '../ProjectTabs'
 import { Lanes, type Draft, type Lane } from './Lanes'
 
 const COLUMNS: { status: WorkStatus; meaning: string; empty: string }[] = [
   { status: 'BACKLOG', meaning: 'Ideas and plans', empty: 'No ideas waiting' },
-  { status: 'READY', meaning: 'Clear enough to start', empty: 'Nothing is ready to start' },
-  { status: 'IN_PROGRESS', meaning: 'Somebody works on it', empty: 'Nobody works on anything' },
-  { status: 'BLOCKED', meaning: 'Waits for something', empty: 'Nothing is stuck' },
-  { status: 'IN_REVIEW', meaning: 'Done, to be checked', empty: 'Nothing to check' },
+  { status: 'READY', meaning: 'Can start now', empty: 'Nothing is ready to start' },
+  { status: 'IN_PROGRESS', meaning: 'Being worked on', empty: 'Nobody works on anything' },
+  { status: 'BLOCKED', meaning: 'Waiting', empty: 'Nothing is stuck' },
+  { status: 'IN_REVIEW', meaning: 'To be checked', empty: 'Nothing to check' },
   { status: 'COMPLETED', meaning: 'Last finished first', empty: 'Nothing finished yet' },
 ]
 const STEP = 50
@@ -32,10 +33,7 @@ export function Board() {
   const assignee = params.get('assignee') ?? ''
   const sprintId = Number(params.get('sprint')) || undefined
   const filter = { sprintId, unassigned: assignee === 'none' || undefined, assigneeEmpId: assignee && assignee !== 'none' ? assignee : undefined }
-  const sprints = useQuery({
-    queryKey: ['project', projectId, 'sprints', 'open'],
-    queryFn: async () => (await Promise.all((['ACTIVE', 'PLANNED'] as const).map((state) => data(api.GET('/projects/{projectId}/sprints', { params: { path: { projectId }, query: { state, size: 100, sort: 'startDate,asc' } } }))))).flatMap((p) => p.content ?? []),
-  })
+  const sprints = useOpenSprints(projectId)
   const columns = useQueries({
     queries: COLUMNS.map(({ status }) => {
       const query = { ...filter, status, size: sizes[status] ?? STEP, sort: status === 'COMPLETED' ? 'updatedAt,desc' : 'boardPosition,itemNumber,asc' }
@@ -48,7 +46,7 @@ export function Board() {
   const creates = (status: WorkStatus) => can('CREATE_WORK_ITEMS') && (!sprintId || can('MANAGE_SPRINTS')) && (!filter.assigneeEmpId || can('ASSIGN_WORK_ITEMS'))
     && (status === 'BACKLOG' || ((status === 'READY' || status === 'IN_PROGRESS') && can('UPDATE_ANY_WORK_ITEMS')))
   const create = (status: WorkStatus) => async (draft: Draft) => {
-    const item = await data(api.POST('/projects/{projectId}/work-items', { params: { path: { projectId } }, body: { ...draft, sprintId, assigneeEmpId: filter.assigneeEmpId } }))
+    const item = await data(api.POST('/projects/{projectId}/work-items', { params: { path: { projectId } }, body: { ...draft, sprintId, assigneeEmpId: draft.assigneeEmpId ?? filter.assigneeEmpId } }))
     if (status !== 'BACKLOG') await setStatus(item.id!, status)
   }
 
