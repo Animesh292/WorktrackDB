@@ -135,11 +135,9 @@ test('what a member may not do is not offered', async ({ page, request }) => {
   await expect(row(page, 'EM000002').getByRole('button')).toHaveCount(0)
   await button(page, 'Add people').click()
   await expect(dialog(page).getByLabel('Role').getByRole('option')).toHaveText(['Manager', 'Contributor', 'Viewer'])
-  // Staff cannot list the department and type the id
-  await dialog(page).getByLabel('Employee id').fill('EM999999')
-  await button(page, 'Add').click()
-  await expect(dialog(page).getByRole('alert')).toBeVisible()
-  await dialog(page).getByLabel('Employee id').fill('EM000003')
+  // Staff choose from the same list: active people of the department who are not in the project
+  await expect(dialog(page)).not.toContainText('EM000002')
+  await dialog(page).getByRole('checkbox', { name: /EM000003/ }).check()
   await button(page, 'Add').click()
   await expect(row(page, 'EM000003')).toContainText('Contributor')
 })
@@ -230,4 +228,22 @@ test('the overview says what needs attention, and a suspended person is marked a
   } finally {
     await superAdmin('POST', '/employee-action/activate/EM000004')
   }
+})
+
+test('a Super-Admin who creates a project manages it and is not offered for cards', async ({ page, request }) => {
+  const superAdmin = await apiAs(request, 'asha@worktrack.test')
+  const { projectId } = await superAdmin('POST', '/projects', { projectKey: 'OWN', name: 'Made by a Super-Admin', workspaceId: 1, deptId: 'D1' })
+  const path = `/projects/${projectId}`
+  await superAdmin('POST', `${path}/members`, { empId: 'EM000004', role: 'CONTRIBUTOR' })
+  await superAdmin('POST', `${path}/work-items`, { title: 'For somebody', type: 'WORK_ITEM' })
+  await open(page, 'asha@worktrack.test', `${path}/members`)
+  await expect(page.getByRole('listitem').filter({ hasText: 'EM000001' })).toContainText('Manages, takes no cards')
+  await page.goto(`${path}/work-items`)
+  const strip = page.getByRole('group', { name: 'People' })
+  await expect(strip).toContainText('Ravi Iyer')
+  await expect(strip).not.toContainText('Asha Rao')
+  await page.getByRole('button', { name: /^Edit OWN-1/ }).click()
+  const assignee = page.getByRole('form', { name: 'Edit OWN-1' }).getByLabel('Assignee')
+  await expect(assignee.getByRole('option')).toHaveText(['Nobody', 'Ravi Iyer'])
+  await expect(page.getByLabel('Assignee', { exact: true }).first().getByRole('option', { name: /Asha/ })).toHaveCount(0)
 })

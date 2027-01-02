@@ -477,6 +477,8 @@ blockquote { margin: 0 0 1rem; padding: .8rem 1rem; border-radius: 8px; backgrou
 .composer { margin-top: .9rem; padding: 1rem; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 2px var(--brand); } .card-editor { margin-top: 0; }
 .composer input, .composer select { height: 2.6rem; font-size: .95rem; } .composer label { margin: 0; font-size: .85rem; } .composer label > * { margin-top: .3rem; font-weight: 450; }
 .composer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: .8rem; margin-top: .8rem; }
+/* A name needs more room than a date */
+.composer { container-type: inline-size; } @container (min-width: 24rem) { .composer-fields .field-wide { grid-column: span 2; } }
 .composer .actions { align-items: center; margin-top: 1rem; } .composer .actions button { min-height: 2.5rem; padding: 0 1rem; }
 
 /* People: on cards, in a sprint and in the strip they are dragged from */
@@ -502,7 +504,7 @@ blockquote { margin: 0 0 1rem; padding: .8rem 1rem; border-radius: 8px; backgrou
 .back { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; margin-bottom: 1rem; padding: 0 1.1rem; border-radius: 8px; background: #fff; color: var(--brand) !important; font-weight: 650; text-decoration: none; } .back:hover { background: #dfe4ff; }
 
 /* Always at hand: a person can be dragged onto a card far down the page */
-@media (min-width: 761px) { .card-tools { position: sticky; top: .5rem; z-index: 5; box-shadow: 0 0 0 .5rem var(--surface); } .lanes a, .lanes button, .lanes input, .lanes select { scroll-margin-top: 7rem; } }
+@media (min-width: 1201px) { .card-tools { position: sticky; top: .5rem; z-index: 5; box-shadow: 0 0 0 .5rem var(--surface); } .lanes a, .lanes button, .lanes input, .lanes select { scroll-margin-top: 7rem; } }
 @media (max-width: 1200px) { .card-tools { flex-wrap: wrap; } .tray, .crew { flex: 1 1 100%; } }
 @media (max-width: 760px) { .tray { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .tray p, .crew p { flex-basis: 100%; grid-column: 1 / -1; } .crew, .crew .team { flex-wrap: wrap; } .view-row .field { flex: 1 1 100%; } .view-row .field label { flex: 0 0 5rem; } .view-row .field select { flex: 1; } }
 @media (max-width: 760px) {

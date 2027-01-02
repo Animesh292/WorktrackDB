@@ -453,7 +453,7 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
-**`claude/project-thread-bmtwq7`, which adds 5 more:** the first command gives 483 run, 483 passed, 0 skipped, 0 failed, 0 errors. The frontend gives 85 unit tests and 74 browser tests in Chromium, all passed on the last state of the code. The browser tests ran in parts, each with its own database. Dragging was tested with a mouse, not with a finger on a real phone.
+**`claude/project-thread-bmtwq7`, which adds 5 more:** the first command gives 486 run, 486 passed, 0 skipped, 0 failed, 0 errors (6 unit tests with mocks were adapted and repeated on their own). The frontend gives 85 unit tests and 76 browser tests in Chromium, all passed on the last state of the code. The browser tests ran in parts, each with its own database. Dragging was tested with a mouse, not with a finger on a real phone.
 
 **`review/frontend-11-departments-rollback`, which adds 14 more:** the first command gives 477 run, 477 passed, 0 skipped, 0 failed, 0 errors (`MySqlAdoptionTest` was corrected and repeated on its own) on JDK 21. The frontend gives 62 unit tests and 65 browser tests, all passed.
 
@@ -663,6 +663,7 @@ All lists are paged by the database. Existing dashboard fields keep their names.
 | `GET /dashboards/staff/work-items?scope=ASSIGNED` (or `REPORTED`, `REVIEW`) | Everyone | Own items over all accessible projects. `REVIEW` are items waiting for a review this person may do |
 | `GET /dashboards/staff/activity` | Everyone | History of all projects the person can open |
 | `GET /dashboards/department/{workspaceId}/{deptId}/work-items` | Admin of the department, Super-Admin | For example `status=BLOCKED`, `overdue=true`, `status=IN_REVIEW` |
+| `GET /dashboards/employees?workspaceId&deptId&q` | Admin, Super-Admin | The page People. Without filters a Super-Admin finds everybody, also those without a department, and an Admin finds the people of their own departments. Each person comes with their departments. An Admin never sees departments or work outside their own |
 | `GET /dashboards/department/{workspaceId}/{deptId}/employees` | Same | Open, in review, blocked, overdue and completed items per employee |
 | `GET /dashboards/department/{workspaceId}/{deptId}/sprints` | Same | Progress of the active sprints, next end date first |
 | `GET /dashboards/department/{workspaceId}/{deptId}/activity` | Same | History of the department's projects |
@@ -746,10 +747,11 @@ The colour of a card is calculated in `frontend/src/work/heat.ts` from priority,
 ### The way through a project
 
 - A strip below the tabs of a project shows what comes next: add people, add cards, plan a sprint, assign, start. It is only for who may do all of it, disappears when a sprint with a full team runs, and can be hidden per browser.
-- **People of a department get onto a project** in the tab People (the address is still `/members`): several at once from the department of the project. Staff who manage a project type the employee id, because only administrators can list a department.
+- **People of a department get onto a project** in the tab People (the address is still `/members`): several at once from the department of the project. The list comes from `GET /projects/{id}/members/candidates?q=`: active people of the department who are not members, for everyone with `MANAGE_MEMBERS`. So Staff who manage a project see names and open work of that one department, which the owner agreed to.
 - **People get onto a sprint through its cards.** There is no table for the team of a sprint: the team is everybody who has a card in it. Cards are assigned on the card, by dragging a person onto it, or for a whole sprint in "Assign people", which can also share out the unassigned cards by points. Requests go one by one through the existing routes, so each is in the audit log and is checked. A separate table would only be needed for a planned capacity per person, or for people without cards.
 - Title, assignee, priority, due date and points are edited on the card. Everything else stays on the page of the item, which has a button back to the view it was opened from.
 - **Who can be in a project:** only people whose account is active and who belong to exactly the workspace and department of the project. The server checks this when a member is added, gets another role or becomes the owner, and when a card is assigned (`ProjectMemberService.assertEligible`, `WorkItemService.resolveAndValidateAssignee`). Another department of the same workspace is refused too. A Super-Admin, or an Admin of the department, can open and manage the project without being in the list.
+- **Who creates a project becomes its owner, also a Super-Admin who belongs to no department.** They manage it and cannot be given cards. `GET /projects/{id}/members` returns `inProjectDepartment` for this, and the board, the filters and "Assign people" leave such a person out (`canTakeWork` in `frontend/src/work/item.ts`). Refusals name people and departments instead of ids, but only people who already appear in the project.
 - `GET /projects/{id}/members` also returns `employeeStatus`. Somebody who is suspended or terminated stays in the list with a mark and cannot be chosen for a card. **Their open cards stay with them** until somebody reassigns them or removes the person from the project.
 - All project pages use the width of the top bar (`.project-area`). The line with the statuses is on the overview only, above what needs attention.
 

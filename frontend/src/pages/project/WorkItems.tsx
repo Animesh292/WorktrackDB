@@ -5,7 +5,7 @@ import { api, data } from '../../api/client'
 import { useMe } from '../../auth/useMe'
 import { ItemRow } from '../../components/ItemRow'
 import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
-import { PRIORITY_LABEL, TYPE_LABEL, useAssignees, type ItemType, type Priority } from '../../work/item'
+import { PRIORITY_LABEL, TYPE_LABEL, useAssigneeFilter, type ItemType, type Priority } from '../../work/item'
 import { useNames } from '../../work/names'
 import { useProject } from '../../work/project'
 import { STATUS_LABEL, type WorkStatus } from '../../work/status'
@@ -53,8 +53,8 @@ function ItemList() {
   const page = usePage()
   const [search, setSearch] = useState(params.get('q') ?? '')
   const names = useNames(projectId)
-  const assignees = useAssignees(projectId)
   const assignee = params.get('assignee') ?? ''
+  const assignees = useAssigneeFilter(projectId, assignee)
   const query = {
     q: params.get('q') || undefined,
     status: known<WorkStatus>(params.get('status'), STATUS_LABEL),

@@ -423,20 +423,11 @@ public class WorkItemService {
                 .orElseThrow(() -> new EmployeeNotFoundException("Assignee employee not found with empId: " + empId));
 
         if (!"Active".equalsIgnoreCase(assignee.getEmployeeStatus())) {
-            throw new IllegalArgumentException("Cannot assign work item to inactive employee: " + empId);
+            throw new IllegalArgumentException(projectPermissionService.personIn(project, empId) + " has no active account and cannot be given work");
         }
-
-        boolean inScope = employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(
-                assignee.getEmpId(),
-                project.getWorkspace().getWId(),
-                project.getDeptId()
-        ) > 0;
-
-        if (!inScope) {
-            throw new IllegalArgumentException(String.format(
-                    "Assignee '%s' does not belong to project workspace %d and department '%s'",
-                    empId, project.getWorkspace().getWId(), project.getDeptId()
-            ));
+        if (!projectPermissionService.inDepartment(assignee, project)) {
+            throw new IllegalArgumentException(projectPermissionService.personIn(project, empId) + " does not belong to " + projectPermissionService.placeOf(project)
+                    + " and cannot be given work in this project");
         }
         projectPermissionService.assertCanWorkOnItems(assignee, project);
         return assignee;

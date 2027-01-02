@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router'
 import { api, data } from '../../../api/client'
 import { useMe } from '../../../auth/useMe'
 import { ErrorNote, SelectField } from '../../../components/ui'
-import { useAssignees } from '../../../work/item'
+import { useAssigneeFilter } from '../../../work/item'
 import { useNames } from '../../../work/names'
 import { useProject } from '../../../work/project'
 import { STATUS_LABEL, type WorkStatus } from '../../../work/status'
@@ -28,10 +28,10 @@ export function Board() {
   const { projectId, can } = useProject()
   const me = useMe().data
   const names = useNames(projectId)
-  const assignees = useAssignees(projectId)
   const [params, setParams] = useSearchParams()
   const [sizes, setSizes] = useState<Partial<Record<WorkStatus, number>>>({})
   const assignee = params.get('assignee') ?? ''
+  const assignees = useAssigneeFilter(projectId, assignee)
   const sprintId = Number(params.get('sprint')) || undefined
   const filter = { sprintId, unassigned: assignee === 'none' || undefined, assigneeEmpId: assignee && assignee !== 'none' ? assignee : undefined }
   const sprints = useOpenSprints(projectId)

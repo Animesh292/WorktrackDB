@@ -309,7 +309,7 @@ function Composer({ lane, type: preset, create, onClose }: { lane: string; type:
         <label>Priority<select aria-label="Priority of the new card" value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: e.target.value as Priority })}>
           {Object.entries(PRIORITY_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        {can('ASSIGN_WORK_ITEMS') && <label>Assignee<PersonSelect aria-label="Assignee of the new card" projectId={projectId} value={draft.assigneeEmpId} onChange={(e) => setDraft({ ...draft, assigneeEmpId: e.target.value })} /></label>}
+        {can('ASSIGN_WORK_ITEMS') && <label className="field-wide">Assignee<PersonSelect aria-label="Assignee of the new card" projectId={projectId} value={draft.assigneeEmpId} onChange={(e) => setDraft({ ...draft, assigneeEmpId: e.target.value })} /></label>}
         <label>Due<input aria-label="Due date of the new card" type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} /></label>
       </div>
       <div className="actions">

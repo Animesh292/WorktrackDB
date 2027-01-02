@@ -1572,6 +1572,90 @@
         }
       }
     },
+    "/projects/{projectId}/members/candidates": {
+      "get": {
+        "tags": [
+          "Members"
+        ],
+        "operationId": "getProjectCandidates",
+        "summary": "Who can still be added to the project",
+        "description": "Active people of the project's department who are not members. Needs MANAGE_MEMBERS.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Part of the name or of the employee id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Starts at 0",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "A field and optionally a direction, such as createdAt,desc. An unknown field gives 400",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageProjectCandidateDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/projects/{projectId}/members/me": {
       "get": {
         "tags": [
@@ -4460,6 +4544,96 @@
         }
       }
     },
+    "/dashboards/employees": {
+      "get": {
+        "tags": [
+          "Dashboards"
+        ],
+        "operationId": "getEmployees",
+        "summary": "People of every department the caller looks after, or of one",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "query",
+            "required": false,
+            "description": "Needs workspaceId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Part of the name or of the employee id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Starts at 0",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "A field and optionally a direction, such as createdAt,desc. An unknown field gives 400",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageEmployeeListDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "description": "A Super-Admin finds everybody, also those without a department. An Admin finds the people of their own departments. Terminated people are not listed."
+      }
+    },
     "/dashboards/department/{workspaceId}/{deptId}/sprints": {
       "get": {
         "tags": [
@@ -6043,6 +6217,52 @@
           }
         }
       },
+      "EmployeeListDTO": {
+        "type": "object",
+        "properties": {
+          "empId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SystemRole"
+          },
+          "employeeStatus": {
+            "$ref": "#/components/schemas/EmployeeStatus"
+          },
+          "openItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inReviewItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "blockedItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdueItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completedItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyDepartmentDTO"
+            }
+          }
+        }
+      },
       "EmployeeStatus": {
         "type": "string",
         "enum": [
@@ -6479,6 +6699,98 @@
           }
         }
       },
+      "PageProjectCandidateDTO": {
+        "type": "object",
+        "properties": {
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectCandidateDTO"
+            }
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/SortObject"
+          },
+          "pageable": {
+            "$ref": "#/components/schemas/PageableObject"
+          },
+          "numberOfElements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "first": {
+            "type": "boolean"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PageEmployeeListDTO": {
+        "type": "object",
+        "properties": {
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeListDTO"
+            }
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/SortObject"
+          },
+          "pageable": {
+            "$ref": "#/components/schemas/PageableObject"
+          },
+          "numberOfElements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "first": {
+            "type": "boolean"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
+          }
+        }
+      },
       "PageInAppNotificationResponseDTO": {
         "type": "object",
         "properties": {
@@ -6851,6 +7163,10 @@
           "employeeStatus": {
             "$ref": "#/components/schemas/EmployeeStatus"
           },
+          "inProjectDepartment": {
+            "type": "boolean",
+            "description": "False for somebody from elsewhere, such as the Super-Admin who created the project. Such a member manages the project and cannot be given work"
+          },
           "role": {
             "$ref": "#/components/schemas/ProjectRole"
           },
@@ -6888,6 +7204,24 @@
           },
           "lastName": {
             "type": "string"
+          }
+        }
+      },
+      "ProjectCandidateDTO": {
+        "type": "object",
+        "properties": {
+          "empId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "openItems": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

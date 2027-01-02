@@ -121,6 +121,24 @@ test('an Admin resets a forgotten password, which is shown once', async ({ page,
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Your password was reset' })).toContainText('Done by Kiran Shah (EM000002)')
 })
 
+test('everybody is listed, also the Super-Admin themselves, and filters narrow it down', async ({ page }) => {
+  await open(page, ASHA, '/people/employees')
+  await expect(person(page, 'EM000001')).toContainText('(you)')
+  await expect(person(page, 'EM000001')).toContainText('No department')
+  await expect(person(page, 'EM000002')).toContainText('Engineering, Bengaluru')
+  await expect(page.getByLabel('Workspace').getByRole('option').first()).toHaveText('All workspaces')
+  await expect(page.getByLabel('Department').getByRole('option').first()).toHaveText('All departments')
+  await page.getByLabel('Workspace').selectOption('Bengaluru')
+  await expect(person(page, 'EM000001')).toHaveCount(0)
+  await page.getByLabel('Department').selectOption('Design, Bengaluru')
+  await expect(person(page, 'EM000006')).toBeVisible()
+  await expect(person(page, 'EM000004')).toHaveCount(0)
+  await page.getByLabel('Workspace').selectOption('All workspaces')
+  await page.getByLabel('Search').fill('ravi')
+  await expect(person(page, 'EM000004')).toBeVisible()
+  await expect(person(page, 'EM000001')).toHaveCount(0)
+})
+
 test('a Super-Admin manages by employee id, and the backend has the last word', async ({ page, request }) => {
   const { empId } = await hire(request, 'Sami', 'Super-Admin')
   await open(page, ASHA, '/people/employees')

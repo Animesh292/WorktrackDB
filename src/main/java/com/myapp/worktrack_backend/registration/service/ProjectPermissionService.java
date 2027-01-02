@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.EnumSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -124,8 +125,25 @@ public class ProjectPermissionService {
     /** An assignee must be able to open the project and work on the item. */
     public void assertCanWorkOnItems(Employee assignee, Project project) {
         if (!hasPermission(assignee, project, ProjectPermission.UPDATE_OWN_WORK_ITEMS)) {
-            throw new IllegalArgumentException("Employee '" + assignee.getEmpId() + "' must be a project member with a role of CONTRIBUTOR or higher");
+            throw new IllegalArgumentException(personIn(project, assignee.getEmpId()) + " must be a member of this project and at least a contributor to be given work");
         }
+    }
+
+    public boolean inDepartment(Employee employee, Project project) {
+        return employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment(employee.getEmpId(), project.getWorkspace().getWId(), project.getDeptId()) > 0;
+    }
+
+    /** For messages: the name of somebody who appears in the project. Of anybody else only the id, so that nobody learns names by trying ids. */
+    public String personIn(Project project, String empId) {
+        return projectMemberRepo.findPeople(project.getProjectId()).stream().filter(p -> empId.equals(p.getEmpId()))
+                .map(p -> (Objects.toString(p.getFirstName(), "") + " " + Objects.toString(p.getLastName(), "")).trim())
+                .filter(name -> !name.isEmpty()).findFirst().orElse(empId);
+    }
+
+    /** For messages, such as "Engineering, Bengaluru". */
+    public String placeOf(Project project) {
+        Department department = departmentOf(project);
+        return (department == null ? project.getDeptId() : department.getDeptName()) + ", " + project.getWorkspace().getWorkspaceName();
     }
 
     public MyProjectPermissionsDTO myPermissions(Employee actor, Project project) {
@@ -147,11 +165,15 @@ public class ProjectPermissionService {
         if (project.getWorkspace() == null) {
             return false;
         }
+        Department department = departmentOf(project);
+        return department != null && !"Active".equalsIgnoreCase(department.getStatus());
+    }
+
+    private Department departmentOf(Project project) {
         DepartmentWorkspace id = new DepartmentWorkspace();
         id.setWId(project.getWorkspace().getWId());
         id.setDeptId(project.getDeptId());
-        Department department = entityManager.find(Department.class, id);
-        return department != null && !"Active".equalsIgnoreCase(department.getStatus());
+        return entityManager.find(Department.class, id);
     }
 
     /** Replaces what was read before the project lock was granted. */

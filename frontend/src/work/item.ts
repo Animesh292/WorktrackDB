@@ -4,6 +4,7 @@ import type { components } from '../api/schema'
 import type { WorkStatus } from './status'
 import { ROLE_LABEL } from './project'
 
+export type Member = components['schemas']['ProjectMemberResponseDTO']
 export type Item = components['schemas']['WorkItemResponseDTO']
 export type ItemType = components['schemas']['WorkItemType']
 export type Priority = components['schemas']['WorkItemPriority']
@@ -61,11 +62,20 @@ export function changesOf(before: ItemForm, after: ItemForm): ItemUpdate {
   return (clear.length ? { ...update, clear } : update) as ItemUpdate
 }
 
-/** Members who can work on items. A department administrator can also be assigned and is added by employee id only through the current value. */
-export function useAssignees(projectId: number, enabled = true) {
+/** Who can be given work: the same rule as on the server, so that nobody is offered who is refused. */
+export const canTakeWork = (m: Member) => m.role !== 'VIEWER' && m.employeeStatus === 'Active' && Boolean(m.inProjectDepartment)
+
+function useMembers(projectId: number, enabled: boolean) {
   return useQuery({
     queryKey: ['project', projectId, 'members', 'all'],
     queryFn: () => data(api.GET('/projects/{projectId}/members', { params: { path: { projectId }, query: { size: 100 } } })),
     enabled,
-  }).data?.content?.filter((m) => m.role !== 'VIEWER' && m.employeeStatus === 'Active').map((m) => ({ empId: m.empId ?? '', role: m.role ? ROLE_LABEL[m.role] : '' })) ?? []
+  }).data?.content ?? []
 }
+const choice = (m: Member) => ({ empId: m.empId ?? '', role: m.role ? ROLE_LABEL[m.role] : '' })
+
+export const useAssignees = (projectId: number, enabled = true) => useMembers(projectId, enabled).filter(canTakeWork).map(choice)
+
+/** For a filter: also who may still have cards from before, such as somebody suspended, and whoever is chosen now. */
+export const useAssigneeFilter = (projectId: number, chosen: string) =>
+  useMembers(projectId, true).filter((m) => canTakeWork(m) || (m.role !== 'VIEWER' && m.employeeStatus !== 'Active') || m.empId === chosen).map(choice)

@@ -88,7 +88,7 @@ class ProjectMemberServiceTest {
         when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actorAdmin);
         when(projectRepo.findById(100L)).thenReturn(Optional.of(project));
         when(employeeRepo.findByEmpId("EM000002")).thenReturn(Optional.of(targetStaff));
-        when(employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment("EM000002", 1, "D001")).thenReturn(1L);
+        when(projectPermissionService.inDepartment(argThat(e -> "EM000002".equals(e.getEmpId())), any())).thenReturn(true);
         when(projectMemberRepo.findByProjectProjectIdAndEmployeeEmployeeId(100L, 2L)).thenReturn(Optional.empty());
         when(projectMemberRepo.save(any(ProjectMember.class))).thenAnswer(inv -> {
             ProjectMember m = inv.getArgument(0);
@@ -112,7 +112,7 @@ class ProjectMemberServiceTest {
         when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actorAdmin);
         when(projectRepo.findById(100L)).thenReturn(Optional.of(project));
         when(employeeRepo.findByEmpId("EM000002")).thenReturn(Optional.of(targetStaff));
-        when(employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment("EM000002", 1, "D001")).thenReturn(1L);
+        when(projectPermissionService.inDepartment(argThat(e -> "EM000002".equals(e.getEmpId())), any())).thenReturn(true);
 
         ProjectMember existing = new ProjectMember();
         existing.setId(5L);
@@ -129,7 +129,7 @@ class ProjectMemberServiceTest {
         when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actorAdmin);
         when(projectRepo.findById(100L)).thenReturn(Optional.of(project));
         when(employeeRepo.findByEmpId("EM000002")).thenReturn(Optional.of(targetStaff));
-        when(employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment("EM000002", 1, "D001")).thenReturn(1L);
+        when(projectPermissionService.inDepartment(argThat(e -> "EM000002".equals(e.getEmpId())), any())).thenReturn(true);
 
         ProjectMember existing = new ProjectMember();
         existing.setId(5L);
@@ -164,7 +164,7 @@ class ProjectMemberServiceTest {
         when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actorAdmin);
         when(projectRepo.findById(100L)).thenReturn(Optional.of(project));
         when(employeeRepo.findByEmpId("EM000002")).thenReturn(Optional.of(targetStaff));
-        when(employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment("EM000002", 1, "D001")).thenReturn(0L);
+        when(projectPermissionService.inDepartment(argThat(e -> "EM000002".equals(e.getEmpId())), any())).thenReturn(false);
 
         AddProjectMemberRequestDTO dto = new AddProjectMemberRequestDTO("EM000002", "CONTRIBUTOR");
         assertThrows(IllegalArgumentException.class, () -> projectMemberService.addMember(100L, dto));

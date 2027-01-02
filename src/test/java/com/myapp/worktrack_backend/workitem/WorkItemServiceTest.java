@@ -176,7 +176,7 @@ class WorkItemServiceTest {
         when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actor);
         when(projectRepo.findById(10L)).thenReturn(Optional.of(project));
         when(employeeRepo.findByEmpId("EM000002")).thenReturn(Optional.of(assignee));
-        when(employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment("EM000002", 1, "D001")).thenReturn(0L);
+        when(projectPermissionService.inDepartment(argThat(e -> "EM000002".equals(e.getEmpId())), any())).thenReturn(false);
 
         CreateWorkItemRequestDTO request = new CreateWorkItemRequestDTO(
                 "Task", "Desc", "WORK_ITEM", "LOW", 3, null, "EM000002", null, null, null, null
@@ -356,7 +356,7 @@ class WorkItemServiceTest {
         when(authEmpDetails.getAuthEmployeeDetails()).thenReturn(actor);
         when(projectRepo.findById(10L)).thenReturn(Optional.of(project));
         when(employeeRepo.findByEmpId("EM000002")).thenReturn(Optional.of(assignee));
-        when(employeeWorkspaceRepo.isAssignedToWorkspaceAndDepartment("EM000002", 1, "D001")).thenReturn(1L);
+        when(projectPermissionService.inDepartment(argThat(e -> "EM000002".equals(e.getEmpId())), any())).thenReturn(true);
 
         WorkItem item = new WorkItem();
         item.setId(100L);

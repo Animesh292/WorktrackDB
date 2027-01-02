@@ -1,5 +1,6 @@
 package com.myapp.worktrack_backend.registration.controller;
 
+import com.myapp.worktrack_backend.registration.dto.EmployeeListDTO;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.data.web.PageableDefault;
@@ -66,6 +67,14 @@ public class DashboardController {
             @ModelAttribute WorkItemFilter filter,
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(dashboardService.getDepartmentWorkItems(workspaceId, deptId, includeClosedProjects, filter, pageable));
+    }
+
+    /** People of all departments the caller looks after, or of one workspace or department. */
+    @GetMapping("/dashboards/employees")
+    public ResponseEntity<Page<EmployeeListDTO>> getEmployees(
+            @RequestParam(required = false) Integer workspaceId, @RequestParam(required = false) String deptId, @RequestParam(required = false) String q,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(dashboardService.getEmployees(workspaceId, deptId, q, pageable));
     }
 
     @GetMapping("/dashboards/department/{workspaceId}/{deptId}/employees")

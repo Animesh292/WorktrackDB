@@ -212,6 +212,32 @@ class MembershipApiMySqlTest extends MySqlApiTestBase {
         assertEquals(java.util.Map.of(emp(ADMIN_D1), "Active", emp(STAFF_D1), "Terminated"), states);
     }
 
+    /** A Super-Admin who creates a project manages it, but belongs to no department and is refused as assignee, by name. */
+    @Test
+    void theListTellsWhoManagesWithoutBelongingToTheDepartment() {
+        long theirs = project(PSA, "SA", "D1");
+        as(PSA, "POST", "/projects/" + theirs + "/members", "{\"empId\":\"%s\",\"role\":\"CONTRIBUTOR\"}".formatted(emp(STAFF_D1)));
+        var belongs = new java.util.HashMap<String, Boolean>();
+        as(PSA, "GET", "/projects/" + theirs + "/members", null).json().get("content").forEach(m -> belongs.put(m.get("empId").asString(), m.get("inProjectDepartment").asBoolean()));
+        assertEquals(java.util.Map.of(emp(PSA), false, emp(STAFF_D1), true), belongs);
+        Reply refused = as(PSA, "POST", "/projects/" + theirs + "/work-items", "{\"title\":\"x\",\"type\":\"WORK_ITEM\",\"assigneeEmpId\":\"%s\"}".formatted(emp(PSA)));
+        assertEquals(400, refused.status());
+        assertTrue(refused.json().get("message").asString().contains("does not belong to Dev, W1"), refused.toString());
+    }
+
+    @Test
+    void whoeverManagesMembersFindsColleaguesToAdd() {
+        assertEquals(201, add(ADMIN_D1, OTHER, "MANAGER").status());
+        assertEquals(201, add(ADMIN_D1, THIRD, "CONTRIBUTOR").status());
+        jdbc.update("update employee set employee_status = 'Suspended' where employee_id = ?", STAFF2_D1);
+        var found = new java.util.ArrayList<String>();
+        as(OTHER, "GET", "/projects/" + p + "/members/candidates", null).json().get("content").forEach(c -> found.add(c.get("empId").asString()));
+        assertEquals(java.util.List.of(emp(STAFF_D1)), found, "active, in the department and not a member");
+        assertEquals(0, as(OTHER, "GET", "/projects/" + p + "/members/candidates?q=nobody", null).json().get("totalElements").asInt());
+        assertEquals(403, as(THIRD, "GET", "/projects/" + p + "/members/candidates", null).status(), "a CONTRIBUTOR adds nobody");
+        assertEquals(403, as(STAFF_D2, "GET", "/projects/" + p + "/members/candidates", null).status());
+    }
+
     @Test
     void everyMembershipChangeIsInTheHistory() {
         add(ADMIN_D1, STAFF_D1, "VIEWER");

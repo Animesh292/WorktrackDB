@@ -455,6 +455,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/members/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who can still be added to the project
+         * @description Active people of the project's department who are not members. Needs MANAGE_MEMBERS.
+         */
+        get: operations["getProjectCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/members/me": {
         parameters: {
             query?: never;
@@ -1057,6 +1077,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboards/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People of every department the caller looks after, or of one
+         * @description A Super-Admin finds everybody, also those without a department. An Admin finds the people of their own departments. Terminated people are not listed.
+         */
+        get: operations["getEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/department/{workspaceId}/{deptId}/sprints": {
         parameters: {
             query?: never;
@@ -1541,6 +1581,24 @@ export interface components {
             /** Format: int64 */
             completedItems?: number;
         };
+        EmployeeListDTO: {
+            empId?: string;
+            firstName?: string;
+            lastName?: string;
+            role?: components["schemas"]["SystemRole"];
+            employeeStatus?: components["schemas"]["EmployeeStatus"];
+            /** Format: int64 */
+            openItems?: number;
+            /** Format: int64 */
+            inReviewItems?: number;
+            /** Format: int64 */
+            blockedItems?: number;
+            /** Format: int64 */
+            overdueItems?: number;
+            /** Format: int64 */
+            completedItems?: number;
+            departments?: components["schemas"]["MyDepartmentDTO"][];
+        };
         /** @enum {string} */
         EmployeeStatus: "Active" | "Suspended" | "Terminated";
         /** @enum {string} */
@@ -1709,6 +1767,42 @@ export interface components {
             last?: boolean;
             empty?: boolean;
         };
+        PageProjectCandidateDTO: {
+            /** Format: int32 */
+            totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            size?: number;
+            content?: components["schemas"]["ProjectCandidateDTO"][];
+            /** Format: int32 */
+            number?: number;
+            sort?: components["schemas"]["SortObject"];
+            pageable?: components["schemas"]["PageableObject"];
+            /** Format: int32 */
+            numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
+            empty?: boolean;
+        };
+        PageEmployeeListDTO: {
+            /** Format: int32 */
+            totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            size?: number;
+            content?: components["schemas"]["EmployeeListDTO"][];
+            /** Format: int32 */
+            number?: number;
+            sort?: components["schemas"]["SortObject"];
+            pageable?: components["schemas"]["PageableObject"];
+            /** Format: int32 */
+            numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
+            empty?: boolean;
+        };
         PageInAppNotificationResponseDTO: {
             /** Format: int32 */
             totalPages?: number;
@@ -1856,6 +1950,8 @@ export interface components {
             employeeId?: number;
             empId?: string;
             employeeStatus?: components["schemas"]["EmployeeStatus"];
+            /** @description False for somebody from elsewhere, such as the Super-Admin who created the project. Such a member manages the project and cannot be given work */
+            inProjectDepartment?: boolean;
             role?: components["schemas"]["ProjectRole"];
             /** @enum {string} */
             status?: "ACTIVE" | "REMOVED";
@@ -1876,6 +1972,13 @@ export interface components {
             empId?: string;
             firstName?: string;
             lastName?: string;
+        };
+        ProjectCandidateDTO: {
+            empId?: string;
+            firstName?: string;
+            lastName?: string;
+            /** Format: int64 */
+            openItems?: number;
         };
         ProjectMetricsDTO: {
             /** Format: int64 */
@@ -3240,6 +3343,40 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getProjectCandidates: {
+        parameters: {
+            query?: {
+                /** @description Part of the name or of the employee id */
+                q?: string;
+                /** @description Starts at 0 */
+                page?: number;
+                size?: number;
+                /** @description A field and optionally a direction, such as createdAt,desc. An unknown field gives 400 */
+                sort?: string;
+            };
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageProjectCandidateDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getMyMembership: {
         parameters: {
             query?: never;
@@ -4532,6 +4669,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getEmployees: {
+        parameters: {
+            query?: {
+                workspaceId?: number;
+                /** @description Needs workspaceId */
+                deptId?: string;
+                /** @description Part of the name or of the employee id */
+                q?: string;
+                /** @description Starts at 0 */
+                page?: number;
+                size?: number;
+                /** @description A field and optionally a direction, such as createdAt,desc. An unknown field gives 400 */
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageEmployeeListDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getDepartmentSprints: {

@@ -1,5 +1,8 @@
 package com.myapp.worktrack_backend.registration.service;
 
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Set;
 import com.myapp.worktrack_backend.registration.repository.ActivityLogRepo;
 import com.myapp.worktrack_backend.registration.repository.DashboardRepo;
 import org.springframework.data.jpa.domain.Specification;
@@ -246,6 +249,34 @@ public class DashboardService {
     public Page<EmployeeProgressDTO> getDepartmentEmployees(int workspaceId, String deptId, Pageable pageable) {
         assertDepartmentAccess(authEmpDetails.getAuthEmployeeDetails(), workspaceId, deptId);
         return dashboardRepo.employeeProgress(workspaceId, deptId, LocalDate.now(), unsorted(pageable));
+    }
+
+    /** A Super-Admin finds everybody, also those who belong to no department. An Admin finds the people of the departments they look after. */
+    @Transactional(readOnly = true)
+    public Page<EmployeeListDTO> getEmployees(Integer workspaceId, String deptId, String q, Pageable pageable) {
+        Employee actor = authEmpDetails.getAuthEmployeeDetails();
+        boolean everywhere = "Super-Admin".equalsIgnoreCase(actor.getRole());
+        if (!everywhere && !"Admin".equalsIgnoreCase(actor.getRole())) {
+            throw new AccessDeniedException("Only administrators can list employees");
+        }
+        String department = deptId == null || deptId.isBlank() ? null : deptId;
+        if (department != null && workspaceId == null) {
+            throw new IllegalArgumentException("deptId needs a workspaceId, because departments of different workspaces can have the same id");
+        }
+        String text = q == null || q.isBlank() ? null : q.trim().toLowerCase(Locale.ROOT);
+        Page<EmployeeProgressDTO> page = dashboardRepo.people(workspaceId, department, everywhere ? null : actor.getEmpId(), text, LocalDate.now(), unsorted(pageable));
+        if (page.isEmpty()) {
+            return page.map(e -> EmployeeListDTO.of(e, List.of()));
+        }
+        Set<MyDepartmentDTO> visible = everywhere ? null : Set.copyOf(employeeWorkspaceRepo.findDepartmentsOf(actor.getEmpId()));
+        Map<String, List<MyDepartmentDTO>> departments = new HashMap<>();
+        for (EmployeeWorkspaceRepo.Assignment a : employeeWorkspaceRepo.findDepartmentsOfAll(page.map(EmployeeProgressDTO::empId).getContent())) {
+            MyDepartmentDTO d = new MyDepartmentDTO(a.getWorkspaceId(), a.getWorkspaceName(), a.getDeptId(), a.getDeptName());
+            if (everywhere || visible.contains(d)) {
+                departments.computeIfAbsent(a.getEmpId(), id -> new ArrayList<>()).add(d);
+            }
+        }
+        return page.map(e -> EmployeeListDTO.of(e, departments.getOrDefault(e.empId(), List.of())));
     }
 
     public Page<ActiveSprintProgressDTO> getDepartmentSprints(int workspaceId, String deptId, Pageable pageable) {

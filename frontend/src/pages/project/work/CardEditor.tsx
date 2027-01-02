@@ -47,7 +47,7 @@ export function CardEditor({ item, start, refresh, onClose }: { item: Item; star
       <ErrorNote error={error} />
       {details && <label>Title<input autoFocus={start === 'title'} required pattern=".*\S.*" maxLength={255} value={form.title} onChange={set('title')} /></label>}
       <div className="composer-fields">
-        {can('ASSIGN_WORK_ITEMS') && <label>Assignee<PersonSelect autoFocus={start === 'assignee' || !details} projectId={projectId} current={item.assigneeEmpId} value={assignee} onChange={(e) => setAssignee(e.target.value)} /></label>}
+        {can('ASSIGN_WORK_ITEMS') && <label className="field-wide">Assignee<PersonSelect autoFocus={start === 'assignee' || !details} projectId={projectId} current={item.assigneeEmpId} value={assignee} onChange={(e) => setAssignee(e.target.value)} /></label>}
         {details && (
           <>
             <label>Priority<select value={form.priority} onChange={set('priority')}>{Object.entries(PRIORITY_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
