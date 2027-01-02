@@ -21,6 +21,9 @@ const EFFECT: Record<string, string> = {
   SPRINT_STARTED: 'The sprint is planned again and no longer running.',
   SPRINT_COMPLETED: 'The sprint is open again, and the unfinished items that left it come back.',
   SPRINT_CANCELLED: 'The sprint is open again, and the unfinished items that left it come back.',
+  WORKSPACE_CREATED: 'The workspace becomes inactive. It is not deleted.',
+  WORKSPACE_UPDATED: 'The earlier details of the workspace come back.',
+  WORKSPACE_STATUS_CHANGED: 'The workspace gets its earlier state back, and its departments and projects follow.',
   DEPARTMENT_CREATED: 'The department becomes inactive. It is not deleted.',
   DEPARTMENT_UPDATED: 'The earlier settings of the department come back.',
   DEPARTMENT_STATUS_CHANGED: 'The department gets its earlier state back, and its projects follow.',
@@ -34,7 +37,7 @@ export const effectOf = (entry: Entry) => EFFECT[entry.action ?? ''] ?? 'The sta
 
 /** As in the backend's RollbackService. */
 export const NOT_POSSIBLE: [string, string][] = [
-  ['Approving an application', 'The account exists and its password was handed over. Suspend or terminate the employee instead.'],
+  ['Approving an application, or adding the first Admin', 'The account exists and its password was handed over. Suspend or terminate the employee instead.'],
   ['Rejecting an application', 'The decision is final for the applicant, who can register again.'],
   ['Terminating an employee', 'A terminated account can never be used again. That rule protects against a mistake or misuse.'],
   ['Resetting a password', 'The old password is not stored anywhere. Reset it again instead.'],

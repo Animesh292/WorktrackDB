@@ -1233,6 +1233,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every workspace with its details and figures. Super-Admin only */
+        get: operations["getWorkspaces"];
+        put?: never;
+        /** Create a workspace, which is active at once. Super-Admin only */
+        post: operations["createWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspaceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the details of a workspace. Super-Admin only */
+        put: operations["updateWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspaceId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Make a workspace inactive, so that all its departments rest, or active again. Super-Admin only */
+        patch: operations["changeWorkspaceStatus"];
+        trace?: never;
+    };
+    "/admin/workspaces/{workspaceId}/departments/{deptId}/first-admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open an account for the first Admin of a workspace, who becomes the head of the department. Only while the workspace has no active Admin. Super-Admin only */
+        post: operations["addFirstAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/workspaces/{workspaceId}/departments": {
         parameters: {
             query?: never;
@@ -1536,9 +1605,12 @@ export interface components {
             budget?: number;
             /**
              * Format: int64
-             * @description Unfinished projects that nobody can work on, because the department is inactive
+             * @description Unfinished projects that nobody can work on, because the department or its workspace is inactive
              */
             restingProjects?: number;
+            workspaceStatus?: string;
+            /** @description The head is an active Admin of the workspace. Otherwise nobody can be approved */
+            headEligible?: boolean;
         };
         DepartmentResponseDTO: {
             deptId?: string;
@@ -1602,7 +1674,7 @@ export interface components {
         /** @enum {string} */
         EmployeeStatus: "Active" | "Suspended" | "Terminated";
         /** @enum {string} */
-        EntityType: "PROJECT" | "PROJECT_MEMBER" | "WORK_ITEM" | "SPRINT" | "DEPARTMENT" | "EMPLOYEE" | "REGISTRATION";
+        EntityType: "PROJECT" | "PROJECT_MEMBER" | "WORK_ITEM" | "SPRINT" | "WORKSPACE" | "DEPARTMENT" | "EMPLOYEE" | "REGISTRATION";
         Figures: {
             /** Format: int32 */
             totalItems?: number;
@@ -1669,8 +1741,9 @@ export interface components {
             permissions?: components["schemas"]["ProjectPermission"][];
             canManageOwners?: boolean;
             canChangeProjectStatus?: boolean;
-            /** @description The project is closed or retired, or its department is inactive */
+            /** @description The project is closed or retired, or its department or workspace is inactive */
             readOnly?: boolean;
+            /** @description Also when the workspace of the department is inactive */
             departmentInactive?: boolean;
         };
         MyProjectResponseDTO: {
@@ -2441,6 +2514,49 @@ export interface components {
             available?: boolean;
             /** @description The key itself, or the next similar one that is free */
             suggestion?: string;
+        };
+        WorkspaceOverviewDTO: {
+            /** Format: int32 */
+            workspaceId?: number;
+            workspaceName?: string;
+            city?: string;
+            state?: string;
+            country?: string;
+            address?: string;
+            headquartersName?: string;
+            status?: string;
+            /** Format: int64 */
+            departments?: number;
+            /**
+             * Format: int64
+             * @description Without one, no department of the workspace can get a head
+             */
+            activeAdmins?: number;
+            /** Format: int64 */
+            employees?: number;
+            /**
+             * Format: int64
+             * @description Drafts and active projects, also while they rest
+             */
+            unfinishedProjects?: number;
+        };
+        SaveWorkspaceRequestDTO: {
+            workspaceName: string;
+            city?: string;
+            state?: string;
+            country?: string;
+            address?: string;
+            headquartersName?: string;
+        };
+        WorkspaceStatusUpdateDTO: {
+            /** @enum {string} */
+            newStatus: "Active" | "Inactive";
+        };
+        FirstAdminRequestDTO: {
+            firstName: string;
+            lastName: string;
+            /** Format: email */
+            workEmail: string;
         };
     };
     responses: {
@@ -4943,6 +5059,150 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOverviewDTO"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkspaceRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOverviewDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkspaceRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOverviewDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    changeWorkspaceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceStatusUpdateDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOverviewDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addFirstAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                deptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstAdminRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Created. The temporary password is only in this answer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeCreationDTO"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     createDepartment: {

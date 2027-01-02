@@ -28,6 +28,9 @@
       "name": "Registration"
     },
     {
+      "name": "Workspaces"
+    },
+    {
       "name": "Employees"
     },
     {
@@ -5212,6 +5215,256 @@
         }
       }
     },
+    "/admin/workspaces": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "operationId": "getWorkspaces",
+        "summary": "Every workspace with its details and figures. Super-Admin only",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceOverviewDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "operationId": "createWorkspace",
+        "summary": "Create a workspace, which is active at once. Super-Admin only",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWorkspaceRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOverviewDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/admin/workspaces/{workspaceId}": {
+      "put": {
+        "tags": [
+          "Workspaces"
+        ],
+        "operationId": "updateWorkspace",
+        "summary": "Replace the details of a workspace. Super-Admin only",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWorkspaceRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOverviewDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/admin/workspaces/{workspaceId}/status": {
+      "patch": {
+        "tags": [
+          "Workspaces"
+        ],
+        "operationId": "changeWorkspaceStatus",
+        "summary": "Make a workspace inactive, so that all its departments rest, or active again. Super-Admin only",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceStatusUpdateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOverviewDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/admin/workspaces/{workspaceId}/departments/{deptId}/first-admin": {
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "operationId": "addFirstAdmin",
+        "summary": "Open an account for the first Admin of a workspace, who becomes the head of the department. Only while the workspace has no active Admin. Super-Admin only",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "deptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstAdminRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created. The temporary password is only in this answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeCreationDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
     "/admin/workspaces/{workspaceId}/departments": {
       "post": {
         "tags": [
@@ -6110,7 +6363,14 @@
           "restingProjects": {
             "type": "integer",
             "format": "int64",
-            "description": "Unfinished projects that nobody can work on, because the department is inactive"
+            "description": "Unfinished projects that nobody can work on, because the department or its workspace is inactive"
+          },
+          "workspaceStatus": {
+            "type": "string"
+          },
+          "headEligible": {
+            "type": "boolean",
+            "description": "The head is an active Admin of the workspace. Otherwise nobody can be approved"
           }
         }
       },
@@ -6278,6 +6538,7 @@
           "PROJECT_MEMBER",
           "WORK_ITEM",
           "SPRINT",
+          "WORKSPACE",
           "DEPARTMENT",
           "EMPLOYEE",
           "REGISTRATION"
@@ -6451,10 +6712,11 @@
           },
           "readOnly": {
             "type": "boolean",
-            "description": "The project is closed or retired, or its department is inactive"
+            "description": "The project is closed or retired, or its department or workspace is inactive"
           },
           "departmentInactive": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Also when the workspace of the department is inactive"
           }
         }
       },
@@ -8370,6 +8632,128 @@
           "suggestion": {
             "type": "string",
             "description": "The key itself, or the next similar one that is free"
+          }
+        }
+      },
+      "WorkspaceOverviewDTO": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "headquartersName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "departments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeAdmins": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Without one, no department of the workspace can get a head"
+          },
+          "employees": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unfinishedProjects": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Drafts and active projects, also while they rest"
+          }
+        }
+      },
+      "SaveWorkspaceRequestDTO": {
+        "required": [
+          "workspaceName"
+        ],
+        "type": "object",
+        "properties": {
+          "workspaceName": {
+            "minLength": 1,
+            "type": "string",
+            "maxLength": 255
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "headquartersName": {
+            "type": "string",
+            "maxLength": 255
+          }
+        }
+      },
+      "WorkspaceStatusUpdateDTO": {
+        "required": [
+          "newStatus"
+        ],
+        "type": "object",
+        "properties": {
+          "newStatus": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Inactive"
+            ]
+          }
+        }
+      },
+      "FirstAdminRequestDTO": {
+        "required": [
+          "firstName",
+          "lastName",
+          "workEmail"
+        ],
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "minLength": 1,
+            "type": "string",
+            "maxLength": 255
+          },
+          "lastName": {
+            "minLength": 1,
+            "type": "string",
+            "maxLength": 255
+          },
+          "workEmail": {
+            "minLength": 1,
+            "maxLength": 255,
+            "type": "string",
+            "format": "email"
           }
         }
       }

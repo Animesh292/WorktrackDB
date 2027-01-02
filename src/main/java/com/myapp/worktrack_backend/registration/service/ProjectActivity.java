@@ -17,6 +17,7 @@ public class ProjectActivity {
     public static final String PROJECT_MEMBER = "PROJECT_MEMBER";
     public static final String WORK_ITEM = "WORK_ITEM";
     public static final String SPRINT = "SPRINT";
+    public static final String WORKSPACE = "WORKSPACE";
     public static final String DEPARTMENT = "DEPARTMENT";
     public static final String EMPLOYEE = "EMPLOYEE";
     public static final String REGISTRATION = "REGISTRATION";
@@ -38,7 +39,7 @@ public class ProjectActivity {
                 projectId, entityType, entityId, action, actor.getEmpId(), description, oldValue, newValue, undoValue));
     }
 
-    /** An action on a department or a person, which belongs to a department and not to a project. */
+    /** An action on a workspace, a department or a person, and not on a project. A workspace has no department id. */
     public void recordInDepartment(Integer workspaceId, String deptId, String entityType, Long entityId, String action, Employee actor,
                                    String description, String oldValue, String newValue) {
         events.publishEvent(ProjectActivityEvent.forOrganisation(

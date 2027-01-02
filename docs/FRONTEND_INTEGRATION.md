@@ -58,6 +58,8 @@ Every error has the same body. Decide by `code`, show `message`.
 
 The `workspaceId` and `deptId` of an Admin come from `departments` in `GET /me`. Somebody else's department gives 403.
 
+A Super-Admin manages workspaces with `/admin/workspaces`. A new workspace needs a department and then a first Admin (`POST /admin/workspaces/{id}/departments/{deptId}/first-admin`) before anybody can be approved there. Show `password` from the answer once; it cannot be read again.
+
 Inside a project never decide by the system role. `GET /projects/{id}/members/me/permissions` returns what the caller may do there:
 
 | Show | If |

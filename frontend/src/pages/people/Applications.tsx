@@ -7,6 +7,7 @@ import { useMe } from '../../auth/useMe'
 import { Dialog, ErrorNote, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { rolesToGive, type SystemRole } from '../../work/people'
 import { useChange } from '../../work/project'
+import { useWorkspaces } from '../organisation/useWorkspaces'
 import { TemporaryPassword } from './TemporaryPassword'
 import { placeKey, useDepartments } from './useDepartments'
 
@@ -67,6 +68,7 @@ function Approve({ application: a, onClose }: { application: Application; onClos
   const me = useMe().data
   const { places, error } = useDepartments()
   const roles = rolesToGive(me?.role)
+  const workspaces = useWorkspaces(me?.role === 'Super-Admin')
   const [role, setRole] = useState<SystemRole>('Staff')
   const [place, setPlace] = useState(placeKey({ workspaceId: a.workspaceId, deptId: a.departmentId }))
   const [created, setCreated] = useState<Created | null>(null)
@@ -74,6 +76,7 @@ function Approve({ application: a, onClose }: { application: Application; onClos
     const [workspaceId, departmentId = ''] = place.split(':')
     return data(api.POST('/admin/approve/{registrationUUID}', { params: { path: { registrationUUID: a.registrationUUID! } }, body: { role, departmentId, workspaceId: Number(workspaceId) } }))
   }, setCreated)
+  const firstAdmin = workspaces.data?.find((w) => String(w.workspaceId) === place.split(':')[0])?.activeAdmins === 0
   const submit = (event: FormEvent) => { event.preventDefault(); approve.mutate(undefined) }
 
   if (created) {
@@ -94,6 +97,7 @@ function Approve({ application: a, onClose }: { application: Application; onClos
           {!places.some((p) => placeKey(p) === place) && <option value={place}>{a.departmentId}</option>}
           {places.map((p) => <option key={placeKey(p)} value={placeKey(p)}>{p.deptName}, {p.workspaceName}</option>)}
         </SelectField>
+        {firstAdmin && <p className="note">This workspace has no Admin yet. Approve the first one as Admin: they also become the head of the department.</p>}
         <div className="actions">
           <button type="submit" disabled={approve.isPending}>{approve.isPending ? 'Saving…' : 'Approve'}</button>
           <button type="button" className="button-quiet" onClick={onClose}>Cancel</button>

@@ -45,14 +45,15 @@ interface ProjectScope {
                 cb.equal(project.get("workspace").get("wId"), workspaceId), cb.equal(project.get("deptId"), deptId));
     }
 
-    /** Leaves out the projects in which nothing can be changed: closed, retired, or in an inactive department. */
+    /** Leaves out the projects in which nothing can be changed: closed, retired, or in an inactive department or workspace. */
     default ProjectScope openOnly() {
         return (project, query, cb) -> {
             Subquery<Integer> inactive = query.subquery(Integer.class);
             Root<Department> d = inactive.from(Department.class);
             inactive.select(cb.literal(1)).where(cb.equal(d.get("departmentwkspc").get("wId"), project.get("workspace").get("wId")),
                     cb.equal(d.get("departmentwkspc").get("deptId"), project.get("deptId")),
-                    cb.or(cb.isNull(d.get("status")), cb.notEqual(cb.lower(d.get("status")), "active")));
+                    cb.or(cb.isNull(d.get("status")), cb.notEqual(cb.lower(d.get("status")), "active"),
+                            cb.isNull(d.get("workspace").get("status")), cb.notEqual(cb.lower(d.get("workspace").get("status")), "active")));
             return cb.and(matches(project, query, cb), cb.not(project.get("status").in("COMPLETED", "CANCELLED", "RETIRED")), cb.not(cb.exists(inactive)));
         };
     }

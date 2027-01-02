@@ -160,13 +160,13 @@ public class ProjectPermissionService {
         return Set.of("COMPLETED", "CANCELLED", "RETIRED").contains(project.getStatus());
     }
 
-    /** A project rests while its department is inactive and continues as it was when the department is active again. */
+    /** A project rests while its department or workspace is inactive and continues as it was when both are active again. */
     public boolean departmentInactive(Project project) {
         if (project.getWorkspace() == null) {
             return false;
         }
         Department department = departmentOf(project);
-        return department != null && !"Active".equalsIgnoreCase(department.getStatus());
+        return department != null && !("Active".equalsIgnoreCase(department.getStatus()) && "Active".equalsIgnoreCase(department.getWorkspace().getStatus()));
     }
 
     private Department departmentOf(Project project) {
@@ -201,7 +201,7 @@ public class ProjectPermissionService {
             throw new ProjectClosedException("This project is " + project.getStatus() + " and can no longer be changed");
         }
         if (departmentInactive(project)) {
-            throw new ProjectClosedException("The department of this project is inactive, so the project cannot be changed");
+            throw new ProjectClosedException("The department or workspace of this project is inactive, so the project cannot be changed");
         }
     }
 

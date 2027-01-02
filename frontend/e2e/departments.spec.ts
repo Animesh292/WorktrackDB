@@ -12,10 +12,11 @@ test('a Super-Admin sets up a department, gives it a head and makes it inactive'
   await page.getByRole('button', { name: 'New department' }).click()
   await dialog(page).getByLabel('Workspace').selectOption('Bengaluru')
   await dialog(page).getByLabel('Name').fill('Quality')
-  await dialog(page).getByLabel('Room for how many people').fill('20')
+  await expect(dialog(page).getByLabel('Code')).toHaveValue('QUAL')
+  await dialog(page).getByLabel('Places').fill('20')
   await dialog(page).getByLabel('Code').fill('d1')
-  await dialog(page).getByRole('button', { name: 'Create department' }).click()
-  await expect(dialog(page).getByRole('alert')).toContainText("'D1' already exists")
+  await expect(dialog(page).getByText('D1 is already used in this workspace')).toBeVisible()
+  await expect(dialog(page).getByRole('button', { name: 'Create department' })).toBeDisabled()
   await dialog(page).getByLabel('Code').fill('qa')
   await dialog(page).getByRole('button', { name: 'Create department' }).click()
   await expect(page).toHaveURL('/departments/1/QA')
@@ -26,21 +27,22 @@ test('a Super-Admin sets up a department, gives it a head and makes it inactive'
   await dialog(page).getByLabel('Head').selectOption('Kiran Shah (EM000002), Engineering')
   await dialog(page).getByRole('button', { name: 'Save head' }).click()
   await expect(page.getByRole('region', { name: 'Head' })).toContainText('Kiran Shah')
+  await expect(page.getByText('No head yet')).toHaveCount(0)
 
-  await page.getByLabel('Budget, optional').fill('5000.50')
-  await page.getByRole('button', { name: 'Save settings' }).click()
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  await page.reload()
-  await expect(page.getByLabel('Budget, optional')).toHaveValue('5000.5')
+  await page.getByRole('region', { name: 'Details' }).getByRole('button', { name: 'Edit' }).click()
+  await dialog(page).getByLabel('Budget (optional)').fill('5000.50')
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('region', { name: 'Details' })).toContainText('5,000.5')
 
   const { projectId } = await (await apiAs(request, ASHA))('POST', '/projects', { projectKey: 'QAP', name: 'Quality project', workspaceId: 1, deptId: 'QA' })
   await page.reload()
+  await expect(page.getByRole('list', { name: 'Projects' })).toContainText('Quality project')
   await page.getByRole('button', { name: 'Make inactive' }).click()
   await expect(dialog(page)).toContainText('1 project will rest')
   await dialog(page).getByRole('button', { name: 'Make inactive' }).click()
-  await expect(page.getByText('This department is inactive')).toBeVisible()
+  await expect(page.getByText('Its projects rest and can only be read')).toBeVisible()
   await page.goto(`/projects/${projectId}`)
-  await expect(page.getByText('The department is inactive, so this project rests')).toBeVisible()
+  await expect(page.getByText('The department or its workspace is inactive, so this project rests')).toBeVisible()
 
   // Rolled back from the audit log, where the way there is described
   await page.goto('/departments/1/QA')
@@ -61,7 +63,20 @@ test('a Super-Admin sets up a department, gives it a head and makes it inactive'
   // Nobody can apply for it any more, so that the other tests see the departments they know
   await page.getByRole('button', { name: 'Make inactive' }).click()
   await dialog(page).getByRole('button', { name: 'Make inactive' }).click()
-  await expect(page.getByText('This department is inactive')).toBeVisible()
+  await expect(page.getByText('Its projects rest and can only be read')).toBeVisible()
+})
+
+test('departments can be found by name, head and state', async ({ page }) => {
+  await open(page, ASHA, '/departments')
+  const pune = page.getByRole('region', { name: 'Pune' })
+  await expect(pune).toBeVisible()
+  await page.getByLabel('Search').fill('kiran')
+  await expect(page.getByRole('link', { name: 'Engineering' })).toBeVisible()
+  await expect(pune).toHaveCount(0)
+  await page.getByLabel('Search').fill('pune')
+  await expect(pune.getByRole('link', { name: 'Support' })).toBeVisible()
+  await page.getByLabel('State').selectOption('Inactive')
+  await expect(page.getByText('No department matches')).toBeVisible()
 })
 
 test('an Admin rolls back an edit, and is stopped when it was changed again', async ({ page, request }) => {
@@ -105,9 +120,9 @@ test('the time that is left counts down by itself, and the action locks at the e
 test('only a Super-Admin finds the departments', async ({ page }) => {
   await open(page, 'kiran@worktrack.test', '/')
   await expect(page.getByRole('link', { name: 'Departments' })).toHaveCount(0)
-  for (const path of ['/departments', '/departments/1/D1']) {
+  for (const path of ['/departments', '/departments/1/D1', '/workspaces/1']) {
     await page.goto(path)
     await expect(page.getByRole('alert')).toBeVisible()
-    await expect(page.getByLabel('Name')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /New|Edit|Make/ })).toHaveCount(0)
   }
 })

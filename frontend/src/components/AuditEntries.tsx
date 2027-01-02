@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api, data } from '../api/client'
 import type { components } from '../api/schema'
 import { useMe } from '../auth/useMe'
+import { useWorkspaces } from '../pages/organisation/useWorkspaces'
 import { placeKey, type Place } from '../pages/people/useDepartments'
 import { changesIn, summary } from '../work/activity'
 import { nameAndId, namesFrom, personName } from '../work/names'
@@ -17,7 +18,7 @@ export type AuditEntry = components['schemas']['AuditEntryDTO']
 type Kind = components['schemas']['EntityType']
 
 const KINDS: Record<Kind, string> = {
-  PROJECT: 'Projects', PROJECT_MEMBER: 'Members', WORK_ITEM: 'Work items', SPRINT: 'Sprints', DEPARTMENT: 'Departments', EMPLOYEE: 'Employees', REGISTRATION: 'Applications',
+  PROJECT: 'Projects', PROJECT_MEMBER: 'Members', WORK_ITEM: 'Work items', SPRINT: 'Sprints', WORKSPACE: 'Workspaces', DEPARTMENT: 'Departments', EMPLOYEE: 'Employees', REGISTRATION: 'Applications',
 }
 const IN_PROJECTS: Kind[] = ['PROJECT', 'PROJECT_MEMBER', 'WORK_ITEM', 'SPRINT']
 
@@ -70,7 +71,7 @@ function RollbackState({ audit, by, onRollBack }: { audit: AuditEntry; by: (empI
       {state === 'LOCKED' && <small title={`Locked since ${istTime(until!)}`}><Lock />Locked after 24 hours</small>}
       {state === 'DONE' && <small>Rolled back by {by(doneByEmpId)}, {istTime(doneAt!)}</small>}
       {state === 'NOT_SUPPORTED' && <small>Cannot be rolled back</small>}
-      {state === 'NOT_ALLOWED' && <small>{audit.entry?.entityType === 'DEPARTMENT' || audit.entry?.action === 'EMPLOYEE_ROLE_CHANGED' ? 'Only a Super-Admin can roll this back' : 'Only an Admin of the department can roll this back'}</small>}
+      {state === 'NOT_ALLOWED' && <small>{['WORKSPACE', 'DEPARTMENT'].includes(audit.entry?.entityType ?? '') || audit.entry?.action === 'EMPLOYEE_ROLE_CHANGED' ? 'Only a Super-Admin can roll this back' : 'Only an Admin of the department can roll this back'}</small>}
     </div>
   )
 }
@@ -109,7 +110,10 @@ export function initials(name: string): string {
 
 /** The audit log of one project, or of everything the person can open. */
 export function AuditEntries({ projectId, places = [], department = '' }: { projectId?: number; places?: Place[]; department?: string }) {
-  const staff = useMe().data?.role === 'Staff'
+  const role = useMe().data?.role
+  const staff = role === 'Staff'
+  // A new workspace has no department yet, but its creation is in the log
+  const workspaces = useWorkspaces(role === 'Super-Admin' && !projectId).data ?? [...new Map(places.map((p) => [p.workspaceId, p])).values()]
   const [filter, setFilter] = useState({ q: '', department, kind: '', from: '', to: '' })
   const [undoing, setUndoing] = useState<AuditEntry | null>(null)
   const [workspace, deptId] = filter.department.split(':')
@@ -126,15 +130,20 @@ export function AuditEntries({ projectId, places = [], department = '' }: { proj
   // An entry written between two requests moves the others to the next page, so the same one can arrive twice
   const entries = [...new Map(log.data?.pages.flatMap((p) => p.content ?? []).map((e) => [e.entry?.id, e])).values()]
   const filtered = Object.values(filter).some(Boolean)
-  const kinds = projectId || staff ? IN_PROJECTS : (Object.keys(KINDS) as Kind[])
+  const kinds = projectId || staff ? IN_PROJECTS : (Object.keys(KINDS) as Kind[]).filter((kind) => kind !== 'WORKSPACE' || role === 'Super-Admin')
   return (
     <>
       <form className="filters" onSubmit={(e) => e.preventDefault()}>
         {!projectId && <Field label="Project" type="search" placeholder="Name or key" {...bind('q')} />}
-        {places.length > 1 && (
+        {(places.length > 1 || (!projectId && workspaces.length > 1)) && (
           <SelectField label="Department" {...bind('department')}>
             <option value="">All</option>
-            {places.map((p) => <option key={placeKey(p)} value={placeKey(p)}>{p.deptName}, {p.workspaceName}</option>)}
+            {workspaces.map((w) => (
+              <optgroup key={w.workspaceId} label={w.workspaceName ?? ''}>
+                <option value={`${w.workspaceId}:`}>All of {w.workspaceName}</option>
+                {places.filter((p) => p.workspaceId === w.workspaceId).map((p) => <option key={placeKey(p)} value={placeKey(p)}>{p.deptName}, {p.workspaceName}</option>)}
+              </optgroup>
+            ))}
           </SelectField>
         )}
         <SelectField label="What changed" {...bind('kind')}>

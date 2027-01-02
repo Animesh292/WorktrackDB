@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { ApiError } from '../api/errors'
 import { session } from '../auth/session'
 import { displayName, useMe, useToken } from '../auth/useMe'
@@ -26,11 +26,12 @@ function Mark() {
 
 function MainMenu({ people, departments }: { people: boolean; departments: boolean }) {
   const unread = useUnread().data?.unreadCount ?? 0
+  const inDepartments = /^\/(departments|workspaces)(\/|$)/.test(useLocation().pathname)
   return (
     <nav aria-label="Main">
       <NavLink to="/" end>Home</NavLink>
       <NavLink to="/projects">Projects</NavLink>
-      {departments && <NavLink to="/departments">Departments</NavLink>}
+      {departments && <Link to="/departments" className={inDepartments ? 'active' : undefined} aria-current={inDepartments ? 'page' : undefined}>Departments</Link>}
       {people && <NavLink to="/people">People</NavLink>}
       {people && <NavLink to="/audit-log">Audit log</NavLink>}
       <NavLink to="/notifications">Notifications{unread > 0 && <span className="badge"><span className="sr-only"> </span>{unread > 99 ? '99+' : unread}<span className="sr-only"> unread</span></span>}</NavLink>
