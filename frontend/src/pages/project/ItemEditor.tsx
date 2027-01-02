@@ -67,7 +67,7 @@ export function ItemEditor({ item, parent, onClose }: { item?: Item; parent?: It
           {Object.entries(PRIORITY_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </SelectField>
         {!parent && PARENT_TYPES[type].length > 0 && (
-          <SelectField label="Belongs to (optional)" {...bind('parentId')} hint={`Can be a ${PARENT_TYPES[type].map((t) => TYPE_LABEL[t].toLowerCase()).join(' or ')}`}>
+          <SelectField label="Belongs to (optional)" {...bind('parentId')} hint={`A bigger item: ${PARENT_TYPES[type].map((t) => TYPE_LABEL[t].toLowerCase()).join(', ')}`}>
             <option value="">Nothing</option>
             {item?.parentId && !parents.data?.some((p) => p.id === item.parentId) && <option value={item.parentId}>{item.parentKey} {item.parentTitle}</option>}
             {parents.data?.map((p) => <option key={p.id} value={p.id}>{p.itemKey} {p.title}</option>)}

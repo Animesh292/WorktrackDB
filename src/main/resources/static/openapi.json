@@ -6848,6 +6848,9 @@
           "empId": {
             "type": "string"
           },
+          "employeeStatus": {
+            "$ref": "#/components/schemas/EmployeeStatus"
+          },
           "role": {
             "$ref": "#/components/schemas/ProjectRole"
           },

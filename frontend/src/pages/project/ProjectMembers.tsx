@@ -42,11 +42,11 @@ export function ProjectMembers() {
         <h2 id="members">People</h2>
         {manage && <button type="button" onClick={() => link.open('add')}>Add people</button>}
       </div>
-      <Intro>Add people from the department, set roles, see who has how much to do.</Intro>
+      <Intro>{manage ? 'Add people from the department, set roles, see who has how much to do.' : 'Who is in this project, and who has how much to do.'}</Intro>
       <ErrorNote error={members.error} onRetry={() => void members.refetch()} />
       {members.isPending && <Loading />}
       {members.data?.content?.length === 0 && <p>This project has no members.</p>}
-      <ul className="members">
+      <ul className={manage || manageOwners ? 'members members-managed' : 'members'}>
         {members.data?.content?.map((member) => {
           const owner = member.role === 'OWNER'
           const editable = owner ? manageOwners : manage
@@ -54,9 +54,10 @@ export function ProjectMembers() {
             <li key={member.id}>
               <div className="member">
                 <Avatar name={names.of(member.empId)} />
-                <div><strong>{names.of(member.empId)}{member.empId === me?.empId && ' (you)'}</strong><span>{member.role && ROLE_LABEL[member.role]}, {member.empId}</span></div>
+                <div><strong>{names.of(member.empId)}{member.empId === me?.empId && ' (you)'}</strong><span>{member.empId}</span></div>
               </div>
-              {load && member.role !== 'VIEWER' && <Link className="member-load" to={`/projects/${projectId}/work-items?view=board&assignee=${member.empId}`}>{load.get(member.empId ?? '') ?? 0} open {load.get(member.empId ?? '') === 1 ? 'card' : 'cards'}</Link>}
+              <p className="member-role">{member.role && ROLE_LABEL[member.role]}{member.employeeStatus !== 'Active' && <span className="status tone-cancelled">{member.employeeStatus}</span>}</p>
+              <div className="member-load">{load && member.role !== 'VIEWER' && <Link to={`/projects/${projectId}/work-items?view=board&assignee=${member.empId}`}>{load.get(member.empId ?? '') ?? 0} open {load.get(member.empId ?? '') === 1 ? 'card' : 'cards'}</Link>}</div>
               {editable && (
                 <div className="actions">
                   {owner && <button type="button" className="button-quiet" onClick={() => setOpen({ kind: 'transfer', member })}>Transfer ownership</button>}
@@ -200,7 +201,7 @@ function TransferOwnership({ member, onClose }: { member: Member; onClose: () =>
         <ErrorNote error={transfer.error ?? members.error} />
         <SelectField label="New owner" required value={next} onChange={(e) => setNext(e.target.value)}>
           <option value="">Choose a member</option>
-          {members.data?.content?.filter((m) => m.role !== 'OWNER').map((m) => <option key={m.id} value={m.empId}>{names.withId(m.empId)}, {m.role && ROLE_LABEL[m.role]}</option>)}
+          {members.data?.content?.filter((m) => m.role !== 'OWNER' && m.employeeStatus === 'Active').map((m) => <option key={m.id} value={m.empId}>{names.withId(m.empId)}, {m.role && ROLE_LABEL[m.role]}</option>)}
         </SelectField>
         <RoleSelect label={`New role of ${names.of(member.empId)}`} value={after} onChange={(role) => role !== 'OWNER' && setAfter(role)} owners={false} />
         <Buttons action="Transfer" pending={transfer.isPending} onClose={onClose} />

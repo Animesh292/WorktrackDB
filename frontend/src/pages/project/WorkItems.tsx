@@ -12,7 +12,7 @@ import { STATUS_LABEL, type WorkStatus } from '../../work/status'
 import { ItemEditor } from './ItemEditor'
 import { Board } from './work/Board'
 import { Plan } from './work/Plan'
-import { HeatLegend } from './work/WorkCard'
+import { ViewRow } from './work/ViewRow'
 
 const SORTS = { 'updatedAt,desc': 'Last changed', 'itemNumber,desc': 'Newest', 'dueDate,asc': 'Due date', 'title,asc': 'Title' }
 
@@ -20,9 +20,9 @@ const SORTS = { 'updatedAt,desc': 'Last changed', 'itemNumber,desc': 'Newest', '
 const known = <T extends string>(value: string | null, labels: Record<T, string>) => (value && value in labels ? (value as T) : undefined)
 
 const VIEWS = {
-  board: { label: 'Board', text: 'Drag cards from stage to stage. Most important on top.' },
-  plan: { label: 'Plan', text: 'Drag cards from the backlog into a sprint, then assign people.' },
-  list: { label: 'List', text: 'Search, filter and sort everything.' },
+  board: 'Board',
+  plan: 'Plan',
+  list: 'List',
 }
 type View = keyof typeof VIEWS
 const LIST_FILTERS = ['q', 'status', 'type', 'priority', 'overdue', 'assignee', 'sort', 'page']
@@ -37,12 +37,8 @@ export function WorkItems() {
     <section aria-labelledby="work">
       <div className="title-row work-head">
         <h2 id="work">Work items</h2>
-        <nav className="views" aria-label="View">{Object.entries(VIEWS).map(([name, { label }]) => <Link key={name} to={`?view=${name}`} aria-current={name === view ? 'page' : undefined}>{label}</Link>)}</nav>
+        <nav className="views" aria-label="View">{Object.entries(VIEWS).map(([name, label]) => <Link key={name} to={`?view=${name}`} aria-current={name === view ? 'page' : undefined}>{label}</Link>)}</nav>
         {can('CREATE_WORK_ITEMS') && <button type="button" onClick={() => setCreating(true)}>New item</button>}
-      </div>
-      <div className="view-row">
-        <p>{VIEWS[view].text}</p>
-        {view !== 'list' && <HeatLegend />}
       </div>
       {view === 'board' ? <Board /> : view === 'plan' ? <Plan /> : <ItemList />}
       {creating && <Dialog title="New item" onClose={() => setCreating(false)}><ItemEditor onClose={() => setCreating(false)} /></Dialog>}
@@ -98,6 +94,7 @@ function ItemList() {
 
   return (
     <>
+      <ViewRow text="Search, filter and sort everything." />
       <form role="search" className="filters" onSubmit={submit}>
         <Field label="Search" type="search" placeholder="Title, key or description" value={search} onChange={(e) => { setSearch(e.target.value); if (!e.target.value) choose('q', '') }} />
         {filter('status', 'Status', STATUS_LABEL)}
@@ -119,7 +116,7 @@ function ItemList() {
       <ErrorNote error={items.error} onRetry={() => void items.refetch()} />
       {items.isPending && <Loading />}
       {items.data && <p className="hint" role="status">{items.data.totalElements === 1 ? '1 item' : `${items.data.totalElements} items`}{filtered && ' match'}</p>}
-      {items.data?.totalElements === 0 && !filtered && <p>Nothing is planned yet.{can('CREATE_WORK_ITEMS') && ' Create the first item.'}</p>}
+      {items.data?.totalElements === 0 && !filtered && <p className="empty-state"><strong>Nothing is planned yet.</strong>{can('CREATE_WORK_ITEMS') && 'Create the first item.'}</p>}
       <ul className="item-list" aria-label="Work items">{items.data?.content?.map((item) => <ItemRow key={item.id} item={item} />)}</ul>
       {items.data && <Pager data={items.data} />}
     </>

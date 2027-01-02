@@ -1855,6 +1855,7 @@ export interface components {
             /** Format: int64 */
             employeeId?: number;
             empId?: string;
+            employeeStatus?: components["schemas"]["EmployeeStatus"];
             role?: components["schemas"]["ProjectRole"];
             /** @enum {string} */
             status?: "ACTIVE" | "REMOVED";

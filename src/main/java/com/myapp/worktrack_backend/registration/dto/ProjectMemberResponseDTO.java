@@ -13,6 +13,7 @@ public record ProjectMemberResponseDTO(
         String projectKey,
         Long employeeId,
         String empId,
+        String employeeStatus, // of the account: who is suspended or terminated stays a member but cannot work
         String role,
         String status,
         String addedByEmpId,
@@ -26,6 +27,7 @@ public record ProjectMemberResponseDTO(
                 member.getProject().getProjectKey(),
                 member.getEmployee().getEmployeeId(),
                 member.getEmployee().getEmpId(),
+                member.getEmployee().getEmployeeStatus(),
                 member.getRole() != null ? member.getRole().name() : null,
                 member.getStatus(),
                 member.getAddedByEmpId(),

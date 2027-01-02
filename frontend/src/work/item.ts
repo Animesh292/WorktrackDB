@@ -67,5 +67,5 @@ export function useAssignees(projectId: number, enabled = true) {
     queryKey: ['project', projectId, 'members', 'all'],
     queryFn: () => data(api.GET('/projects/{projectId}/members', { params: { path: { projectId }, query: { size: 100 } } })),
     enabled,
-  }).data?.content?.filter((m) => m.role !== 'VIEWER').map((m) => ({ empId: m.empId ?? '', role: m.role ? ROLE_LABEL[m.role] : '' })) ?? []
+  }).data?.content?.filter((m) => m.role !== 'VIEWER' && m.employeeStatus === 'Active').map((m) => ({ empId: m.empId ?? '', role: m.role ? ROLE_LABEL[m.role] : '' })) ?? []
 }

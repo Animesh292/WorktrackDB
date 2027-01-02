@@ -73,10 +73,11 @@ function OneSprint({ sprintId }: { sprintId: number }) {
         )}
       </Hero>
       <ProjectTabs />
-      <div className="wide page">
+      <div className="wide page split sprint-page">
+        {(sprint.goal || open) && <div className="aside">
         {sprint.goal && <section aria-labelledby="goal"><h2 id="goal">Goal</h2><p className="prose">{sprint.goal}</p></section>}
         {open && (
-          <section className="sprint-items" aria-labelledby="team">
+          <section aria-labelledby="team">
             <div className="title-row">
               <h2 id="team">Team</h2>
               {manage && can('ASSIGN_WORK_ITEMS') && <button type="button" className="button-quiet" onClick={() => setDialog('assign')}>Assign people</button>}
@@ -84,7 +85,8 @@ function OneSprint({ sprintId }: { sprintId: number }) {
             {cards.data?.content?.length ? <Team items={cards.data.content} names={names} /> : <p className="hint">Add items, then assign people to them.</p>}
           </section>
         )}
-        <section className="sprint-items" aria-labelledby="items">
+        </div>}
+        <section aria-labelledby="items">
           <div className="title-row">
             <h2 id="items">{open ? 'Items' : 'Finished in this sprint'}</h2>
             {manage && <button type="button" onClick={() => setDialog('add')}>Add items</button>}

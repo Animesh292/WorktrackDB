@@ -55,7 +55,7 @@ export function Projects() {
   const total = projects.data?.totalElements ?? 0
 
   return (
-    <div className="wide page">
+    <div className="wide page projects-page">
       <title>Projects, WorkTrack</title>
       <div className="title-row">
         <h1>Projects</h1>

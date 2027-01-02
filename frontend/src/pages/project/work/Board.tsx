@@ -11,6 +11,7 @@ import { STATUS_LABEL, type WorkStatus } from '../../../work/status'
 import { nextSteps } from '../../../work/steps'
 import { useOpenSprints } from '../ProjectTabs'
 import { Lanes, type Draft, type Lane } from './Lanes'
+import { ViewRow } from './ViewRow'
 
 const COLUMNS: { status: WorkStatus; meaning: string; empty: string }[] = [
   { status: 'BACKLOG', meaning: 'Ideas and plans', empty: 'No ideas waiting' },
@@ -72,7 +73,7 @@ export function Board() {
 
   return (
     <>
-      <div className="filters">
+      <ViewRow legend text={can('UPDATE_OWN_WORK_ITEMS') ? 'Drag cards from stage to stage. Most important on top.' : 'Every card in its stage. Most important on top.'}>
         <SelectField label="Assignee" value={assignee} onChange={(e) => choose('assignee', e.target.value)}>
           <option value="">Everyone</option>
           <option value="none">Unassigned</option>
@@ -82,7 +83,7 @@ export function Board() {
           <option value="">All work</option>
           {sprints.data?.map((s) => <option key={s.id} value={s.id}>{s.name}{s.state === 'ACTIVE' && ' (active)'}</option>)}
         </SelectField>
-      </div>
+      </ViewRow>
       <ErrorNote error={failed?.error} onRetry={() => columns.forEach((c) => void c.refetch())} />
       <Lanes key={projectId} lanes={lanes} layout="columns" mayEnter={(item, _, to) => nextSteps(item, can, me?.empId).includes(to as WorkStatus)} move={(item, _, to) => setStatus(item.id!, to as WorkStatus)} />
     </>

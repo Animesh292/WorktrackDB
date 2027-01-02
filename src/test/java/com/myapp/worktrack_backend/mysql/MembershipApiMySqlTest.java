@@ -202,6 +202,16 @@ class MembershipApiMySqlTest extends MySqlApiTestBase {
                 "select id from project_members where project_id = ?", Long.class, foreign), null).status());
     }
 
+    /** Somebody whose account is suspended or terminated stays in the list, and the list says so. */
+    @Test
+    void theListTellsWhoCanNoLongerWork() {
+        assertEquals(201, add(ADMIN_D1, STAFF_D1, "CONTRIBUTOR").status());
+        jdbc.update("update employee set employee_status = 'Terminated' where employee_id = ?", STAFF_D1);
+        var states = new java.util.HashMap<String, String>();
+        as(ADMIN_D1, "GET", "/projects/" + p + "/members", null).json().get("content").forEach(m -> states.put(m.get("empId").asString(), m.get("employeeStatus").asString()));
+        assertEquals(java.util.Map.of(emp(ADMIN_D1), "Active", emp(STAFF_D1), "Terminated"), states);
+    }
+
     @Test
     void everyMembershipChangeIsInTheHistory() {
         add(ADMIN_D1, STAFF_D1, "VIEWER");

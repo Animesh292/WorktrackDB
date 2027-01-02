@@ -1,10 +1,8 @@
-import { Link, Outlet, useMatch, useParams } from 'react-router'
+import { Link, Outlet, useParams } from 'react-router'
 import { Hero } from '../../components/Hero'
-import { Track } from '../../components/Track'
 import { ErrorNote } from '../../components/ui'
 import { useNames } from '../../work/names'
 import { readOnlyReason, useProject, useProjectQueries, type ProjectContext } from '../../work/project'
-import { workLine } from '../../work/status'
 import { Status } from '../Projects'
 import { ProjectTabs } from './ProjectTabs'
 
@@ -27,20 +25,16 @@ export function ProjectGate() {
     permissions: granted,
     can: (permission) => !granted.readOnly && (granted.permissions?.includes(permission) ?? false),
   }
-  return <Outlet context={context} />
+  return <div className="project-area"><Outlet context={context} /></div>
 }
 
 export function ProjectLayout() {
   const context = useProject()
-  const { project, projectId, permissions } = context
-  const metrics = useProjectQueries(projectId).metrics
-  // The board shows the same numbers and needs the room
-  const onWork = Boolean(useMatch('/projects/:projectId/work-items'))
+  const { project, permissions } = context
   return (
     <>
-      <Hero compact={onWork} place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
+      <Hero compact place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
         <p className="hero-status"><Status status={project.status} /> {readOnlyReason(project, permissions)}</p>
-        {metrics.data && !onWork && <Track label="Work items of this project by status" {...workLine(metrics.data.itemsByStatus)} />}
       </Hero>
       <ProjectTabs />
       <div className="wide page"><Outlet context={context} /></div>

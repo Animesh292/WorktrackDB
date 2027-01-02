@@ -173,15 +173,16 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
     <DndContext sensors={sensors} onDragStart={({ active }) => { setDragged(active.data.current as typeof dragged); if ('blank' in active.data.current!) setComposing(null) }} onDragEnd={drop} onDragCancel={finish}
       accessibility={{ announcements: SILENT, screenReaderInstructions: { draggable: '' } }}>
       <div ref={root}>
+        {(first || assign) && <div className="card-tools">
         {first && (
           <div className="tray" role="group" aria-label="New cards">
-            <p><strong>New cards</strong>Drag into a column, or press.</p>
+            <p><strong>New cards</strong>Drag in, or press</p>
             {BLANKS.map((blank) => <Blank key={blank.type} {...blank} onPick={() => setComposing({ lane: first.id, type: blank.type })} />)}
           </div>
         )}
         {assign && (
           <div className="crew" role="group" aria-label="People">
-            <p><strong>People</strong>Drag onto a card to assign.</p>
+            <p><strong>People</strong>Drag onto a card</p>
             <div className="team">
               {people.slice(0, CREW).map((p) => <Member key={p.empId} empId={p.empId} name={names.of(p.empId)} />)}
               {people.length > CREW && <Link to={`/projects/${projectId}/members`}>{people.length - CREW} more</Link>}
@@ -189,6 +190,7 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
             </div>
           </div>
         )}
+        </div>}
         <ErrorNote error={error} />
         <p className="sr-only" role="status">{said}</p>
         <div aria-busy={Boolean(pending)} className={`lanes lanes-${layout}${dragged ? ' dragging' : ''}`}>
@@ -272,7 +274,7 @@ function CardSlot({ item, lane, dragged, aimed, enabled, children }: { item: Ite
 
 function Blank({ type, text, onPick }: { type: ItemType; text: string; onPick: () => void }) {
   const { setNodeRef, listeners } = useDraggable({ id: `new:${type}`, data: { blank: type } })
-  return <button ref={setNodeRef} type="button" className="blank" {...listeners} onClick={onPick}><TypeIcon type={type} /><strong>{TYPE_LABEL[type]}</strong><span>{text}</span></button>
+  return <button ref={setNodeRef} type="button" className="blank" title={text} {...listeners} onClick={onPick}><TypeIcon type={type} /><strong>{TYPE_LABEL[type]}</strong></button>
 }
 
 /** Stays open after a card was added, so that several can be written one after the other. */

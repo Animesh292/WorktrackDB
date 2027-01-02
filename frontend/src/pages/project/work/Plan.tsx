@@ -15,6 +15,7 @@ import { SprintForm } from '../SprintForm'
 import { ChangeState } from '../SprintPage'
 import { useOpen } from '../useOpen'
 import { Lanes, type Draft, type Lane } from './Lanes'
+import { ViewRow } from './ViewRow'
 
 const BACKLOG = 'backlog'
 const STEP = 50
@@ -50,7 +51,7 @@ export function Plan() {
     const sum = total <= items.length ? points(items) : 0
     const size = <span className="lane-count">{total}<span className="sr-only"> open cards</span>{sum > 0 && `, ${sum} ${sum === 1 ? 'pt' : 'pts'}`}</span>
     const common = { id: place, items, total, loading: pages[i]!.isPending, more: total > items.length && items.length > 0 ? () => setSizes((old) => ({ ...old, [place]: (old[place] ?? STEP) + STEP })) : undefined }
-    if (!sprint) return { ...common, title: 'Backlog', tone: 'backlog', empty: 'Every open item is in a sprint.', create: can('CREATE_WORK_ITEMS') ? create() : undefined, head: <><h3>Backlog</h3>{size}<p>Not in a sprint yet. Most important on top.</p></> }
+    if (!sprint) return { ...common, title: 'Backlog', tone: 'backlog', empty: sprints.data?.length ? 'Every open item is in a sprint.' : 'No open cards yet.', create: can('CREATE_WORK_ITEMS') ? create() : undefined, head: <><h3>Backlog</h3>{size}<p>Not in a sprint yet. Most important on top.</p></> }
     const state = SPRINT_STATE[sprint.state ?? 'PLANNED']
     return {
       ...common, title: sprint.name ?? '', tone: state.tone, empty: manage ? 'Drop cards here to plan them.' : 'Nothing is planned yet.', create: manage ? create(sprint.id) : undefined,
@@ -74,7 +75,9 @@ export function Plan() {
 
   return (
     <>
-      {manage && <div className="plan-tools"><button type="button" className="button-quiet" onClick={() => open('sprint')}>New sprint</button>{sprints.data?.length === 0 && <p className="hint">Create a sprint, then drag cards into it.</p>}</div>}
+      <ViewRow legend text={!manage ? 'The backlog and the sprints. Most important on top.' : sprints.data?.length === 0 ? 'Create a sprint, then drag cards into it.' : 'Drag cards from the backlog into a sprint, then assign people.'}>
+        {manage && <button type="button" className="button-quiet" onClick={() => open('sprint')}>New sprint</button>}
+      </ViewRow>
       <ErrorNote error={sprints.error ?? failed?.error} onRetry={() => { void sprints.refetch(); pages.forEach((p) => void p.refetch()) }} />
       {sprints.isPending ? <Loading /> : <Lanes key={projectId} lanes={lanes} layout="plan" mayEnter={() => manage} move={move} />}
       {kind === 'sprint' && manage && <Dialog title="New sprint" onClose={close}><SprintForm stay onClose={close} /></Dialog>}

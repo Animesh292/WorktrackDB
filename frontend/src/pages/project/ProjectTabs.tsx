@@ -79,7 +79,7 @@ function Guide() {
         <ol>
           {steps.map((step, i) => (
             <li key={step.name} className={step.done ? 'guide-done' : step === next ? 'guide-next' : undefined} aria-current={step === next ? 'step' : undefined}>
-              <Link to={step.to}><span aria-hidden="true">{step.done ? '✓' : i + 1}</span>{step.name}{step.done && <span className="sr-only"> (done)</span>}</Link>
+              <Link to={step.to}><span aria-hidden="true">{step.done ? '✓' : i + 1}</span>{step.name}{step.done && <span className="sr-only"> (done)</span>}</Link>{step === next && <small>Step {i + 1} of {steps.length}</small>}
             </li>
           ))}
         </ol>

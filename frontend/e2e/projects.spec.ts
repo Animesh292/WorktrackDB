@@ -203,3 +203,31 @@ test('a retired project can be restored, and the audit log tells who did it', as
   await expect(page).toHaveURL(`${path}/history`)
   await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible()
 })
+
+test('the overview says what needs attention, and a suspended person is marked and gets no work', async ({ page, request }) => {
+  const { admin, projectId, path } = await project(request, 'ATT', 'Attention project')
+  await admin('POST', `${path}/work-items`, { title: 'Late work', type: 'WORK_ITEM', priority: 'HIGH', assigneeEmpId: 'EM000004', dueDate: '2026-12-01' })
+  const free = await admin('POST', `${path}/work-items`, { title: 'Later work', type: 'WORK_ITEM', priority: 'LOW' })
+  await open(page, 'kiran@worktrack.test', path)
+  const attention = page.getByRole('region', { name: 'Needs attention' })
+  await expect(attention.getByRole('listitem')).toHaveCount(1)
+  await expect(attention).toContainText('Late work')
+  await attention.getByRole('link', { name: '1 overdue' }).click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/work-items\\?view=list&overdue=true`))
+
+  const superAdmin = await apiAs(request, 'asha@worktrack.test')
+  await superAdmin('POST', '/employee-action/suspend/EM000004')
+  try {
+    await page.goto(`${path}/members`)
+    const ravi = page.getByRole('listitem').filter({ hasText: 'EM000004' })
+    await expect(ravi).toContainText('Suspended')
+    await expect(ravi).toContainText('1 open card')
+    await page.goto(`${path}/work-items/${free.id}`)
+    await page.getByRole('button', { name: 'Change assignee' }).click()
+    const choices = page.getByRole('dialog').getByRole('option')
+    await expect(choices.filter({ hasText: 'Kiran Shah' })).toHaveCount(1)
+    await expect(choices.filter({ hasText: 'Ravi Iyer' })).toHaveCount(0)
+  } finally {
+    await superAdmin('POST', '/employee-action/activate/EM000004')
+  }
+})
