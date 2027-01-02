@@ -8,6 +8,7 @@ import { Team } from '../../components/Person'
 import { Progress } from '../../components/Progress'
 import { Dialog, ErrorNote, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { longDate } from '../../work/dates'
+import { points } from '../../work/item'
 import { useNames } from '../../work/names'
 import { useChange, useProject } from '../../work/project'
 import { localToday, SPRINT_STATE, timeLeft, type Sprint } from '../../work/sprint'
@@ -178,7 +179,7 @@ function AddItems({ sprint, onClose }: { sprint: Sprint; onClose: () => void }) 
           {open.map((item) => (
             <label key={item.id}>
               <input type="checkbox" checked={chosen.includes(item.id!)} onChange={(e) => setChosen((old) => (e.target.checked ? [...old, item.id!] : old.filter((id) => id !== item.id)))} />
-              <span>{item.title} <small>{item.itemKey}{item.estimationPoints != null && `, ${item.estimationPoints} points`}</small></span>
+              <span>{item.title} <small>{item.itemKey}{item.estimationPoints != null && `, ${points(item.estimationPoints)}`}</small></span>
             </label>
           ))}
         </fieldset>

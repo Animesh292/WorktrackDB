@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { ArrowUpRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { api, data } from '../api/client'
 import type { components } from '../api/schema'
@@ -84,14 +85,15 @@ function LeaderHome({ me }: { me: Me }) {
           )}
           <button type="button" className="button-light" onClick={() => setCreating(true)}>New project</button>
         </div>
+        {s && total > 0 && <Track label="Work items by status" {...workLine(items)} />}
       </Hero>
       <div className="wide board">
         <div className="kpis">
-          <Kpi name="Running projects" value={s && active} note={s && `${s.projectsByStatus?.DRAFT ?? 0} in draft, ${s.projectsByStatus?.COMPLETED ?? 0} completed`} to={`/projects${query(scope, { status: 'ACTIVE' })}`} />
-          <Kpi name="Need attention" value={s && attention} alarm={attention > 0} note={s && `${s.projectsByHealth?.LATE ?? 0} late, ${s.projectsByHealth?.BEHIND ?? 0} behind plan`} to={`/projects${query(scope, { health: NEEDS_ATTENTION })}`} />
-          <Kpi name="Work finished" value={s && percent(items.COMPLETED, total)} suffix="%" note={s && `${items.COMPLETED ?? 0} of ${total} items`} bar={percent(items.COMPLETED, total)} />
-          <Kpi name="Blocked or overdue" value={s && (items.BLOCKED ?? 0) + (s.overdueItems ?? 0)} alarm={Boolean(items.BLOCKED || s?.overdueItems)} note={s && `${items.BLOCKED ?? 0} blocked, ${s.overdueItems ?? 0} overdue`} to="#work" />
-          <Kpi name="Finished this week" value={s && thisWeek} note={s && `${lastWeek} last week`} />
+          <Kpi name="Running projects" value={s && active} note={s && `${s.projectsByStatus?.DRAFT ?? 0} in draft, ${s.projectsByStatus?.COMPLETED ?? 0} completed`} to={`/projects${query(scope, { status: 'ACTIVE' })}`} graph={<Shares parts={HEALTHS.map((h) => [s?.projectsByHealth?.[h], HEALTH[h].color])} />} />
+          <Kpi name="Need attention" value={s && attention} alarm={attention > 0} note={s && `${s.projectsByHealth?.LATE ?? 0} late, ${s.projectsByHealth?.BEHIND ?? 0} behind plan`} to={`/projects${query(scope, { health: NEEDS_ATTENTION })}`} graph={<Shares parts={NEEDS_ATTENTION.map((h) => [s?.projectsByHealth?.[h], HEALTH[h].color])} />} />
+          <Kpi name="Work finished" value={s && percent(items.COMPLETED, total)} suffix="%" note={s && `${items.COMPLETED ?? 0} of ${total} items`} graph={<Bar percent={percent(items.COMPLETED, total)} />} />
+          <Kpi name="Blocked or overdue" value={s && (items.BLOCKED ?? 0) + (s.overdueItems ?? 0)} alarm={Boolean(items.BLOCKED || s?.overdueItems)} note={s && `${items.BLOCKED ?? 0} blocked, ${s.overdueItems ?? 0} overdue`} to="#work" graph={<Shares parts={[[items.BLOCKED, BLOCKED], [s?.overdueItems, OVERDUE]]} />} />
+          <Kpi name="Finished this week" value={s && thisWeek} note={s && `${lastWeek} last week`} graph={<Spark values={weeks.map((w) => w.completed ?? 0)} />} />
         </div>
         <ProjectsPanel scope={scope} attention={attention} ready={Boolean(s)} />
         <HealthPanel summary={s} scope={scope} />
@@ -125,11 +127,11 @@ function StaffHome({ me }: { me: Me }) {
       </Hero>
       <div className="wide board">
         <div className="kpis">
-          <Kpi name="Your open work" value={b && open} note={b && `${mine.IN_PROGRESS ?? 0} in progress`} to="#work" />
-          <Kpi name="Blocked or overdue" value={b && (b.myBlockedItemsCount ?? 0) + (b.myOverdueItemsCount ?? 0)} alarm={Boolean(b?.myBlockedItemsCount || b?.myOverdueItemsCount)} note={b && `${b.myBlockedItemsCount ?? 0} blocked, ${b.myOverdueItemsCount ?? 0} overdue`} to="#work" />
-          <Kpi name="In the current sprint" value={b && (b.myActiveSprintItemsCount ?? 0)} note={b && 'Assigned to you'} />
-          <Kpi name="Waiting for your review" value={b && (b.myPendingReviewsCount ?? 0)} note={b && `${b.myReportedItemsCount ?? 0} reported by you`} />
-          <Kpi name="You finished" value={b && percent(mine.COMPLETED, total)} suffix="%" note={b && `${mine.COMPLETED ?? 0} of ${total} items`} bar={percent(mine.COMPLETED, total)} />
+          <Kpi name="Your open work" value={b && open} note={b && `${mine.IN_PROGRESS ?? 0} in progress`} to="#work" graph={<Shares parts={[[mine.BACKLOG, '#8c9ca2'], [mine.READY, '#46a3e0'], [mine.IN_PROGRESS, '#f0a81c'], [mine.IN_REVIEW, '#9d7fe6'], [mine.BLOCKED, BLOCKED]]} />} />
+          <Kpi name="Blocked or overdue" value={b && (b.myBlockedItemsCount ?? 0) + (b.myOverdueItemsCount ?? 0)} alarm={Boolean(b?.myBlockedItemsCount || b?.myOverdueItemsCount)} note={b && `${b.myBlockedItemsCount ?? 0} blocked, ${b.myOverdueItemsCount ?? 0} overdue`} to="#work" graph={<Shares parts={[[b?.myBlockedItemsCount, BLOCKED], [b?.myOverdueItemsCount, OVERDUE]]} />} />
+          <Kpi name="In the current sprint" value={b && (b.myActiveSprintItemsCount ?? 0)} note={b && 'Assigned to you'} graph={<Bar percent={percent(b?.myActiveSprintItemsCount, open)} />} />
+          <Kpi name="Waiting for your review" value={b && (b.myPendingReviewsCount ?? 0)} note={b && `${b.myReportedItemsCount ?? 0} reported by you`} graph={<Bar percent={percent(b?.myPendingReviewsCount, b?.myReportedItemsCount)} />} />
+          <Kpi name="You finished" value={b && percent(mine.COMPLETED, total)} suffix="%" note={b && `${mine.COMPLETED ?? 0} of ${total} items`} graph={<Bar percent={percent(mine.COMPLETED, total)} />} />
         </div>
         <WorkPanel scope={{}} work="ASSIGNED" />
         <AuditPanel scope={{}} title="Latest in your projects" more={null} />
@@ -143,16 +145,28 @@ function StaffHome({ me }: { me: Me }) {
 
 // ── Parts ─────────────────────────────────────────────────────────────────────
 
+const Bar = ({ percent: width }: { percent: number }) => <span className="bar"><i style={{ width: `${Math.min(100, width)}%` }} /></span>
+const [BLOCKED, OVERDUE] = ['#ea583e', '#f0a81c']
+
 /** A figure that is not loaded is unknown, which is not the same as 0. */
 const Figure = ({ value, suffix }: { value?: number; suffix?: string }) =>
   value === undefined ? <><span aria-hidden="true">–</span><span className="sr-only">Not loaded</span></> : <CountUp value={value} suffix={suffix} />
 
-function Kpi({ name, value, suffix, note, to, alarm, bar }: { name: string; value?: number; suffix?: string; note?: string; to?: string; alarm?: boolean; bar?: number }) {
+/** Parts of a whole as one line in their colours. The figures beside it say the same. */
+const Shares = ({ parts }: { parts: [number | undefined, string][] }) => <span className="shares">{parts.filter(([n]) => n).map(([n, color]) => <i key={color} style={{ flexGrow: n, background: color }} />)}</span>
+
+/** One bar per week, the last one is this week. */
+function Spark({ values }: { values: number[] }) {
+  const max = Math.max(1, ...values)
+  return <span className="spark">{values.map((v, i) => <i key={i} style={{ height: `${(v / max) * 100}%`, animationDelay: `${i * 30}ms` }} />)}</span>
+}
+
+function Kpi({ name, value, suffix, note, to, alarm, graph }: { name: string; value?: number; suffix?: string; note?: string; to?: string; alarm?: boolean; graph: ReactNode }) {
   const body = (
     <>
-      <span className="kpi-name">{name}</span>
+      <span className="kpi-name">{name}{to && <ArrowUpRight className="icon" aria-hidden="true" />}</span>
       <span className="kpi-value"><Figure value={value} suffix={suffix} /></span>
-      {bar !== undefined && <span className="bar" aria-hidden="true"><i style={{ width: `${bar}%` }} /></span>}
+      <span className="kpi-graph" aria-hidden="true">{graph}</span>
       <span className="kpi-note">{note ?? '\u00a0'}</span>
     </>
   )

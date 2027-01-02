@@ -11,9 +11,10 @@ async function check(page: Page, path: string) {
   expect.soft(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), path).toEqual([])
 }
 
-test('no page breaks a WCAG 2.2 AA rule that can be tested automatically, and every page fits a phone', async ({ page, request }) => {
+for (const colorScheme of ['light', 'dark'] as const) test(`no page breaks a WCAG 2.2 AA rule that can be tested automatically, and every page fits a phone, ${colorScheme}`, async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme })
   test.setTimeout(90_000)
-  const { admin, path } = await project(request, 'AXE', 'Accessible project')
+  const { admin, path } = await project(request, colorScheme === 'light' ? 'AXE' : 'AXD', 'Accessible project')
   const item = await admin('POST', `${path}/work-items`, { title: 'Readable for everyone', type: 'WORK_ITEM', assigneeEmpId: 'EM000004', dueDate: '2026-12-01' })
   await admin('PATCH', `${path}/work-items/${item.id}/status`, { newStatus: 'IN_PROGRESS' })
   await admin('PATCH', `${path}/work-items/${item.id}/status`, { newStatus: 'BLOCKED' })
@@ -55,4 +56,23 @@ test('no page breaks a WCAG 2.2 AA rule that can be tested automatically, and ev
     await page.waitForLoadState('networkidle')
     expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), address).toBeLessThanOrEqual(360)
   }
+})
+
+test('colours and the menu stay as the person set them', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await open(page, 'kiran@worktrack.test', '/')
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const light = await background()
+  await page.getByRole('button', { name: 'Colours: As this device' }).click()
+  await page.getByRole('button', { name: 'Colours: Light' }).click()
+  await expect(page.getByRole('button', { name: 'Colours: Dark' })).toBeVisible()
+  await expect.poll(background).not.toBe(light)
+  const menu = page.getByRole('button', { name: 'Menu with names' })
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  await menu.click()
+  await page.reload()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('link', { name: 'Projects', exact: true })).toBeVisible()
+  expect(await background()).not.toBe(light)
 })

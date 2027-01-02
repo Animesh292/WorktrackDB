@@ -9,7 +9,7 @@ import { ItemRow } from '../../components/ItemRow'
 import { Journey } from '../../components/Track'
 import { Dialog, ErrorNote, SelectField } from '../../components/ui'
 import { longDate } from '../../work/dates'
-import { PARENT_TYPES, PRIORITY_LABEL, stepLabel, TYPE_LABEL, useAssignees, type Item } from '../../work/item'
+import { PARENT_TYPES, points, PRIORITY_LABEL, stepLabel, TYPE_LABEL, useAssignees, type Item } from '../../work/item'
 import { useBack } from '../../work/back'
 import { useNames } from '../../work/names'
 import { readOnlyReason, useChange, useProject } from '../../work/project'
@@ -100,7 +100,7 @@ function ItemPage({ itemId }: { itemId: number }) {
             </dd>
             <dt>Type</dt><dd>{it.type && TYPE_LABEL[it.type]}</dd>
             <dt>Priority</dt><dd>{it.priority && PRIORITY_LABEL[it.priority]}</dd>
-            <dt>Estimate</dt><dd>{it.estimationPoints == null ? 'None' : `${it.estimationPoints} points`}</dd>
+            <dt>Estimate</dt><dd>{it.estimationPoints == null ? 'None' : points(it.estimationPoints)}</dd>
             {it.startDate && <><dt>Start</dt><dd>{longDate(it.startDate)}</dd></>}
             <dt>Due</dt><dd>{it.dueDate ? longDate(it.dueDate) : 'Not set'}</dd>
             {it.parentId && <><dt>Belongs to</dt><dd><Link to={`/projects/${projectId}/work-items/${it.parentId}`}>{it.parentKey} {it.parentTitle}</Link></dd></>}

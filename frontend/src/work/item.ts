@@ -79,3 +79,5 @@ export const useAssignees = (projectId: number, enabled = true) => useMembers(pr
 /** For a filter: also who may still have cards from before, such as somebody suspended, and whoever is chosen now. */
 export const useAssigneeFilter = (projectId: number, chosen: string) =>
   useMembers(projectId, true).filter((m) => canTakeWork(m) || (m.role !== 'VIEWER' && m.employeeStatus !== 'Active') || m.empId === chosen).map(choice)
+
+export const points = (n: number) => (n === 1 ? '1 point' : `${n} points`)

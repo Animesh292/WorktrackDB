@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { api } from '../../../api/client'
 import { useMe } from '../../../auth/useMe'
 import { Avatar, PersonSelect } from '../../../components/Person'
-import { Dialog, ErrorNote, SelectField } from '../../../components/ui'
+import { Dialog, ErrorNote, Loading, SelectField } from '../../../components/ui'
 import { PRIORITY_LABEL, TYPE_LABEL, useAssignees, type Item, type ItemType, type Priority } from '../../../work/item'
 import { useNames } from '../../../work/names'
 import { useProject } from '../../../work/project'
@@ -221,7 +221,7 @@ export function Lanes({ lanes, layout, mayEnter, move }: Props) {
                   })}
                   {line >= position && <li className="drop-line" aria-hidden="true" />}
                 </ul>
-                {lane.loading && <p className="hint">Loading…</p>}
+                {lane.loading && <Loading />}
                 {!lane.loading && items.length === 0 && composing?.lane !== lane.id && <p className="lane-empty">{lane.empty}</p>}
                 {lane.more && <button type="button" className="button-text lane-more" onClick={lane.more}>Show more ({lane.total - lane.items.length} left)</button>}
                 {lane.create && (composing?.lane === lane.id

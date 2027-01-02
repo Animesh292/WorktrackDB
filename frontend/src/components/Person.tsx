@@ -1,5 +1,6 @@
 import type { ReactNode, SelectHTMLAttributes } from 'react'
 import { useMe } from '../auth/useMe'
+import { hueOf } from '../work/hue'
 import { useAssignees } from '../work/item'
 import { useNames, type Names } from '../work/names'
 import { loadOf } from '../work/share'
@@ -7,7 +8,12 @@ import { initials } from './AuditEntries'
 
 /** The round mark of a person. Decoration: the name stands beside it or is given to screen readers. */
 export function Avatar({ name }: { name: string }) {
-  return <span className={name ? 'avatar' : 'avatar avatar-empty'} aria-hidden="true">{name ? initials(name) : '+'}</span>
+  return <span className={name ? `avatar ${hueOf(name)}` : 'avatar avatar-empty'} aria-hidden="true">{name ? initials(name) : '+'}</span>
+}
+
+/** The square mark of a project, from its key. Decoration, like the mark of a person. */
+export function ProjectMark({ projectKey = '', large }: { projectKey?: string; large?: boolean }) {
+  return <span className={`project-mark ${hueOf(projectKey)}${large ? ' project-mark-large' : ''}`} aria-hidden="true">{projectKey.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '·'}</span>
 }
 
 /** The people who can work on items of this project. `current` is kept in the list although the person has left. */

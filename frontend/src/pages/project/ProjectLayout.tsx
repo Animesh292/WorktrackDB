@@ -1,5 +1,6 @@
 import { Link, Outlet, useParams } from 'react-router'
 import { Hero } from '../../components/Hero'
+import { ProjectMark } from '../../components/Person'
 import { ErrorNote } from '../../components/ui'
 import { useNames } from '../../work/names'
 import { readOnlyReason, useProject, useProjectQueries, type ProjectContext } from '../../work/project'
@@ -33,7 +34,7 @@ export function ProjectLayout() {
   const { project, permissions } = context
   return (
     <>
-      <Hero compact place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
+      <Hero compact mark={<ProjectMark large projectKey={project.projectKey} />} place={<><Link to="/projects">Projects</Link>, {project.projectKey}, {project.workspaceName}</>} title={project.name ?? ''}>
         <p className="hero-status"><Status status={project.status} /> {readOnlyReason(project, permissions)}</p>
       </Hero>
       <ProjectTabs />

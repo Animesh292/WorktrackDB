@@ -48,6 +48,7 @@ Each stage has its own branch, which starts from the one before. The first start
 | 12. Departments page, rollback from the audit log, dropdowns | In review | `review/frontend-11-departments-rollback`, contains everything. **Adds migration V10**, see "API changes with departments and rollback" |
 | 13. New project screen, board and plan for work items | In review | `claude/project-thread-bmtwq7`, contains everything. **Adds migration V11**, see "API changes with the board" |
 | 14. Workspaces in the application, new department pages | In review | `claude/project-thread-hrg6i5`, contains everything. No migration, see "API changes with workspaces" |
+| 15. New design of every page, menu on the left, dark theme | In review | `claude/project-thread-uu9iy5`, contains everything. Only the frontend changed, no API and no migration. See `docs/DESIGN.md` |
 
 All operations of the API were considered. These have no page, on purpose: `GET /check-health/Health` (for monitoring), the older lists and figures that `/portfolio/...` and `/audit-log` replaced (`GET /projects/mine`, `/workspaces/.../projects`, `/projects/{id}/activity`, `/dashboards/super-admin`, `/dashboards/department/{workspaceId}/{deptId}` with its `/activity` and `/sprints`, `/dashboards/staff/activity`), `/projects/{id}/members/me` and `/sprints/active`, and the list of items reported by the caller (`scope=REPORTED`), of which the start page shows only the number.
 
@@ -453,6 +454,8 @@ Results on 2027-01-01 with MySQL 8.0.46, JDK 21 (compiled for Java 17), Flyway 1
 | `mvn -o test`, MySQL not set | 308 | 164 | 144 | 0 | 0 |
 | `mvn -o test -Dtest=*MySql*Test -DforkCount=3 -DreuseForks=true`, MySQL with `lower_case_table_names=1` as on Windows | 269 | 259 | 10 | 0 | 0 |
 
+**`claude/project-thread-uu9iy5`, the new design:** only the frontend changed, so the backend tests were not repeated. The frontend gives 94 unit tests and 81 browser tests in Chromium, all passed. The browser tests ran in parts, each with its own database, and every page is now checked for accessibility in the light and in the dark theme.
+
 **`claude/project-thread-bmtwq7`, which adds 5 more:** the first command gives 486 run, 486 passed, 0 skipped, 0 failed, 0 errors (6 unit tests with mocks were adapted and repeated on their own). The frontend gives 85 unit tests and 76 browser tests in Chromium, all passed on the last state of the code. The browser tests ran in parts, each with its own database. Dragging was tested with a mouse, not with a finger on a real phone.
 
 **`review/frontend-11-departments-rollback`, which adds 14 more:** the first command gives 477 run, 477 passed, 0 skipped, 0 failed, 0 errors (`MySqlAdoptionTest` was corrected and repeated on its own) on JDK 21. The frontend gives 62 unit tests and 65 browser tests, all passed.
@@ -802,7 +805,7 @@ Made while the owner was away, always the more restrictive option that is easy t
 | P8-1 | 100 logins per 15 minutes and 20 registrations per hour from one address | High enough for an office behind one address, low enough to stop trying one password on many accounts | The four `WORKTRACK_CLIENT_...` variables |
 | P8-2 | `X-Forwarded-For` is ignored unless `WORKTRACK_FORWARD_HEADERS_STRATEGY=native` is set | Anyone could send that header and avoid the limit | Set the variable once a trusted proxy overwrites the header |
 | F-1 | The sign-in lasts until the browser tab is closed, at most 2 hours | Safer on shared computers | Use `localStorage` in `frontend/src/auth/session.ts` |
-| F-3 | The theme shows work as a line with stations, one fixed colour per status, on ultramarine. There is no dark mode | The owner asked for a look that tells what the product does | Colours are the variables at the top of `frontend/src/styles.css`, the line is `frontend/src/components/Track.tsx` |
+| F-3 | The theme shows work as a line with stations, one fixed colour per status, in petrol and marigold, light and dark | The owner asked for a look of its own that lasts. Reasons and sources are in `docs/DESIGN.md` | Colours are the variables in `frontend/src/styles/tokens.css`, the line is `frontend/src/components/Track.tsx` |
 | F-4 | After an approval the temporary password is shown once, in a dialog that closes only with a button | The API returns it a single time, and a lost one cannot be recovered | `Approve` in `frontend/src/pages/people/Applications.tsx` |
 | F-5 | Colleagues appear by name. The id is added where people are chosen or managed, and when two people in a project have the same name | Names are limited to people whose id the viewer already sees, so no access is widened | Remove `/members/people` and the name fields of the two dashboard lists, or only change `frontend/src/work/names.ts` to return the id |
 | F-6 | A suspended account can also get a new password, and a reset clears the used up sign-in attempts | It ends old tokens of a compromised account, and someone who forgot a password is often blocked already | In `EmployeeLifecyclePolicies.resetPassword` allow only `Active`, and remove `attemptLimiter.reset` in `EmployeeLifecycleService.resetPassword` |

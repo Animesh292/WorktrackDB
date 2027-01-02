@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api, data } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useMe } from '../../auth/useMe'
+import { Avatar } from '../../components/Person'
 import { Dialog, ErrorNote, Field, Loading, Pager, SelectField, usePage } from '../../components/ui'
 import { nameAndId, personName } from '../../work/names'
 import { actionsFor, rolesToGive, type Action, type Employee, type SystemRole } from '../../work/people'
@@ -79,8 +80,9 @@ export function Employees() {
       {list.data?.totalElements === 0 && <p>{q ? 'Nobody matches.' : 'Nobody works here yet.'}</p>}
       <ul className="item-list" aria-label="Employees">
         {list.data?.content?.map((e) => (
-          <li key={e.empId} className="item-row">
+          <li key={e.empId} className="item-row employee-row">
             <span className={`status tone-${TONE[e.employeeStatus ?? 'Active']}`}>{e.employeeStatus}</span>
+            <Avatar name={personName(e)} />
             <div>
               <strong>{personName(e)}{e.empId === me?.empId && ' (you)'}</strong>
               <span>{[e.role, e.empId, ...(e.departments?.length ? e.departments.map((d) => `${d.deptName}, ${d.workspaceName}`) : ['No department'])].join(' · ')}</span>

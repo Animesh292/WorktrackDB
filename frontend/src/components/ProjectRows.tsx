@@ -3,6 +3,7 @@ import { dueText, HEALTH, percent, reason, type ProjectRow } from '../work/healt
 import { personName } from '../work/names'
 import { PROJECT_STATUS, ROLE_LABEL } from '../work/project'
 import { shortDate } from '../work/dates'
+import { Avatar, ProjectMark } from './Person'
 
 /** One line per project: how it is doing, who leads it, how much is done and when it is due. */
 export function ProjectRows({ projects, label, withRole = false }: { projects: ProjectRow[]; label: string; withRole?: boolean }) {
@@ -15,12 +16,18 @@ export function ProjectRows({ projects, label, withRole = false }: { projects: P
         return (
           <li key={p.projectId}>
             <div className="project-name">
-              <Link to={`/projects/${p.projectId}`}>{p.name}</Link>
-              <span>{[p.projectKey, p.deptName, withRole && p.myRole && `You: ${ROLE_LABEL[p.myRole]}`].filter(Boolean).join(', ')}</span>
+              <ProjectMark projectKey={p.projectKey} />
+              <div>
+                <Link to={`/projects/${p.projectId}`}>{p.name}</Link>
+                <span>{[p.projectKey, p.deptName, withRole && p.myRole && `You: ${ROLE_LABEL[p.myRole]}`].filter(Boolean).join(', ')}</span>
+              </div>
             </div>
-            <div>
-              <strong>{lead ? <><span className="sr-only">Lead: </span>{lead}</> : 'No lead'}</strong>
-              <span>{p.members === 1 ? '1 person' : `${p.members ?? 0} people`}</span>
+            <div className="project-lead">
+              <Avatar name={lead} />
+              <div>
+                <strong>{lead ? <><span className="sr-only">Lead: </span>{lead}</> : 'No lead'}</strong>
+                <span>{p.members === 1 ? '1 person' : `${p.members ?? 0} people`}</span>
+              </div>
             </div>
             <div className="project-progress">
               <strong>{total ? `${done} of ${total} done` : 'No work yet'}</strong>
