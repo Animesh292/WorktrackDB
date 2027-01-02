@@ -1,0 +1,69 @@
+/* Every value that more than one page uses. light-dark() holds the light value first, the dark one second. */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces, from the back to the front */
+  --canvas: light-dark(#e9efef, #081114);
+  --sheet: light-dark(#f8fafa, #0d191d);
+  --surface: light-dark(#ffffff, #132329);
+  --raised: light-dark(#ffffff, #192c33);
+  --sunken: light-dark(#eef3f3, #0a1518);
+  --hover: light-dark(#e6eeee, #1c3138);
+
+  /* Text */
+  --ink: light-dark(#0e2227, #e9f1f1);
+  --muted: light-dark(#4b6066, #a0b4b9);
+  --line: light-dark(#dde6e7, #21363d);
+  --edge: light-dark(#7c9096, #5f7a82);
+
+  /* Petrol acts, marigold signals what moves. Red is kept for what went wrong. */
+  --brand: light-dark(#0d6074, #66c8dc);
+  --brand-strong: light-dark(#094656, #93dcea);
+  --on-brand: light-dark(#ffffff, #052028);
+  --brand-soft: light-dark(#dfeff2, #16363f);
+  --signal: #f5b32e;
+  --danger: light-dark(#b02d17, #ff9a86);
+  --danger-fill: #b8321b;
+  --danger-soft: light-dark(#fdebe7, #3c1c17);
+  --ok: light-dark(#0b6a4b, #6ddcb0);
+  --ok-soft: light-dark(#e2f5ed, #10352a);
+  --warn-soft: light-dark(#fdf1d4, #3a2d10);
+
+  /* The deep panel: the same in both themes */
+  --deep: radial-gradient(75% 140% at 96% -5%, #17697a 0%, transparent 64%), radial-gradient(60% 120% at 6% 120%, #104d5b 0%, transparent 60%), #08303b;
+  --on-deep: #f2f8f8;
+  --on-deep-muted: #b4cdd3;
+
+  --font: 'Schibsted Grotesk Variable', 'Schibsted Grotesk', system-ui, 'Segoe UI', sans-serif;
+  --text-xs: .78125rem; --text-s: .84375rem; --text-m: .9375rem; --text-l: 1.0625rem;
+  --title-s: 1.1875rem; --title-m: 1.625rem; --title-l: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+
+  --radius-s: 7px; --radius-m: 10px; --radius-l: 16px; --radius-xl: 22px;
+  --control: 2.5rem;
+
+  --shade: light-dark(rgb(9 40 48 / .07), rgb(0 0 0 / .35));
+  --lift-1: 0 1px 2px var(--shade);
+  --lift-2: 0 1px 2px var(--shade), 0 8px 20px -10px light-dark(rgb(9 40 48 / .2), rgb(0 0 0 / .6));
+  --lift-3: 0 2px 6px var(--shade), 0 28px 60px -20px light-dark(rgb(9 40 48 / .38), rgb(0 0 0 / .8));
+
+  --quick: .14s; --calm: .32s;
+  --ease: cubic-bezier(.2, .75, .25, 1);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+/* One colour per status, on every page. Always shown together with the word. */
+.tone-backlog { --tone: #8c9ca2; }
+.tone-ready { --tone: #46a3e0; }
+.tone-in_progress { --tone: #f0a81c; }
+.tone-in_review { --tone: #9d7fe6; }
+.tone-completed { --tone: #27ab7b; }
+.tone-blocked { --tone: #ea583e; }
+.tone-cancelled { --tone: #a9b5b9; }
+.tone-retired { --tone: #a9b5b9; }
+
+/* The heat of a card joins priority, deadline and progress */
+.heat-calm { --heat: #3f93ad; } .heat-warm { --heat: #e3a113; } .heat-hot { --heat: #ee7a1d; } .heat-burning { --heat: #dd4127; } .heat-done { --heat: #27ab7b; }
+
+/* Marks of people and projects. Calm, so that they never look like a status. */
+.hue-0 { --hue: 205; } .hue-1 { --hue: 265; } .hue-2 { --hue: 320; } .hue-3 { --hue: 20; } .hue-4 { --hue: 75; } .hue-5 { --hue: 130; } .hue-6 { --hue: 170; } .hue-7 { --hue: 235; }

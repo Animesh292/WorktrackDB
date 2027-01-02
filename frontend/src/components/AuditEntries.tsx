@@ -12,6 +12,7 @@ import { useChange } from '../work/project'
 import { addressText, effectOf } from '../work/rollback'
 import { istTime, parseTime, startOfIstDay, timeLeft } from '../work/time'
 import { EntryText } from './ActivityList'
+import { Avatar } from './Person'
 import { Dialog, ErrorNote, Field, Loading, SelectField } from './ui'
 
 export type AuditEntry = components['schemas']['AuditEntryDTO']
@@ -31,7 +32,7 @@ export function AuditRow({ audit, withProject, onRollBack }: { audit: AuditEntry
   const person = (empId: string | undefined) => people.find((p) => p.empId === empId) ?? { empId }
   return (
     <li className="audit-row">
-      <span className="avatar" aria-hidden="true">{initials(personName(person(entry.actorEmpId)))}</span>
+      <Avatar name={personName(person(entry.actorEmpId))} />
       <div className="audit-what">
         {audit.rollbackOf != null && <span className="pill">Rollback</span>}
         <EntryText entry={entry} names={namesFrom(people)} />

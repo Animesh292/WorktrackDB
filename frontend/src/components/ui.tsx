@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { X } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { errorMessage } from '../api/errors'
 
@@ -51,7 +52,7 @@ export function Intro({ children }: { children: ReactNode }) {
 }
 
 export function Loading() {
-  return <p className="loading" role="status">Loading…</p>
+  return <div className="loading" role="status"><span className="sr-only">Loading…</span><i /><i /><i /></div>
 }
 
 export function TextField({ label, error, hint, ...area }: Shared & TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -83,6 +84,8 @@ export function Dialog({ title, onClose, wide, children }: { title: string; onCl
     <dialog ref={ref} className={wide ? 'dialog-wide' : undefined} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose?.() }} onClose={closedByBrowser}>
       <h2 id={id}>{title}</h2>
       {children}
+      {/* Last in the document, so that a form begins with its first field */}
+      {onClose && <button type="button" className="dialog-close" aria-label="Dismiss" title="Close" onClick={onClose}><X className="icon" aria-hidden="true" /></button>}
     </dialog>
   )
 }

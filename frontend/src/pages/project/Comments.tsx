@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api, data } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useMe } from '../../auth/useMe'
+import { Avatar } from '../../components/Person'
 import { Dialog, ErrorNote, Loading, TextField } from '../../components/ui'
 import { useNames, type Names } from '../../work/names'
 import { useChange, useProject } from '../../work/project'
@@ -53,6 +54,8 @@ export function Comments({ itemId }: { itemId: number }) {
           const mine = comment.authorEmpId === me?.empId
           return (
             <li key={comment.id}>
+              <Avatar name={names.of(comment.authorEmpId)} />
+              <div className="comment-body">
               <p className="comment-head">
                 <strong>{names.of(comment.authorEmpId)}{mine && ' (you)'}</strong>{' '}
                 {comment.createdAt && <time dateTime={parseTime(comment.createdAt).toISOString()}>{timeAgo(comment.createdAt)}</time>}{comment.isEdited && ', edited'}
@@ -64,6 +67,7 @@ export function Comments({ itemId }: { itemId: number }) {
                   <button type="button" className="button-text" onClick={() => { remove.reset(); setRemoving(comment) }}>Delete comment</button>
                 </div>
               )}
+              </div>
             </li>
           )
         })}

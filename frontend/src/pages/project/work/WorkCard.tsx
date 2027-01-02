@@ -39,19 +39,17 @@ export function WorkCard({ item, names, withStatus, onAssign, children }: CardPr
         <i style={{ width: `${percent}%` }} />
         {gone !== null && <b style={{ left: `${gone * 100}%` }} />}
       </div>
-      <div className="card-line">
       <p className="card-facts">
         {withStatus && item.status && <span className={`status tone-${item.status.toLowerCase()}`}>{STATUS_LABEL[item.status]}</span>}
         <span className="card-due"><span className="sr-only">{HEAT[heat].label}: </span>{text}</span>
         {Boolean(item.partsTotal) && <span>{item.partsDone} of {item.partsTotal} parts</span>}
         {item.estimationPoints != null && <span>{item.estimationPoints} {item.estimationPoints === 1 ? 'pt' : 'pts'}</span>}
       </p>
-      {children}
-      </div>
       <div className="card-foot">
         {onAssign
           ? <button type="button" className="card-who" title={assignee ? 'Change assignee' : 'Assign somebody'} onClick={onAssign}>{who}<span className="sr-only">{assignee ? `, change the assignee of ${item.itemKey}` : ` somebody to ${item.itemKey}`}</span></button>
           : <span className="card-who">{who}</span>}
+        {children}
       </div>
     </div>
   )

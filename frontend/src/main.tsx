@@ -27,8 +27,11 @@ import { Notifications } from './pages/Notifications'
 import { Register } from './pages/Register'
 import { Work } from './pages/Work'
 import { TrackRegistration } from './pages/TrackRegistration'
-import '@fontsource-variable/archivo/standard.css'
+import { applyTheme } from './work/theme'
+import '@fontsource-variable/schibsted-grotesk/index.css'
 import './styles.css'
+
+applyTheme()
 
 const queries = new QueryClient({
   defaultOptions: {
